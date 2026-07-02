@@ -7,10 +7,11 @@
 export type RiskBand = "low" | "medium" | "high" | "critical";
 
 /**
- * Regions that keep data within India (no cross-border transfer under §16).
- * Hardcoded for now; an admin-editable allow-list is a later extension.
+ * Built-in regions that keep data within India (no cross-border transfer under
+ * §16). S47-2: this is now the DEFAULT — `getIndiaRegions(orgId)` extends it
+ * with an org's admin-editable allow-list (see cross-border-queries).
  */
-export const INDIA_REGIONS = [
+export const DEFAULT_INDIA_REGIONS = [
   "ap-south-1", // AWS Mumbai
   "ap-south-2", // AWS Hyderabad
   "centralindia", // Azure Central India
@@ -23,12 +24,26 @@ export const INDIA_REGIONS = [
   "on_prem_india",
 ];
 
-/** True when the storage region is outside India (a §16 transfer signal). */
-export function isCrossBorder(region?: string | null): boolean {
+/**
+ * True when the storage region is outside the India allow-list (a §16 transfer
+ * signal). Pure: callers pass the org's effective list; defaults to the built-in
+ * set so pure callers/tests stay backward-compatible.
+ *
+ * Matching is EXACT (normalised), deliberately NOT a substring test: a bare
+ * `r.includes(allowed)` against short tokens like "in"/"india" wrongly treats
+ * "berlin"/"virginia"/"dublin"/"singapore" as within-India and silently hides a
+ * genuine §16 transfer — and S47-2 admin-added short codes (e.g. "us") would
+ * swallow every "us-east-1". Under-flagging a statutory obligation is the unsafe
+ * direction; an India AZ suffix over-flagged as cross-border is recoverable.
+ */
+export function isCrossBorder(
+  region?: string | null,
+  indiaRegions: readonly string[] = DEFAULT_INDIA_REGIONS,
+): boolean {
   if (!region) return false; // unknown ≠ cross-border (don't over-flag)
   const r = region.trim().toLowerCase();
   if (!r) return false;
-  return !INDIA_REGIONS.some((allowed) => r === allowed || r.includes(allowed));
+  return !indiaRegions.some((allowed) => r === allowed.trim().toLowerCase());
 }
 
 export type StoreRiskInput = {

@@ -7,6 +7,7 @@ import {
   type RiskBand,
   type RetentionStatus,
 } from "./data-store-risk";
+import { getIndiaRegions } from "./cross-border-queries";
 
 /**
  * Data Store read model (Sprint 39). Joins the stored row with the pure risk /
@@ -34,19 +35,22 @@ export type DataStoreView = {
 };
 
 export async function getDataStores(orgId: string): Promise<DataStoreView[]> {
-  const stores = await prisma.dataStore.findMany({
-    where: { orgId },
-    orderBy: { createdAt: "desc" },
-    include: {
-      categories: true,
-      _count: { select: { ropaLinks: true, access: true } },
-    },
-  });
+  const [stores, indiaRegions] = await Promise.all([
+    prisma.dataStore.findMany({
+      where: { orgId },
+      orderBy: { createdAt: "desc" },
+      include: {
+        categories: true,
+        _count: { select: { ropaLinks: true, access: true } },
+      },
+    }),
+    getIndiaRegions(orgId),
+  ]);
 
   return stores.map((s) => {
     const sensitive = s.categories.some((c) => c.sensitive);
     const childrensData = s.categories.some((c) => c.childrensData);
-    const crossBorder = isCrossBorder(s.region);
+    const crossBorder = isCrossBorder(s.region, indiaRegions);
     const risk = storeRiskScore({
       sensitive,
       childrensData,
@@ -111,7 +115,7 @@ export async function getDataStoreDetail(
 
   const sensitive = s.categories.some((c) => c.sensitive);
   const childrensData = s.categories.some((c) => c.childrensData);
-  const crossBorder = isCrossBorder(s.region);
+  const crossBorder = isCrossBorder(s.region, await getIndiaRegions(s.orgId));
   const risk = storeRiskScore({
     sensitive,
     childrensData,

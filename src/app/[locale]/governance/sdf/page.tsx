@@ -4,7 +4,11 @@ import { requireUser } from "@/lib/session";
 import { hasPlanFeature, upgradePlanFor } from "@/lib/billing";
 import { Section, PageHeader } from "@/components/ui";
 import { FeatureUpsell } from "@/components/FeatureUpsell";
-import { getDataAudits, getSdfSummary } from "@/lib/governance/sdf-queries";
+import {
+  getDataAudits,
+  getSdfSummary,
+  getSdfCadenceStatus,
+} from "@/lib/governance/sdf-queries";
 import { SdfConsole } from "./SdfConsole";
 
 export const dynamic = "force-dynamic";
@@ -31,9 +35,10 @@ export default async function SdfPage() {
     );
   }
 
-  const [summary, audits] = await Promise.all([
+  const [summary, audits, cadence] = await Promise.all([
     getSdfSummary(user.orgId),
     getDataAudits(user.orgId),
+    getSdfCadenceStatus(user.orgId),
   ]);
 
   return (
@@ -44,7 +49,7 @@ export default async function SdfPage() {
         title="Significant Data Fiduciary"
         subtitle="DPO (§10(2)(a)), an independent data auditor (§10(2)(b)), and periodic DPIA & data audits (§10(2)(c))."
       />
-      <SdfConsole summary={summary} audits={audits} />
+      <SdfConsole summary={summary} audits={audits} cadence={cadence} />
     </Section>
   );
 }

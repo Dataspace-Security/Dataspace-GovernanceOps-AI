@@ -10,6 +10,7 @@ import { getIncidentCounts } from "@/lib/incident/queries";
 import { getConsentGapCount } from "@/lib/consent/queries";
 import { getDpaGapCount } from "@/lib/processor/queries";
 import { getRetentionOverdueCounts } from "@/lib/governance/retention-queries";
+import { getSdfCadenceStatus } from "@/lib/governance/sdf-queries";
 import type { ItemStatus } from "@prisma/client";
 
 /**
@@ -89,7 +90,8 @@ export type Priority = {
     | "incident"
     | "consent"
     | "dpa"
-    | "retention";
+    | "retention"
+    | "sdf";
   href: string;
 };
 
@@ -126,6 +128,7 @@ export async function getTodaysPriorities(
     consentGaps,
     dpaGaps,
     retention,
+    sdf,
   ] = await Promise.all([
     prisma.remediationTask.findMany({
       where: { orgId, status: { not: "closed" } },
@@ -142,6 +145,7 @@ export async function getTodaysPriorities(
     getConsentGapCount(orgId),
     getDpaGapCount(orgId),
     getRetentionOverdueCounts(orgId),
+    getSdfCadenceStatus(orgId),
   ]);
 
   if (dpaGaps > 0) {
@@ -183,6 +187,39 @@ export async function getTodaysPriorities(
       kind: "retention",
       href: "/governance/retention",
     });
+  }
+  // S47-1: enforce the §10(2)(b)(c) periodic obligations for classified SDFs.
+  if (sdf.enforced) {
+    if (sdf.dpia.state === "overdue") {
+      out.push({
+        id: "sdf-dpia-overdue",
+        label: `Periodic DPIA overdue by ${sdf.dpia.overdueByDays} ${sdf.dpia.overdueByDays === 1 ? "day" : "days"} (§10)`,
+        kind: "sdf",
+        href: "/governance/sdf",
+      });
+    } else if (sdf.dpia.state === "never") {
+      out.push({
+        id: "sdf-dpia-never",
+        label: "Conduct the first periodic DPIA (§10)",
+        kind: "sdf",
+        href: "/governance/sdf",
+      });
+    }
+    if (sdf.audit.state === "overdue") {
+      out.push({
+        id: "sdf-audit-overdue",
+        label: `Independent data audit overdue by ${sdf.audit.overdueByDays} ${sdf.audit.overdueByDays === 1 ? "day" : "days"} (§10)`,
+        kind: "sdf",
+        href: "/governance/sdf",
+      });
+    } else if (sdf.audit.state === "never") {
+      out.push({
+        id: "sdf-audit-never",
+        label: "Commission the first independent data audit (§10)",
+        kind: "sdf",
+        href: "/governance/sdf",
+      });
+    }
   }
 
   for (const t of dueTasks) {
@@ -349,7 +386,7 @@ export type ProgramHealth = {
 
 /** Single executive rollup of control health + overdue tasks. */
 export async function getProgramHealth(orgId: string): Promise<ProgramHealth> {
-  const [health, overdue, dsr, incident, consentGaps, dpaGaps, retention] =
+  const [health, overdue, dsr, incident, consentGaps, dpaGaps, retention, sdf] =
     await Promise.all([
       getControlHealth(orgId),
       prisma.remediationTask.count({
@@ -364,6 +401,7 @@ export async function getProgramHealth(orgId: string): Promise<ProgramHealth> {
       getConsentGapCount(orgId),
       getDpaGapCount(orgId),
       getRetentionOverdueCounts(orgId),
+      getSdfCadenceStatus(orgId),
     ]);
 
   const critical = health.filter((c) => c.status === "critical").length;
@@ -374,7 +412,8 @@ export async function getProgramHealth(orgId: string): Promise<ProgramHealth> {
     overdue > 0 ||
     dsr.overdue > 0 ||
     incident.overdue > 0 ||
-    retention.overdue > 0
+    retention.overdue > 0 ||
+    sdf.anyOverdue
   ) {
     const bits: string[] = [];
     if (critical > 0) bits.push(`${critical} critical control(s)`);
@@ -384,6 +423,8 @@ export async function getProgramHealth(orgId: string): Promise<ProgramHealth> {
       bits.push(`${incident.overdue} overdue breach notice(s)`);
     if (retention.overdue > 0)
       bits.push(`${retention.overdue} overdue erasure(s)`);
+    if (sdf.dpiaOverdue) bits.push("periodic DPIA overdue");
+    if (sdf.auditOverdue) bits.push("independent audit overdue");
     return { status: "critical", reason: bits.join(" · ") };
   }
   if (warning > 0 || consentGaps > 0 || dpaGaps > 0 || retention.dueSoon > 0) {

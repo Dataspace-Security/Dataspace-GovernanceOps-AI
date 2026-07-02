@@ -28,6 +28,44 @@ export function nextDue(lastAt: Date | null, cadenceDays: number): Date | null {
   return new Date(lastAt.getTime() + cadenceDays * DAY_MS);
 }
 
+export type CadenceState = "current" | "due_soon" | "overdue" | "never";
+
+export type CadenceInfo = {
+  state: CadenceState;
+  /** Whole days overdue (0 unless state === "overdue"). */
+  overdueByDays: number;
+  /** Whole days until due (null when overdue or never). */
+  dueInDays: number | null;
+};
+
+/**
+ * Classify a periodic obligation's cadence as of `now`, for ENFORCEMENT.
+ * `never` = no record yet (a gap an SDF must action); `overdue` = past the
+ * next-due date; `due_soon` = within `dueSoonDays`. A non-positive cadence means
+ * "not enforced" → always current.
+ */
+export function cadenceState(
+  lastAt: Date | null,
+  cadenceDays: number,
+  now: Date,
+  dueSoonDays = 30,
+): CadenceInfo {
+  if (cadenceDays <= 0)
+    return { state: "current", overdueByDays: 0, dueInDays: null };
+  if (!lastAt) return { state: "never", overdueByDays: 0, dueInDays: null };
+  const remainingMs = lastAt.getTime() + cadenceDays * DAY_MS - now.getTime();
+  if (remainingMs < 0)
+    return {
+      state: "overdue",
+      overdueByDays: Math.ceil(-remainingMs / DAY_MS),
+      dueInDays: null,
+    };
+  const dueInDays = Math.ceil(remainingMs / DAY_MS);
+  if (remainingMs <= dueSoonDays * DAY_MS)
+    return { state: "due_soon", overdueByDays: 0, dueInDays };
+  return { state: "current", overdueByDays: 0, dueInDays };
+}
+
 export type SdfReadinessInput = {
   /** §10(2)(a): a DPO is designated (reuses the §8 published DPO contact). */
   dpoAppointed: boolean;

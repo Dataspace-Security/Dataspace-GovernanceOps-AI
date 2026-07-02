@@ -6,7 +6,12 @@ import toast from "react-hot-toast";
 import { Plus, Check } from "lucide-react";
 import { Card, Button, StatusChip } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
-import type { SdfSummary, DataAuditRow } from "@/lib/governance/sdf-queries";
+import type {
+  SdfSummary,
+  DataAuditRow,
+  SdfCadenceStatus,
+  SdfCadenceInfo,
+} from "@/lib/governance/sdf-queries";
 import type { DataAuditStatus } from "@/lib/governance/sdf";
 
 const cls =
@@ -21,16 +26,74 @@ const AUDIT_STATUS: { value: DataAuditStatus; label: string }[] = [
 export function SdfConsole({
   summary,
   audits,
+  cadence,
 }: {
   summary: SdfSummary;
   audits: DataAuditRow[];
+  cadence: SdfCadenceStatus;
 }) {
   return (
     <div className="mt-6 flex flex-col gap-4">
+      <CadenceBanner cadence={cadence} />
       <ObligationsCard summary={summary} />
       <ConfigCard summary={summary} />
       <AuditRegister audits={audits} />
     </div>
+  );
+}
+
+/**
+ * S47-1 — enforcement banner for the two §10(2)(b)(c) periodic obligations.
+ * Only shown for classified SDFs that have an overdue / never-done / due-soon
+ * periodic DPIA or independent audit.
+ */
+function CadenceBanner({ cadence }: { cadence: SdfCadenceStatus }) {
+  if (!cadence.enforced) return null;
+  const items: { label: string; danger: boolean }[] = [];
+  const add = (name: string, c: SdfCadenceInfo) => {
+    if (c.state === "overdue")
+      items.push({
+        label: `${name} overdue by ${c.overdueByDays} ${c.overdueByDays === 1 ? "day" : "days"}`,
+        danger: true,
+      });
+    else if (c.state === "never")
+      items.push({ label: `${name} never conducted`, danger: true });
+    else if (c.state === "due_soon")
+      items.push({
+        label: `${name} due in ${c.dueInDays} ${c.dueInDays === 1 ? "day" : "days"}`,
+        danger: false,
+      });
+  };
+  add("Periodic DPIA", cadence.dpia);
+  add("Independent data audit", cadence.audit);
+  if (items.length === 0) return null;
+  const hasDanger = items.some((i) => i.danger);
+
+  return (
+    <Card
+      className={
+        hasDanger
+          ? "border-danger/30 bg-danger/5 border"
+          : "border-warning/30 bg-warning/5 border"
+      }
+    >
+      <p className="text-sm font-semibold">
+        {hasDanger
+          ? "Periodic obligation overdue"
+          : "Periodic obligation due soon"}
+      </p>
+      <p className="text-muted-foreground mt-1 text-sm">
+        As a Significant Data Fiduciary, §10(2)(b)(c) require periodic DPIAs and
+        independent data audits on the configured cadence.
+      </p>
+      <ul className="mt-2 flex flex-wrap gap-2">
+        {items.map((i) => (
+          <li key={i.label}>
+            <StatusChip tone={i.danger ? "risk" : "idle"}>{i.label}</StatusChip>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 

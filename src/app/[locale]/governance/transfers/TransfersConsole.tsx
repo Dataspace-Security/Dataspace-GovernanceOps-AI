@@ -3,12 +3,14 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { Plus, Ban } from "lucide-react";
+import { Plus, Ban, Globe2, Check, X } from "lucide-react";
 import { Card, Button, StatusChip } from "@/components/ui";
 import type {
   CrossBorderSummary,
   CrossBorderTransferRow,
+  IndiaRegionRow,
 } from "@/lib/governance/cross-border-queries";
+import type { CrossBorderApproval } from "@/lib/governance/cross-border";
 
 const cls =
   "border-border focus:ring-primary/30 w-full rounded-md border px-2 py-1.5 text-sm focus:ring-2 focus:outline-none";
@@ -26,6 +28,10 @@ export function TransfersConsole({ summary }: { summary: CrossBorderSummary }) {
     <div className="mt-6 flex flex-col gap-4">
       <ReadinessBanner readiness={summary.readiness} />
       <RestrictedCountries countries={summary.restrictedCountries} />
+      <IndiaRegions
+        defaults={summary.defaultIndiaRegions}
+        custom={summary.customIndiaRegions}
+      />
       <TransferRegister transfers={summary.transfers} />
     </div>
   );
@@ -189,6 +195,145 @@ function RestrictedCountries({
   );
 }
 
+function IndiaRegions({
+  defaults,
+  custom,
+}: {
+  defaults: string[];
+  custom: IndiaRegionRow[];
+}) {
+  const router = useRouter();
+  const [code, setCode] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function add() {
+    if (!code.trim()) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/governance/cross-border/india-region", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, note }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      setCode("");
+      setNote("");
+      toast.success("Region added");
+      router.refresh();
+    } catch {
+      toast.error("Failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(id: string) {
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/governance/cross-border/india-region?id=${id}`,
+        { method: "DELETE" },
+      );
+      if (!res.ok) throw new Error("Failed");
+      toast.success("Removed");
+      router.refresh();
+    } catch {
+      toast.error("Failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <div className="mb-3 flex items-center gap-2">
+        <Globe2 className="text-primary h-4 w-4" />
+        <p className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
+          India regions · §16 allow-list
+        </p>
+      </div>
+      <p className="text-text-tertiary mb-3 text-xs">
+        Storage locations treated as within India, so a data store hosted there
+        is <span className="font-medium">not</span> flagged as a cross-border
+        transfer. The built-in defaults always apply; add your own cloud-region
+        identifiers (e.g. <code>ap-south-2</code>, <code>in-central</code>).
+      </p>
+      <div className="mb-3 flex flex-wrap gap-2">
+        <input
+          placeholder="Region code / identifier"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          className={`${cls} max-w-[14rem]`}
+        />
+        <input
+          placeholder="Note (optional)"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          className={`${cls} max-w-[16rem]`}
+        />
+        <Button size="sm" variant="secondary" disabled={busy} onClick={add}>
+          <Plus className="mr-1.5 h-4 w-4" />
+          Add
+        </Button>
+      </div>
+      <div className="flex flex-col gap-3">
+        <div>
+          <p className="text-text-tertiary mb-1.5 text-xs font-medium">
+            Built-in (read-only)
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {defaults.map((d) => (
+              <span
+                key={d}
+                className="border-border bg-surface text-muted-foreground inline-flex items-center rounded-full border px-2.5 py-1 text-xs"
+              >
+                {d}
+              </span>
+            ))}
+          </div>
+        </div>
+        {custom.length > 0 && (
+          <div>
+            <p className="text-text-tertiary mb-1.5 text-xs font-medium">
+              Your additions
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {custom.map((c) => (
+                <span
+                  key={c.id}
+                  className="border-primary/30 bg-primary/5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
+                  title={c.note ?? undefined}
+                >
+                  {c.code}
+                  <button
+                    disabled={busy}
+                    onClick={() => remove(c.id)}
+                    className="text-text-tertiary hover:text-danger"
+                    aria-label={`Remove ${c.code}`}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+const APPROVAL_TONE: Record<
+  CrossBorderApproval,
+  "ok" | "risk" | "bad" | "idle"
+> = {
+  draft: "idle",
+  pending: "risk",
+  approved: "ok",
+  rejected: "bad",
+};
+
 function TransferRegister({
   transfers,
 }: {
@@ -204,6 +349,7 @@ function TransferRegister({
     dataCategories: "",
     basis: "contract",
     safeguards: "",
+    riskAssessment: "",
   });
 
   async function add() {
@@ -226,6 +372,7 @@ function TransferRegister({
             .filter(Boolean),
           basis: form.basis,
           safeguards: form.safeguards,
+          riskAssessment: form.riskAssessment,
         }),
       });
       if (!res.ok) throw new Error("Failed");
@@ -238,7 +385,37 @@ function TransferRegister({
         dataCategories: "",
         basis: "contract",
         safeguards: "",
+        riskAssessment: "",
       });
+      router.refresh();
+    } catch {
+      toast.error("Failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setApproval(id: string, approval: CrossBorderApproval) {
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/governance/cross-border/transfer?id=${id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ approval }),
+        },
+      );
+      if (!res.ok) throw new Error("Failed");
+      toast.success(
+        approval === "approved"
+          ? "Transfer approved"
+          : approval === "rejected"
+            ? "Transfer rejected"
+            : approval === "pending"
+              ? "Submitted for approval"
+              : "Reopened",
+      );
       router.refresh();
     } catch {
       toast.error("Failed");
@@ -344,6 +521,15 @@ function TransferRegister({
             onChange={(e) => setForm({ ...form, safeguards: e.target.value })}
             className={`${cls} sm:col-span-2`}
           />
+          <textarea
+            placeholder="Transfer-impact assessment (risks, recipient-country protections, mitigations)"
+            value={form.riskAssessment}
+            onChange={(e) =>
+              setForm({ ...form, riskAssessment: e.target.value })
+            }
+            rows={2}
+            className={`${cls} sm:col-span-2`}
+          />
           <div className="sm:col-span-2">
             <Button disabled={busy} onClick={add}>
               Save transfer
@@ -365,6 +551,7 @@ function TransferRegister({
                 <th className="px-3 py-2 font-medium">Basis</th>
                 <th className="px-3 py-2 font-medium">Categories</th>
                 <th className="px-3 py-2 font-medium">Status</th>
+                <th className="px-3 py-2 font-medium">§16 approval</th>
                 <th className="px-3 py-2 text-right font-medium">Action</th>
               </tr>
             </thead>
@@ -407,7 +594,61 @@ function TransferRegister({
                       <option value="ceased">ceased</option>
                     </select>
                   </td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="px-3 py-2 align-top">
+                    <div className="flex flex-col gap-1.5">
+                      <StatusChip tone={APPROVAL_TONE[t.approval]}>
+                        {t.approval}
+                        {t.decidedAt ? ` · ${t.decidedAt}` : ""}
+                      </StatusChip>
+                      {!t.riskAssessment && (
+                        <span className="text-text-tertiary text-[11px]">
+                          No transfer-impact assessment
+                        </span>
+                      )}
+                      <div className="flex flex-wrap gap-2 text-xs">
+                        {t.approval === "draft" && (
+                          <button
+                            disabled={busy}
+                            onClick={() => setApproval(t.id, "pending")}
+                            className="text-primary hover:underline disabled:opacity-50"
+                          >
+                            Submit
+                          </button>
+                        )}
+                        {t.approval === "pending" && (
+                          <>
+                            <button
+                              disabled={busy}
+                              onClick={() => setApproval(t.id, "approved")}
+                              className="text-success inline-flex items-center gap-0.5 hover:underline disabled:opacity-50"
+                            >
+                              <Check className="h-3 w-3" />
+                              Approve
+                            </button>
+                            <button
+                              disabled={busy}
+                              onClick={() => setApproval(t.id, "rejected")}
+                              className="text-danger inline-flex items-center gap-0.5 hover:underline disabled:opacity-50"
+                            >
+                              <X className="h-3 w-3" />
+                              Reject
+                            </button>
+                          </>
+                        )}
+                        {(t.approval === "approved" ||
+                          t.approval === "rejected") && (
+                          <button
+                            disabled={busy}
+                            onClick={() => setApproval(t.id, "draft")}
+                            className="text-text-tertiary hover:text-primary hover:underline disabled:opacity-50"
+                          >
+                            Reopen
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-3 py-2 text-right align-top">
                     <button
                       disabled={busy}
                       onClick={() => remove(t.id)}

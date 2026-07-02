@@ -5,6 +5,7 @@
  */
 
 export type CrossBorderStatus = "active" | "ceased";
+export type CrossBorderApproval = "draft" | "pending" | "approved" | "rejected";
 
 /** Canonical form for case-/whitespace-insensitive country matching. */
 export function normalizeCountry(s: string): string {
@@ -27,6 +28,8 @@ export type TransferLike = {
   destination: string;
   basis: string | null;
   status: CrossBorderStatus;
+  /** S47-3 approval gate. Omit for legacy/ungated callers (not counted). */
+  approval?: CrossBorderApproval;
 };
 
 export type CrossBorderRollup = {
@@ -37,6 +40,8 @@ export type CrossBorderRollup = {
   restricted: number;
   /** Active transfers with no recorded legal basis. */
   missingBasis: number;
+  /** S47-3: active transfers not yet approved through the §16 gate. */
+  unapproved: number;
 };
 
 /** Roll a transfer register up, flagging restricted destinations + missing basis. */
@@ -54,6 +59,9 @@ export function crossBorderRollup(
     total: transfers.length,
     restricted: active.filter((t) => isRestricted(t.destination, set)).length,
     missingBasis: active.filter((t) => !t.basis || !t.basis.trim()).length,
+    unapproved: active.filter(
+      (t) => t.approval != null && t.approval !== "approved",
+    ).length,
   };
 }
 
@@ -79,5 +87,7 @@ export function crossBorderReadiness(
     missing.push(
       `${r.restricted} transfer(s) go to a restricted destination (§16(1))`,
     );
+  if (r.unapproved > 0)
+    missing.push(`${r.unapproved} transfer(s) awaiting §16 approval`);
   return { ...r, configured: missing.length === 0, missing };
 }

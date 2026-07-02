@@ -2925,9 +2925,31 @@ model RestrictedCountry {
   @@index([orgId])
 }
 
+/// S47-2 — an org's admin-added India cloud regions that EXTEND the built-in
+/// DEFAULT_INDIA_REGIONS allow-list used for §16 cross-border determination.
+model IndiaRegion {
+  id        String   @id @default(cuid())
+  orgId     String
+  code      String // normalised region code, e.g. "ap-south-1"
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@unique([orgId, code])
+  @@index([orgId])
+}
+
 enum CrossBorderStatus {
   active
   ceased
+}
+
+/// S47-3 — the §16 transfer-impact approval gate. A transfer must be `approved`
+/// before it is relied on; `draft` = recorded, `pending` = submitted for review.
+enum CrossBorderApprovalStatus {
+  draft
+  pending
+  approved
+  rejected
 }
 
 /// A record of a cross-border transfer of personal data (§16) — destination,
@@ -2943,6 +2965,12 @@ model CrossBorderTransfer {
   safeguards     String?           @db.Text
   status         CrossBorderStatus @default(active)
   notes          String?           @db.Text
+  // S47-3: transfer-impact assessment + approval gate.
+  approval       CrossBorderApprovalStatus @default(draft)
+  riskAssessment String?           @db.Text
+  decidedBy      String? // user id/email who approved/rejected
+  decidedAt      DateTime?
+  decisionNote   String?           @db.Text
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 

@@ -3,8 +3,10 @@ import { governanceContactStatus } from "./contacts";
 import {
   withinCadence,
   nextDue,
+  cadenceState,
   sdfReadiness,
   dataAuditTally,
+  type CadenceInfo,
   type DataAuditStatus,
   type DataAuditTally,
   type SdfReadiness,
@@ -132,5 +134,70 @@ export async function getSdfSummary(
     lastAuditAt: isoDay(lastAuditAt),
     nextDpiaDue: isoDay(nextDue(lastDpiaAt, config.dpiaCadenceDays)),
     nextAuditDue: isoDay(nextDue(lastAuditAt, config.auditCadenceDays)),
+  };
+}
+
+export type SdfCadenceInfo = CadenceInfo & {
+  lastAt: string | null;
+  nextDue: string | null;
+};
+
+export type SdfCadenceStatus = {
+  /** Only classified SDFs are subject to periodic-obligation enforcement. */
+  enforced: boolean;
+  dpia: SdfCadenceInfo;
+  audit: SdfCadenceInfo;
+  /** A lapsed (past-cadence) obligation — drives program-health escalation. */
+  dpiaOverdue: boolean;
+  auditOverdue: boolean;
+  anyOverdue: boolean;
+};
+
+/**
+ * S47-1 — the ENFORCEMENT view of the two §10(2)(b)(c) periodic obligations.
+ * Only orgs classified as SDFs are enforced; a lapsed cadence (`overdue`) feeds
+ * program-health + the Action Center so the duty is driven, not just assessed.
+ */
+export async function getSdfCadenceStatus(
+  orgId: string,
+  now: Date = new Date(),
+): Promise<SdfCadenceStatus> {
+  const [config, latestDpia, latestCompletedAudit] = await Promise.all([
+    getSdfConfig(orgId),
+    prisma.dpia.findFirst({
+      where: { orgId },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    }),
+    prisma.dataAudit.findFirst({
+      where: { orgId, status: "completed", conductedAt: { not: null } },
+      orderBy: { conductedAt: "desc" },
+      select: { conductedAt: true },
+    }),
+  ]);
+
+  const enforced = config.classified;
+  const lastDpiaAt = latestDpia?.createdAt ?? null;
+  const lastAuditAt = latestCompletedAudit?.conductedAt ?? null;
+  const dpia = cadenceState(lastDpiaAt, config.dpiaCadenceDays, now);
+  const audit = cadenceState(lastAuditAt, config.auditCadenceDays, now);
+  const dpiaOverdue = enforced && dpia.state === "overdue";
+  const auditOverdue = enforced && audit.state === "overdue";
+
+  return {
+    enforced,
+    dpia: {
+      ...dpia,
+      lastAt: isoDay(lastDpiaAt),
+      nextDue: isoDay(nextDue(lastDpiaAt, config.dpiaCadenceDays)),
+    },
+    audit: {
+      ...audit,
+      lastAt: isoDay(lastAuditAt),
+      nextDue: isoDay(nextDue(lastAuditAt, config.auditCadenceDays)),
+    },
+    dpiaOverdue,
+    auditOverdue,
+    anyOverdue: dpiaOverdue || auditOverdue,
   };
 }

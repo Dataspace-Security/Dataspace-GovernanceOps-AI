@@ -19,10 +19,47 @@ describe("isCrossBorder", () => {
     }
   });
 
+  it("flags foreign regions/cities that merely CONTAIN an India token (exact-match, not substring)", () => {
+    // Regression: a substring match against the bare "in"/"india" tokens used
+    // to wrongly treat all of these as within-India, hiding a §16 transfer.
+    for (const r of [
+      "berlin",
+      "dublin",
+      "virginia",
+      "singapore",
+      "beijing",
+      "finland",
+      "spaincentral",
+    ]) {
+      expect(isCrossBorder(r), r).toBe(true);
+    }
+  });
+
   it("does not over-flag an unknown/blank region", () => {
     expect(isCrossBorder(null)).toBe(false);
     expect(isCrossBorder("")).toBe(false);
     expect(isCrossBorder(undefined)).toBe(false);
+  });
+
+  it("honours a caller-supplied India allow-list (S47-2)", () => {
+    // A narrower custom list than the built-in defaults.
+    const list = ["india", "ap-south-1", "in-central"];
+    // In the list → in-country.
+    expect(isCrossBorder("ap-south-1", list)).toBe(false);
+    expect(isCrossBorder("in-central", list)).toBe(false);
+    // Outside the list → cross-border.
+    expect(isCrossBorder("us-east-1", list)).toBe(true);
+    // A built-in default region NOT covered by the (narrower) custom list flags.
+    expect(isCrossBorder("asia-south1", list)).toBe(true);
+  });
+
+  it("a short admin-added code does not swallow longer foreign regions (S47-2)", () => {
+    // Exact-match means an admin adding "us" only matches a region literally
+    // "us" — it must NOT reclassify "us-east-1"/"us-west-2" as within-India.
+    const list = ["india", "us"];
+    expect(isCrossBorder("us", list)).toBe(false); // literally the added code
+    expect(isCrossBorder("us-east-1", list)).toBe(true);
+    expect(isCrossBorder("us-west-2", list)).toBe(true);
   });
 });
 

@@ -58,6 +58,7 @@ const KIND_META: Record<string, { Icon: typeof FileText; cls: string }> = {
   consent: { Icon: ClipboardCheck, cls: "bg-warning/15 text-warning" },
   dsr: { Icon: Inbox, cls: "bg-warning/15 text-warning" },
   retention: { Icon: Trash2, cls: "bg-warning/15 text-warning" },
+  sdf: { Icon: AlertTriangle, cls: "bg-danger/15 text-danger" },
   regulatory: { Icon: Radio, cls: "bg-warning/15 text-warning" },
   approval: { Icon: CheckCircle2, cls: "bg-accent text-primary" },
   assessment: { Icon: ClipboardCheck, cls: "bg-accent text-primary" },

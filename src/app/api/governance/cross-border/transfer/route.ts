@@ -14,15 +14,24 @@ async function requireAdminOrg() {
   return user;
 }
 
+// NOTE: dataCategories/status are `.optional()`, NOT `.default()`. patchSchema
+// derives from this via `.partial()`, and Zod's `.partial()` does NOT strip a
+// `.default()` — so a defaulted field would parse to its default (e.g. [] /
+// "active") on a PATCH that omits it, silently wiping dataCategories and
+// reactivating ceased transfers. Keeping them optional means an omitted field
+// is `undefined`, so the PATCH handler correctly preserves the existing value.
+// POST applies the defaults explicitly.
 const createSchema = z.object({
   destination: z.string().min(1).max(120),
   recipient: z.string().max(200).optional().nullable(),
   purpose: z.string().max(300).optional().nullable(),
-  dataCategories: z.array(z.string().max(80)).max(50).default([]),
+  dataCategories: z.array(z.string().max(80)).max(50).optional(),
   basis: z.string().max(120).optional().nullable(),
   safeguards: z.string().max(2000).optional().nullable(),
-  status: z.enum(["active", "ceased"]).default("active"),
+  status: z.enum(["active", "ceased"]).optional(),
   notes: z.string().max(2000).optional().nullable(),
+  // S47-3: transfer-impact assessment captured up front.
+  riskAssessment: z.string().max(4000).optional().nullable(),
 });
 
 export async function POST(req: Request) {
@@ -40,11 +49,14 @@ export async function POST(req: Request) {
       destination: d.destination.trim(),
       recipient: d.recipient?.trim() || null,
       purpose: d.purpose?.trim() || null,
-      dataCategories: d.dataCategories.map((c) => c.trim()).filter(Boolean),
+      dataCategories: (d.dataCategories ?? [])
+        .map((c) => c.trim())
+        .filter(Boolean),
       basis: d.basis?.trim() || null,
       safeguards: d.safeguards?.trim() || null,
-      status: d.status,
+      status: d.status ?? "active",
       notes: d.notes?.trim() || null,
+      riskAssessment: d.riskAssessment?.trim() || null,
     },
   });
   await prisma.auditLog.create({
@@ -57,7 +69,11 @@ export async function POST(req: Request) {
   return NextResponse.json({ ok: true, id: created.id });
 }
 
-const patchSchema = createSchema.partial();
+// S47-3: the approval gate transitions (submit / decide) ride on PATCH.
+const patchSchema = createSchema.partial().extend({
+  approval: z.enum(["draft", "pending", "approved", "rejected"]).optional(),
+  decisionNote: z.string().max(2000).optional().nullable(),
+});
 
 export async function PATCH(req: Request) {
   const user = await requireAdminOrg();
@@ -76,6 +92,9 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
   const d = parsed.data;
+  // A concluded decision (approved/rejected) stamps the decider + timestamp;
+  // reverting to draft/pending clears them.
+  const decided = d.approval === "approved" || d.approval === "rejected";
   await prisma.crossBorderTransfer.update({
     where: { id },
     data: {
@@ -96,10 +115,30 @@ export async function PATCH(req: Request) {
           : d.safeguards?.trim() || null,
       status: d.status ?? existing.status,
       notes: d.notes === undefined ? existing.notes : d.notes?.trim() || null,
+      riskAssessment:
+        d.riskAssessment === undefined
+          ? existing.riskAssessment
+          : d.riskAssessment?.trim() || null,
+      approval: d.approval ?? existing.approval,
+      ...(d.approval !== undefined
+        ? {
+            decidedBy: decided ? user.id : null,
+            decidedAt: decided ? new Date() : null,
+            decisionNote: decided ? d.decisionNote?.trim() || null : null,
+          }
+        : {}),
     },
   });
+  const action =
+    d.approval === "approved"
+      ? "cross-border.approve"
+      : d.approval === "rejected"
+        ? "cross-border.reject"
+        : d.approval === "pending"
+          ? "cross-border.submit"
+          : "cross-border.update";
   await prisma.auditLog.create({
-    data: { actorId: user.id, action: "cross-border.update", target: id },
+    data: { actorId: user.id, action, target: id },
   });
   return NextResponse.json({ ok: true });
 }
