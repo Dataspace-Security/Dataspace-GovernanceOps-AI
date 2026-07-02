@@ -50,7 +50,20 @@ export async function POST(
 
   const now = new Date();
   const state = verificationState(v, now);
-  if (state !== "valid") {
+  // 410 → the form restarts from step one; 409 → already filed, nothing to redo.
+  if (state === "consumed") {
+    return NextResponse.json(
+      { error: "This code was already used — your request has been filed." },
+      { status: 409 },
+    );
+  }
+  if (state === "locked") {
+    return NextResponse.json(
+      { error: "Too many incorrect codes — please submit your request again." },
+      { status: 410 },
+    );
+  }
+  if (state === "expired") {
     return NextResponse.json(
       { error: "Code expired — please submit your request again." },
       { status: 410 },
@@ -63,26 +76,27 @@ export async function POST(
       data: { attempts: { increment: 1 } },
     });
     const remaining = Math.max(0, MAX_OTP_ATTEMPTS - updated.attempts);
+    // Final failed attempt returns 410 so the form sends the user back to
+    // step one instead of stranding them on a locked code entry.
     return NextResponse.json(
       {
         error: remaining
           ? `Incorrect code — ${remaining} attempt(s) remaining.`
           : "Too many incorrect codes — please submit your request again.",
       },
-      { status: 422 },
+      { status: remaining ? 422 : 410 },
     );
   }
 
-  // Consume exactly once — a concurrent duplicate confirm loses this race and
-  // returns 410 instead of filing a second request.
+  // Consume exactly once — a concurrent duplicate confirm loses this race.
   const consumed = await prisma.dsrVerification.updateMany({
     where: { id: v.id, consumedAt: null },
     data: { consumedAt: now },
   });
   if (consumed.count === 0) {
     return NextResponse.json(
-      { error: "Code expired — please submit your request again." },
-      { status: 410 },
+      { error: "This code was already used — your request has been filed." },
+      { status: 409 },
     );
   }
 

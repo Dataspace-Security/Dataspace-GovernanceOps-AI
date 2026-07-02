@@ -1068,8 +1068,9 @@ model DsrRequest {
   status                DsrStatus @default(new)
   source                String    @default("portal") // portal | manual | consent_withdrawal
   // S46-1: identity verification (email OTP) — portal requests are only created
-  // after the principal proves control of the submitted email address.
-  identityVerified      Boolean   @default(false)
+  // after the principal proves control of the submitted email address. Nullable:
+  // null = not applicable (manual/system-created requests aren't OTP-verifiable).
+  identityVerified      Boolean?
   verifiedAt            DateTime?
   // S46-3: §13 escalation to the Data Protection Board for grievances that
   // exhausted the internal redressal window.
@@ -1126,6 +1127,7 @@ model DsrVerification {
   createdAt      DateTime  @default(now())
 
   @@index([orgId])
+  @@index([expiresAt]) // supports the retention purge sweep
 }
 
 // ── Breach & Incident Management (Sprint 26) ─────────────────

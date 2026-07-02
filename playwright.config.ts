@@ -25,5 +25,9 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
+    // Deterministic OTP for the DPR two-phase intake spec. The server only
+    // honours this when email sending is disabled (no RESEND_API_KEY), so it
+    // can never weaken a real deployment.
+    env: { E2E_FIXED_OTP: "000000" },
   },
 });

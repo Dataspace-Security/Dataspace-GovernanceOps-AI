@@ -29,7 +29,21 @@ export async function sendEmail({ to, subject, html, attachments }: SendArgs) {
     return { dev: true };
   }
   const resend = new Resend(apiKey);
-  return resend.emails.send({ from, to, subject, html, attachments });
+  const result = await resend.emails.send({
+    from,
+    to,
+    subject,
+    html,
+    attachments,
+  });
+  // Resend reports failures in-band — surface them so callers can react
+  // instead of silently dead-ending flows that depend on the email arriving.
+  if (result.error) {
+    throw new Error(
+      `Email send failed: ${result.error.name}: ${result.error.message}`,
+    );
+  }
+  return result;
 }
 
 /** Email body for a scheduled / on-demand Audit Pack delivery. */

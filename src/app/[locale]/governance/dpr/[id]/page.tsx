@@ -56,10 +56,13 @@ export default async function DprDetailPage({
         }
         actions={
           <span className="flex items-center gap-2">
-            {/* S46-1: email-OTP identity verification outcome */}
-            <StatusChip tone={req.identityVerified ? "ok" : "idle"}>
-              {req.identityVerified ? "Identity verified" : "Unverified"}
-            </StatusChip>
+            {/* S46-1: email-OTP identity verification — only meaningful for
+                public-portal intake; manual/system requests aren't OTP-verified. */}
+            {req.source === "portal" && (
+              <StatusChip tone={req.identityVerified ? "ok" : "idle"}>
+                {req.identityVerified ? "Identity verified" : "Unverified"}
+              </StatusChip>
+            )}
             <StatusChip tone={closed ? "idle" : "risk"}>
               {req.status.replace("_", " ")}
             </StatusChip>

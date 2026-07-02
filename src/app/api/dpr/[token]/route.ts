@@ -4,7 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
 import { hashOtp, OTP_TTL_MS } from "@/lib/dsr/verification";
-import { sendEmail, dprOtpEmail } from "@/lib/mail";
+import { sendEmail, emailEnabled, dprOtpEmail } from "@/lib/mail";
 
 const schema = z.object({
   type: z.enum([
@@ -20,6 +20,12 @@ const schema = z.object({
   details: z.string().max(4000).optional(),
 });
 
+const tooMany = (retryAfter: number) =>
+  NextResponse.json(
+    { error: "Too many requests", retryAfter },
+    { status: 429, headers: { "Retry-After": String(retryAfter) } },
+  );
+
 /**
  * Public, unauthenticated Data Principal Request intake (per-org token).
  * S46-1: two-phase — this step only records a pending DsrVerification and
@@ -33,9 +39,7 @@ export async function POST(
   const { token } = await params;
 
   const limit = rateLimit(`dpr:${clientIp(req)}`, 5, 60_000);
-  if (!limit.ok) {
-    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
-  }
+  if (!limit.ok) return tooMany(limit.retryAfter);
 
   const share = await prisma.dsrShare.findUnique({ where: { token } });
   if (!share || !share.enabled) {
@@ -48,7 +52,22 @@ export async function POST(
   }
   const { type, principalName, principalEmail, details } = parsed.data;
 
-  const otp = randomInt(0, 1_000_000).toString().padStart(6, "0");
+  // Per-recipient throttle: the IP limit alone is spoofable via forwarded
+  // headers, and OTP mail to an arbitrary address is an email-bombing vector.
+  const emailLimit = rateLimit(
+    `dpr-email:${principalEmail.toLowerCase()}`,
+    3,
+    15 * 60_000,
+  );
+  if (!emailLimit.ok) return tooMany(emailLimit.retryAfter);
+
+  // Deterministic code for Playwright only: requires the explicit env flag AND
+  // email sending to be disabled, so it can never be active in production.
+  const otp =
+    !emailEnabled && process.env.E2E_FIXED_OTP
+      ? process.env.E2E_FIXED_OTP
+      : randomInt(0, 1_000_000).toString().padStart(6, "0");
+
   const verification = await prisma.dsrVerification.create({
     data: {
       orgId: share.orgId,
@@ -66,7 +85,19 @@ export async function POST(
     data: { otpHash: hashOtp(otp, verification.id) },
   });
 
-  await sendEmail({ to: principalEmail, ...dprOtpEmail(otp) });
+  try {
+    await sendEmail({ to: principalEmail, ...dprOtpEmail(otp) });
+  } catch (e) {
+    // Dead code without the email — remove the pending row and tell the user.
+    console.error("DPR OTP email send failed", e);
+    await prisma.dsrVerification
+      .delete({ where: { id: verification.id } })
+      .catch(() => null);
+    return NextResponse.json(
+      { error: "We could not send the verification email — please try again." },
+      { status: 502 },
+    );
+  }
 
   return NextResponse.json({ ok: true, verificationId: verification.id });
 }

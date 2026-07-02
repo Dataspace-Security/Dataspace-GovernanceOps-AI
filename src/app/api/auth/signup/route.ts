@@ -81,7 +81,11 @@ export async function POST(req: Request) {
     const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
     const link = `${base}/api/auth/verify?token=${token}`;
     const { subject, html } = verificationEmail(link);
-    await sendEmail({ to: email, subject, html });
+    // Best-effort: the account exists either way and /api/auth/resend-verification
+    // provides recovery — a mail outage must not fail the signup.
+    await sendEmail({ to: email, subject, html }).catch((e) =>
+      console.error("signup verification email failed", e),
+    );
   }
 
   return NextResponse.json({

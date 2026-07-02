@@ -42,15 +42,18 @@ export default async function IncidentDetailPage({
 
   const now = new Date();
   const deadline = boardDeadline(inc.discoveredAt);
+  // "done" only when the Board was actually notified — closing an incident
+  // without notifying does NOT satisfy the obligation, so it must not read green.
   const clock =
-    inc.status === "closed"
-      ? "done"
+    inc.status === "closed" && !inc.boardNotifiedAt
+      ? "overdue"
       : clockStatus(deadline, now, inc.boardNotifiedAt);
   const hours = hoursToDeadline(deadline, now);
-  // S46-4: §8(6) — affected-principal notification tracked as its own clock.
+  // S46-4: §8(6) — affected-principal notification tracked as its own clock,
+  // with the same closed-but-unnotified guard.
   const principalClock =
-    inc.status === "closed"
-      ? "done"
+    inc.status === "closed" && !inc.principalsNotifiedAt
+      ? "overdue"
       : principalClockStatus(inc.discoveredAt, now, inc.principalsNotifiedAt);
   const closed = inc.status === "closed";
 

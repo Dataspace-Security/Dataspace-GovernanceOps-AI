@@ -100,7 +100,9 @@ test.describe("Sprint 25 — Data Principal Requests", () => {
     expect(res?.status()).toBe(404);
   });
 
-  test("public intake submits and appears in the console", async ({ page }) => {
+  test("public intake verifies email (OTP) and appears in the console", async ({
+    page,
+  }) => {
     await login(page, ADMIN.email, ADMIN.password);
 
     // Enable the public intake link via the authenticated API (shares cookies).
@@ -110,11 +112,18 @@ test.describe("Sprint 25 — Data Principal Requests", () => {
     expect(enable.ok()).toBeTruthy();
     const { token } = await enable.json();
 
-    // File a request through the public, unauthenticated form.
+    // Phase 1 (S46-1): submit name + email to request a verification code.
     await page.goto(`/en/dpr/${token}`);
     await page.getByLabel("Full name").fill("Asha Principal");
     await page.getByLabel("Email").fill("principal@example.com");
-    await page.getByRole("button", { name: /Submit request/i }).click();
+    await page.getByRole("button", { name: /Continue/i }).click();
+
+    // Phase 2: enter the deterministic E2E OTP (playwright.config sets
+    // E2E_FIXED_OTP; the server uses it only when email sending is disabled).
+    await page.getByLabel("Verification code").fill("000000");
+    await page
+      .getByRole("button", { name: /Verify & submit request/i })
+      .click();
     await expect(page.getByText(/request has been submitted/i)).toBeVisible();
 
     // It shows up in the internal console.

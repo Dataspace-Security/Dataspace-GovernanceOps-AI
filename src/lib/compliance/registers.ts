@@ -89,7 +89,7 @@ export async function dsrRegisterCsv(orgId: string): Promise<RegisterCsv> {
       r.principalEmail,
       r.status,
       r.source,
-      r.identityVerified ? "yes" : "no",
+      r.source === "portal" ? (r.identityVerified ? "yes" : "no") : "n/a",
       isoDay(r.verifiedAt),
       isoDay(r.createdAt),
       isoDay(r.slaDueAt),

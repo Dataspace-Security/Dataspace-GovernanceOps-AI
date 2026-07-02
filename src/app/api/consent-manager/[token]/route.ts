@@ -96,9 +96,13 @@ export async function POST(
       });
       // S46-2: a verified withdrawal may leave the subject with no remaining
       // granted purpose — open the §8(7)(a) erasure follow-up. Best-effort.
+      // verified: this webhook is HMAC signature-checked (fail-closed), so the
+      // withdrawal provably comes from the org's Consent Manager.
       if (action === "withdraw") {
         try {
-          await onConsentWithdrawn(orgId, subjectRef, purpose.id);
+          await onConsentWithdrawn(orgId, subjectRef, purpose.id, {
+            verified: true,
+          });
         } catch (e) {
           console.error("consent-withdrawal erasure hook failed", e);
         }

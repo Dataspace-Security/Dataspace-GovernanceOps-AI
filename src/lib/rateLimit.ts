@@ -24,6 +24,12 @@ export function rateLimit(
 /** Best-effort client IP from proxy headers. */
 export function clientIp(req: Request) {
   const xff = req.headers.get("x-forwarded-for");
-  if (xff) return xff.split(",")[0].trim();
+  if (xff) {
+    // Use the RIGHT-most hop: it is appended by the nearest (trusted) proxy.
+    // Left-most entries are caller-supplied — trusting them lets an attacker
+    // rotate the header to mint a fresh rate-limit bucket per request.
+    const parts = xff.split(",");
+    return parts[parts.length - 1].trim();
+  }
   return req.headers.get("x-real-ip") ?? "unknown";
 }

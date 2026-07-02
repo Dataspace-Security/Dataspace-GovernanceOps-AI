@@ -9,20 +9,41 @@ import { currentConsents, type LedgerEntry } from "./ledger";
 export type WithdrawalPolicyLike = {
   trigger: string; // RetentionTrigger
   scope: string; // RetentionScope
-  targetRef: string | null; // purpose id for purpose-scoped policies
+  targetRef: string | null; // purpose id/key for purpose-scoped policies
   legalHold: boolean;
 };
 
 export type WithdrawalDecision =
   | "create_erasure" // no remaining recorded basis → open an erasure request
   | "skip_other_basis" // another purpose is still granted for this subject
+  | "skip_never_granted" // subject never actually granted consent (forgery guard)
   | "skip_legal_hold"; // a consent_withdrawn retention policy holds the data
 
+export type WithdrawalDecisionOpts = {
+  /**
+   * Forgery guard for UNVERIFIED (public-portal) withdrawals: only open an
+   * erasure item when the subject has at least one historical granted entry.
+   * Verified paths (signed Consent Manager webhook, OTP-verified DPR resolve)
+   * pass false.
+   */
+  requirePriorGrant?: boolean;
+  /**
+   * Additional identifiers a purpose-scoped policy may target (e.g. the
+   * purpose's display key/name) — admins enter keys, the ledger stores cuids.
+   */
+  purposeAliases?: string[];
+};
+
 /** A consent_withdrawn policy applies when purpose-scoped to this purpose or org-wide. */
-function policyApplies(p: WithdrawalPolicyLike, purposeId: string): boolean {
+function policyApplies(
+  p: WithdrawalPolicyLike,
+  purposeRefs: string[],
+): boolean {
   if (p.trigger !== "consent_withdrawn") return false;
   if (p.targetRef == null) return true;
-  return p.scope === "purpose" && p.targetRef === purposeId;
+  if (p.scope !== "purpose") return false;
+  const target = p.targetRef.trim().toLowerCase();
+  return purposeRefs.some((r) => r.trim().toLowerCase() === target);
 }
 
 /**
@@ -34,15 +55,19 @@ export function withdrawalErasureDecision(
   subjectRef: string,
   purposeId: string,
   policies: WithdrawalPolicyLike[],
+  opts: WithdrawalDecisionOpts = {},
 ): WithdrawalDecision {
-  const current = currentConsents(
-    entries.filter((e) => e.subjectRef === subjectRef),
-  );
+  const subjectEntries = entries.filter((e) => e.subjectRef === subjectRef);
+  if (opts.requirePriorGrant && !subjectEntries.some((e) => e.granted)) {
+    return "skip_never_granted";
+  }
+  const current = currentConsents(subjectEntries);
   const otherBasis = current.some(
     (c) => c.purposeId !== purposeId && c.granted,
   );
   if (otherBasis) return "skip_other_basis";
-  if (policies.some((p) => policyApplies(p, purposeId) && p.legalHold)) {
+  const purposeRefs = [purposeId, ...(opts.purposeAliases ?? [])];
+  if (policies.some((p) => policyApplies(p, purposeRefs) && p.legalHold)) {
     return "skip_legal_hold";
   }
   return "create_erasure";

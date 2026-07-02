@@ -61,7 +61,11 @@ export async function PATCH(
       where: { id },
       data: {
         status: "escalated",
-        dpbEscalatedAt: new Date(),
+        // §13: escalation typically follows a closed-unresolved grievance —
+        // reopen it so status/closedAt stay consistent, and keep the FIRST
+        // escalation date (a later call only updates the Board reference).
+        closedAt: null,
+        dpbEscalatedAt: existing.dpbEscalatedAt ?? new Date(),
         dpbReference: note ?? existing.dpbReference,
       },
     });
@@ -96,14 +100,16 @@ export async function PATCH(
           source: "import",
         })),
       });
-      // S46-2: all purposes were just withdrawn — open the §8(7)(a) erasure
-      // follow-up (one hook call is enough; the decision reads the full ledger).
+      // S46-2: all purposes were just withdrawn — evaluate the erasure
+      // follow-up per purpose so purpose-scoped legal holds are honoured; the
+      // hook's per-subject idempotency keeps this to at most one open request.
+      // verified: the withdrawal came via an identity-checked DPR.
       try {
-        await onConsentWithdrawn(
-          user.orgId,
-          existing.principalEmail,
-          purposes[0].id,
-        );
+        for (const p of purposes) {
+          await onConsentWithdrawn(user.orgId, existing.principalEmail, p.id, {
+            verified: true,
+          });
+        }
       } catch (e) {
         console.error("consent-withdrawal erasure hook failed", e);
       }
