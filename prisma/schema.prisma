@@ -1066,7 +1066,15 @@ model DsrRequest {
   principalEmail        String
   details               String?   @db.Text
   status                DsrStatus @default(new)
-  source                String    @default("portal") // portal | manual
+  source                String    @default("portal") // portal | manual | consent_withdrawal
+  // S46-1: identity verification (email OTP) — portal requests are only created
+  // after the principal proves control of the submitted email address.
+  identityVerified      Boolean   @default(false)
+  verifiedAt            DateTime?
+  // S46-3: §13 escalation to the Data Protection Board for grievances that
+  // exhausted the internal redressal window.
+  dpbEscalatedAt        DateTime?
+  dpbReference          String?
   // Retail (EN-3): originating store/franchise for DSRs raised in-store, so the
   // Store Manager workspace can filter "My DSRs".
   originStoreLocationId String?
@@ -1099,6 +1107,25 @@ model DsrShare {
   token     String   @unique
   enabled   Boolean  @default(false)
   createdAt DateTime @default(now())
+}
+
+/// S46-1 — pending public-portal request awaiting email-OTP identity
+/// verification. The DsrRequest is only created once the OTP is confirmed;
+/// unconsumed rows simply expire (no request enters the register unverified).
+model DsrVerification {
+  id             String    @id @default(cuid())
+  orgId          String
+  type           DsrType
+  principalName  String
+  principalEmail String
+  details        String?   @db.Text
+  otpHash        String
+  attempts       Int       @default(0)
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([orgId])
 }
 
 // ── Breach & Incident Management (Sprint 26) ─────────────────

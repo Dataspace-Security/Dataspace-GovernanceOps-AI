@@ -45,6 +45,16 @@ export function auditPackEmail(orgName: string, summaryLine: string) {
   };
 }
 
+/** S46-1 — OTP for verifying a public Data Principal Request (§8(2)). */
+export function dprOtpEmail(otp: string) {
+  return {
+    subject: "Your data-request verification code",
+    html: `<p>Use this code to verify your data principal request:</p>
+<p style="font-size:24px;font-weight:bold;letter-spacing:4px">${otp}</p>
+<p>The code expires in 15 minutes. If you did not submit a request, you can ignore this message — no request has been filed.</p>`,
+  };
+}
+
 export function verificationEmail(link: string) {
   return {
     subject: "Verify your Dataspace GovernanceOps AI email",

@@ -29,7 +29,17 @@ const ACTIONS = [
   ["escalate", "Escalate", "secondary"],
 ] as const;
 
-export function DprWorkflow({ id, status }: { id: string; status: string }) {
+export function DprWorkflow({
+  id,
+  status,
+  type,
+  dpbEscalated,
+}: {
+  id: string;
+  status: string;
+  type: string;
+  dpbEscalated: boolean;
+}) {
   const router = useRouter();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -127,6 +137,17 @@ export function DprWorkflow({ id, status }: { id: string; status: string }) {
             {label}
           </Button>
         ))}
+        {/* S46-3: §13 — record escalation of an exhausted grievance to the DPB.
+            The note above is stored as the Board reference. */}
+        {type === "grievance" && !dpbEscalated && (
+          <Button
+            onClick={() => act("escalate_dpb")}
+            disabled={busy}
+            variant="secondary"
+          >
+            Record DPB escalation
+          </Button>
+        )}
       </div>
     </Card>
   );

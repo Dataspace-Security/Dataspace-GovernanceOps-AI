@@ -74,9 +74,13 @@ export async function dsrRegisterCsv(orgId: string): Promise<RegisterCsv> {
       "principalEmail",
       "status",
       "source",
+      "identityVerified",
+      "verifiedAt",
       "createdAt",
       "slaDueAt",
       "closedAt",
+      "dpbEscalatedAt",
+      "dpbReference",
     ],
     rows.map((r) => [
       r.id,
@@ -85,9 +89,13 @@ export async function dsrRegisterCsv(orgId: string): Promise<RegisterCsv> {
       r.principalEmail,
       r.status,
       r.source,
+      r.identityVerified ? "yes" : "no",
+      isoDay(r.verifiedAt),
       isoDay(r.createdAt),
       isoDay(r.slaDueAt),
       isoDay(r.closedAt),
+      isoDay(r.dpbEscalatedAt),
+      r.dpbReference ?? "",
     ]),
   );
   return { filename: "dpr-register.csv", csv };

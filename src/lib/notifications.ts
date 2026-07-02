@@ -155,7 +155,13 @@ export async function getNotifications(user: {
         closedAt: null,
         slaDueAt: { lt: now },
       },
-      select: { id: true, orgId: true, type: true, slaDueAt: true },
+      select: {
+        id: true,
+        orgId: true,
+        type: true,
+        slaDueAt: true,
+        dpbEscalatedAt: true,
+      },
       take: 30,
     }),
     prisma.incident.findMany({
@@ -252,7 +258,11 @@ export async function getNotifications(user: {
     items.push({
       id: `dsr-${d.id}`,
       type: "dsrOverdue",
-      title: `${d.type.replace("_", " ")} request overdue`,
+      // S46-3: an exhausted grievance carries the §13 next step in its title.
+      title:
+        d.type === "grievance" && !d.dpbEscalatedAt
+          ? "grievance overdue — record DPB escalation"
+          : `${d.type.replace("_", " ")} request overdue`,
       timestamp: d.slaDueAt.toISOString().slice(0, 10),
       href: TYPE_HREF.dsrOverdue,
       client: label(d.orgId),

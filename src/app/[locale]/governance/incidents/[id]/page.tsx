@@ -7,6 +7,7 @@ import {
   boardDeadline,
   clockStatus,
   hoursToDeadline,
+  principalClockStatus,
 } from "@/lib/incident/clock";
 import { Card, PageHeader, Section, StatusChip } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
@@ -46,6 +47,11 @@ export default async function IncidentDetailPage({
       ? "done"
       : clockStatus(deadline, now, inc.boardNotifiedAt);
   const hours = hoursToDeadline(deadline, now);
+  // S46-4: §8(6) — affected-principal notification tracked as its own clock.
+  const principalClock =
+    inc.status === "closed"
+      ? "done"
+      : principalClockStatus(inc.discoveredAt, now, inc.principalsNotifiedAt);
   const closed = inc.status === "closed";
 
   return (
@@ -68,13 +74,22 @@ export default async function IncidentDetailPage({
           </span>
         }
         actions={
-          <StatusChip tone={CLOCK_TONE[clock]}>
-            {clock === "done"
-              ? "Board notified"
-              : clock === "overdue"
-                ? `Board notice overdue`
-                : `${hours}h to Board notice`}
-          </StatusChip>
+          <span className="flex items-center gap-2">
+            <StatusChip tone={CLOCK_TONE[clock]}>
+              {clock === "done"
+                ? "Board notified"
+                : clock === "overdue"
+                  ? `Board notice overdue`
+                  : `${hours}h to Board notice`}
+            </StatusChip>
+            <StatusChip tone={CLOCK_TONE[principalClock]}>
+              {principalClock === "done"
+                ? "Principals notified"
+                : principalClock === "overdue"
+                  ? "Principal notice overdue"
+                  : "Principal notice pending"}
+            </StatusChip>
+          </span>
         }
       />
 

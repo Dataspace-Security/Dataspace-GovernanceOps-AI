@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { hasRole } from "@/lib/utils";
+import { onConsentWithdrawn } from "@/lib/consent/erasure-hook";
 import type { DsrStatus } from "@prisma/client";
 
 const ACTIONS = {
@@ -20,6 +21,7 @@ const schema = z.object({
     "resolve",
     "reject",
     "escalate",
+    "escalate_dpb",
     "note",
   ]),
   note: z.string().max(4000).optional(),
@@ -46,8 +48,27 @@ export async function PATCH(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
+  // S46-3 — §13: record the escalation of an exhausted grievance to the Data
+  // Protection Board. Grievance-only; the reference/acknowledgement goes in note.
+  if (action === "escalate_dpb") {
+    if (existing.type !== "grievance") {
+      return NextResponse.json(
+        { error: "Only grievances escalate to the DPB" },
+        { status: 422 },
+      );
+    }
+    await prisma.dsrRequest.update({
+      where: { id },
+      data: {
+        status: "escalated",
+        dpbEscalatedAt: new Date(),
+        dpbReference: note ?? existing.dpbReference,
+      },
+    });
+  }
+
   const closes = action === "resolve" || action === "reject";
-  if (action !== "note") {
+  if (action !== "note" && action !== "escalate_dpb") {
     await prisma.dsrRequest.update({
       where: { id },
       data: {
@@ -75,6 +96,17 @@ export async function PATCH(
           source: "import",
         })),
       });
+      // S46-2: all purposes were just withdrawn — open the §8(7)(a) erasure
+      // follow-up (one hook call is enough; the decision reads the full ledger).
+      try {
+        await onConsentWithdrawn(
+          user.orgId,
+          existing.principalEmail,
+          purposes[0].id,
+        );
+      } catch (e) {
+        console.error("consent-withdrawal erasure hook failed", e);
+      }
     }
   }
 

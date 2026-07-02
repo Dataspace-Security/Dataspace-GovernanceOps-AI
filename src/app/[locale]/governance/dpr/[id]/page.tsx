@@ -55,9 +55,15 @@ export default async function DprDetailPage({
           </>
         }
         actions={
-          <StatusChip tone={closed ? "idle" : "risk"}>
-            {req.status.replace("_", " ")}
-          </StatusChip>
+          <span className="flex items-center gap-2">
+            {/* S46-1: email-OTP identity verification outcome */}
+            <StatusChip tone={req.identityVerified ? "ok" : "idle"}>
+              {req.identityVerified ? "Identity verified" : "Unverified"}
+            </StatusChip>
+            <StatusChip tone={closed ? "idle" : "risk"}>
+              {req.status.replace("_", " ")}
+            </StatusChip>
+          </span>
         }
       />
 
@@ -73,7 +79,17 @@ export default async function DprDetailPage({
             <p className="text-text-tertiary mt-3 text-xs">
               SLA due {req.slaDueAt.toISOString().slice(0, 10)} · source{" "}
               {req.source}
+              {req.verifiedAt &&
+                ` · verified ${req.verifiedAt.toISOString().slice(0, 10)}`}
             </p>
+            {/* S46-3: §13 escalation record */}
+            {req.dpbEscalatedAt && (
+              <p className="text-warning mt-2 text-xs font-medium">
+                Escalated to the Data Protection Board on{" "}
+                {req.dpbEscalatedAt.toISOString().slice(0, 10)}
+                {req.dpbReference && ` · ref: ${req.dpbReference}`}
+              </p>
+            )}
           </Card>
 
           <Card>
@@ -101,7 +117,14 @@ export default async function DprDetailPage({
           </Card>
         </div>
 
-        {!closed && <DprWorkflow id={req.id} status={req.status} />}
+        {!closed && (
+          <DprWorkflow
+            id={req.id}
+            status={req.status}
+            type={req.type}
+            dpbEscalated={!!req.dpbEscalatedAt}
+          />
+        )}
       </div>
     </Section>
   );

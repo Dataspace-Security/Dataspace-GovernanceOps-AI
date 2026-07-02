@@ -7,6 +7,7 @@ import {
   verifySignature,
   normalizeAction,
 } from "@/lib/governance/consent-manager";
+import { onConsentWithdrawn } from "@/lib/consent/erasure-hook";
 
 /**
  * Inbound Consent Manager webhook (DPDP §6; CM). No session auth — the request
@@ -93,6 +94,15 @@ export async function POST(
           source: "consent-manager",
         },
       });
+      // S46-2: a verified withdrawal may leave the subject with no remaining
+      // granted purpose — open the §8(7)(a) erasure follow-up. Best-effort.
+      if (action === "withdraw") {
+        try {
+          await onConsentWithdrawn(orgId, subjectRef, purpose.id);
+        } catch (e) {
+          console.error("consent-withdrawal erasure hook failed", e);
+        }
+      }
     }
   }
 

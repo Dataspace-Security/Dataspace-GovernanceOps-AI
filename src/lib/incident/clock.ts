@@ -33,3 +33,27 @@ export function clockStatus(
 export function hoursToDeadline(deadline: Date, now: Date): number {
   return Math.floor((deadline.getTime() - now.getTime()) / HOUR_MS);
 }
+
+// ── S46-4: affected-principal notification (§8(6)) ─────────────────────────
+// The Draft Rules require intimating each affected Data Principal "without
+// delay" — no fixed hour count. We track it against the same 72h outer bound
+// as the Board window so a lagging principal notification surfaces as overdue.
+const PRINCIPAL_HOURS = 72;
+
+/** Outer bound for notifying affected principals (72h from discovery). */
+export function principalDeadline(discoveredAt: Date): Date {
+  return new Date(discoveredAt.getTime() + PRINCIPAL_HOURS * HOUR_MS);
+}
+
+/** Classify the affected-principal notification clock relative to `now`. */
+export function principalClockStatus(
+  discoveredAt: Date,
+  now: Date,
+  principalsNotifiedAt?: Date | null,
+): ClockState {
+  return clockStatus(
+    principalDeadline(discoveredAt),
+    now,
+    principalsNotifiedAt,
+  );
+}

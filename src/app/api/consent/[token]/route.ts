@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
+import { onConsentWithdrawn } from "@/lib/consent/erasure-hook";
 
 const schema = z.object({
   subjectRef: z.string().min(1).max(200),
@@ -50,6 +51,16 @@ export async function POST(
       noticeVersion: purpose.noticeVersion,
     },
   });
+
+  // S46-2: a withdrawal may leave the subject with no remaining granted
+  // purpose — open the §8(7)(a) erasure follow-up. Never fails the ledger write.
+  if (!granted) {
+    try {
+      await onConsentWithdrawn(share.orgId, subjectRef, purposeId);
+    } catch (e) {
+      console.error("consent-withdrawal erasure hook failed", e);
+    }
+  }
 
   return NextResponse.json({ ok: true });
 }

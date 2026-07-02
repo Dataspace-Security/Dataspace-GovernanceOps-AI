@@ -19,6 +19,9 @@ export function DprForm({ token }: { token: string }) {
   const [principalEmail, setEmail] = useState("");
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
+  // S46-1: two-phase intake — details → email OTP → filed.
+  const [verificationId, setVerificationId] = useState<string | null>(null);
+  const [otp, setOtp] = useState("");
   const [done, setDone] = useState(false);
 
   async function submit(e: React.FormEvent) {
@@ -32,6 +35,33 @@ export function DprForm({ token }: { token: string }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed");
+      setVerificationId(data.verificationId);
+      toast.success("Verification code sent");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verify(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/dpr/${token}/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ verificationId, otp }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        // Expired/locked → restart from the form with a fresh code.
+        if (res.status === 410) {
+          setVerificationId(null);
+          setOtp("");
+        }
+        throw new Error(data.error ?? "Failed");
+      }
       setDone(true);
       toast.success("Request submitted");
     } catch (err) {
@@ -46,8 +76,53 @@ export function DprForm({ token }: { token: string }) {
       <Card className="mt-6 text-center">
         <p className="font-semibold">Your request has been submitted.</p>
         <p className="text-muted-foreground mt-1 text-sm">
-          The data fiduciary will respond within the statutory timeline.
+          Your identity was verified by email. The data fiduciary will respond
+          within the statutory timeline.
         </p>
+      </Card>
+    );
+  }
+
+  if (verificationId) {
+    return (
+      <Card className="mt-6">
+        <form onSubmit={verify} className="flex flex-col gap-4">
+          <div>
+            <p className="font-semibold">Verify your email</p>
+            <p className="text-muted-foreground mt-1 text-sm">
+              We sent a 6-digit code to{" "}
+              <span className="font-medium">{principalEmail}</span>. Enter it
+              below to file your request. The code expires in 15 minutes.
+            </p>
+          </div>
+          <label className="text-sm font-medium">
+            Verification code
+            <Input
+              value={otp}
+              onChange={(e) =>
+                setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+              }
+              required
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="123456"
+              className="mt-1 tracking-[0.3em]"
+            />
+          </label>
+          <Button type="submit" disabled={busy || otp.length !== 6}>
+            {busy ? "Verifying…" : "Verify & submit request"}
+          </Button>
+          <button
+            type="button"
+            onClick={() => {
+              setVerificationId(null);
+              setOtp("");
+            }}
+            className="text-muted-foreground text-xs underline underline-offset-2"
+          >
+            Didn&apos;t get the code? Go back and resend
+          </button>
+        </form>
       </Card>
     );
   }
@@ -102,8 +177,12 @@ export function DprForm({ token }: { token: string }) {
           type="submit"
           disabled={busy || !principalName || !principalEmail}
         >
-          {busy ? "Submitting…" : "Submit request"}
+          {busy ? "Sending code…" : "Continue — verify email"}
         </Button>
+        <p className="text-muted-foreground text-xs">
+          To protect your data, we verify you control this email address before
+          the request is filed.
+        </p>
       </form>
     </Card>
   );
