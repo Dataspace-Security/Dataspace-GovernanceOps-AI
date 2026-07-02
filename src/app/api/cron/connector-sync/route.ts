@@ -1,0 +1,48 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { runConnectorSync } from "@/lib/connectors/sync";
+
+/**
+ * Scheduled connector sync. Runs every connected integration across orgs,
+ * writing fresh Evidence + a SyncRun per connector. Guard with CRON_SECRET
+ * (Bearer) — hit by Vercel Cron or any external scheduler.
+ *
+ *   curl -H "Authorization: Bearer $CRON_SECRET" .../api/cron/connector-sync
+ */
+export async function POST(req: Request) {
+  const secret = process.env.CRON_SECRET;
+  const auth = req.headers.get("authorization");
+  if (!secret || auth !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const connectors = await prisma.connector.findMany({
+    where: { status: { in: ["connected", "mock"] } },
+    select: { orgId: true, provider: true },
+  });
+
+  const results: {
+    orgId: string;
+    provider: string;
+    itemsCreated?: number;
+    error?: string;
+  }[] = [];
+  for (const c of connectors) {
+    try {
+      const r = await runConnectorSync(c.orgId, c.provider);
+      results.push({
+        orgId: c.orgId,
+        provider: c.provider,
+        itemsCreated: r.itemsCreated,
+      });
+    } catch (e) {
+      results.push({
+        orgId: c.orgId,
+        provider: c.provider,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+
+  return NextResponse.json({ ok: true, ran: results.length, results });
+}

@@ -1,0 +1,860 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
+import {
+  Table2,
+  Workflow,
+  ShieldCheck,
+  TrendingUp,
+  Grid3x3,
+  Plus,
+  Trash2,
+  Sparkles,
+} from "lucide-react";
+import { Badge, Button, Card, Input } from "@/components/ui";
+import { cn } from "@/lib/utils";
+import { DOMAINS } from "@/content/domains";
+
+type RiskRating = "high" | "med" | "low";
+type HeatCell = {
+  likelihood: RiskRating;
+  impact: RiskRating;
+  zone: "low" | "med" | "high";
+  controls: string[];
+};
+type Maturity = {
+  currentLevel: string;
+  targetLevel: string;
+  byDimension: { name: string; score: number; level: string }[];
+  estimatedEffortMonths: number;
+} | null;
+
+type RopaEntry = {
+  id: string;
+  department: string;
+  dataCategories: string[];
+  purpose: string;
+  legalBasis: string | null;
+  retention: string | null;
+  recipients: string[];
+  crossBorder: boolean;
+  owner: string | null;
+};
+type Source = {
+  id: string;
+  type: string;
+  name: string;
+  dataCategories: string[];
+};
+type Storage = {
+  id: string;
+  type: string;
+  name: string;
+  location: string | null;
+};
+
+const MATURITY_LABEL: Record<string, string> = {
+  L1_ad_hoc: "L1 · Ad hoc",
+  L2_developing: "L2 · Developing",
+  L3_managed: "L3 · Managed",
+  L4_measured: "L4 · Measured",
+  L5_optimized: "L5 · Optimized",
+};
+const ZONE_BG = {
+  high: "bg-danger/20 text-danger",
+  med: "bg-warning/20 text-warning",
+  low: "bg-success/20 text-success",
+};
+
+type Tab = "ropa" | "dataflow" | "domains" | "maturity" | "risk";
+
+export function AssessmentGovernance({
+  assessmentId,
+  heatMap,
+  maturity,
+}: {
+  assessmentId: string;
+  heatMap: { levels: RiskRating[]; impacts: RiskRating[]; cells: HeatCell[] };
+  maturity: Maturity;
+}) {
+  const [tab, setTab] = useState<Tab>("ropa");
+  return (
+    <div className="mt-8">
+      <div className="border-border flex gap-1 overflow-x-auto border-b">
+        <T
+          on={tab === "ropa"}
+          go={() => setTab("ropa")}
+          icon={<Table2 className="h-4 w-4" />}
+        >
+          RoPA
+        </T>
+        <T
+          on={tab === "dataflow"}
+          go={() => setTab("dataflow")}
+          icon={<Workflow className="h-4 w-4" />}
+        >
+          Data flow
+        </T>
+        <T
+          on={tab === "domains"}
+          go={() => setTab("domains")}
+          icon={<ShieldCheck className="h-4 w-4" />}
+        >
+          Domains
+        </T>
+        <T
+          on={tab === "maturity"}
+          go={() => setTab("maturity")}
+          icon={<TrendingUp className="h-4 w-4" />}
+        >
+          Maturity
+        </T>
+        <T
+          on={tab === "risk"}
+          go={() => setTab("risk")}
+          icon={<Grid3x3 className="h-4 w-4" />}
+        >
+          Risk heat map
+        </T>
+      </div>
+      <div className="mt-6">
+        {tab === "ropa" && <Ropa assessmentId={assessmentId} />}
+        {tab === "dataflow" && <DataFlow assessmentId={assessmentId} />}
+        {tab === "domains" && <Domains assessmentId={assessmentId} />}
+        {tab === "maturity" && <MaturityView maturity={maturity} />}
+        {tab === "risk" && <HeatMap heatMap={heatMap} />}
+      </div>
+    </div>
+  );
+}
+
+// ── RoPA ─────────────────────────────────────────────────────
+function Ropa({ assessmentId }: { assessmentId: string }) {
+  const [rows, setRows] = useState<RopaEntry[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [dept, setDept] = useState("");
+
+  useEffect(() => {
+    fetch(`/api/compliance/${assessmentId}/ropa`)
+      .then((r) => r.json())
+      .then((d) => setRows(d.entries ?? []))
+      .catch(() => {});
+  }, [assessmentId]);
+
+  async function reload() {
+    const d = await fetch(`/api/compliance/${assessmentId}/ropa`).then((r) =>
+      r.json(),
+    );
+    setRows(d.entries ?? []);
+  }
+  async function generate() {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/compliance/${assessmentId}/ropa`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ generate: true }),
+      });
+      const d = await r.json();
+      toast.success(`Generated ${d.created} row(s) from scope`);
+      await reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function addRow() {
+    if (!dept.trim()) return;
+    await fetch(`/api/compliance/${assessmentId}/ropa`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ department: dept, purpose: "—" }),
+    });
+    setDept("");
+    await reload();
+  }
+  async function del(id: string) {
+    setRows((r) => r.filter((x) => x.id !== id));
+    await fetch(`/api/compliance/${assessmentId}/ropa?entryId=${id}`, {
+      method: "DELETE",
+    });
+  }
+
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between">
+        <p className="text-muted-foreground text-sm">
+          Record of Processing Activities. Export via the assessment reports.
+        </p>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={generate}
+          disabled={busy}
+        >
+          <Sparkles className="h-4 w-4" /> Generate from scope
+        </Button>
+      </div>
+      <Card padded={false} className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-muted-foreground bg-surface-muted text-left text-xs uppercase">
+            <tr>
+              <th className="px-4 py-2">Department</th>
+              <th className="px-2 py-2">Data categories</th>
+              <th className="px-2 py-2">Purpose</th>
+              <th className="px-2 py-2">Legal basis</th>
+              <th className="px-2 py-2">Retention</th>
+              <th className="px-4 py-2" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="border-border border-t align-top">
+                <td className="px-4 py-2.5 font-medium">{r.department}</td>
+                <td className="text-muted-foreground px-2 py-2.5">
+                  {r.dataCategories.join(", ") || "—"}
+                </td>
+                <td className="text-muted-foreground px-2 py-2.5">
+                  {r.purpose}
+                </td>
+                <td className="text-muted-foreground px-2 py-2.5">
+                  {r.legalBasis ?? "—"}
+                </td>
+                <td className="text-muted-foreground px-2 py-2.5">
+                  {r.retention ?? "—"}
+                </td>
+                <td className="px-4 py-2.5 text-right">
+                  <button
+                    onClick={() => del(r.id)}
+                    className="text-muted-foreground hover:text-danger"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td
+                  colSpan={6}
+                  className="text-muted-foreground px-4 py-4 text-sm"
+                >
+                  No RoPA rows. Generate from scope or add one.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+        <div className="border-border flex items-end gap-2 border-t p-3">
+          <Input
+            placeholder="Department"
+            value={dept}
+            onChange={(e) => setDept(e.target.value)}
+            className="w-48"
+          />
+          <Button size="sm" onClick={addRow}>
+            <Plus className="h-4 w-4" /> Add row
+          </Button>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+// ── Data flow ────────────────────────────────────────────────
+function DataFlow({ assessmentId }: { assessmentId: string }) {
+  const [sources, setSources] = useState<Source[]>([]);
+  const [storage, setStorage] = useState<Storage[]>([]);
+  const [srcName, setSrcName] = useState("");
+  const [srcType, setSrcType] = useState("website");
+  const [stName, setStName] = useState("");
+  const [stType, setStType] = useState("aws");
+
+  async function reload() {
+    const d = await fetch(`/api/compliance/${assessmentId}/data-flow`).then(
+      (r) => r.json(),
+    );
+    setSources(d.sources ?? []);
+    setStorage(d.storage ?? []);
+  }
+  useEffect(() => {
+    fetch(`/api/compliance/${assessmentId}/data-flow`)
+      .then((r) => r.json())
+      .then((d) => {
+        setSources(d.sources ?? []);
+        setStorage(d.storage ?? []);
+      })
+      .catch(() => {});
+  }, [assessmentId]);
+
+  async function addSource() {
+    if (!srcName.trim()) return;
+    await fetch(`/api/compliance/${assessmentId}/data-flow`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        kind: "source",
+        type: srcType,
+        name: srcName,
+        dataCategories: [],
+      }),
+    });
+    setSrcName("");
+    await reload();
+  }
+  async function addStorage() {
+    if (!stName.trim()) return;
+    await fetch(`/api/compliance/${assessmentId}/data-flow`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "storage", type: stType, name: stName }),
+    });
+    setStName("");
+    await reload();
+  }
+  async function del(kind: string, rowId: string) {
+    await fetch(
+      `/api/compliance/${assessmentId}/data-flow?kind=${kind}&rowId=${rowId}`,
+      { method: "DELETE" },
+    );
+    await reload();
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Diagram */}
+      <Card>
+        <p className="text-muted-foreground mb-3 text-xs font-bold tracking-wide uppercase">
+          Data flow
+        </p>
+        {sources.length === 0 && storage.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            Add sources and storage to see the flow.
+          </p>
+        ) : (
+          <div className="overflow-x-auto py-2">
+            <div className="text-muted-foreground mb-2 flex justify-between text-xs font-bold uppercase">
+              <span>Sources</span>
+              <span>Storage</span>
+            </div>
+            <FlowDiagram
+              sources={sources.map((s) => s.name)}
+              storage={storage.map((s) => s.name)}
+            />
+          </div>
+        )}
+      </Card>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card padded={false} className="overflow-hidden">
+          <div className="border-border border-b px-4 py-2 text-sm font-semibold">
+            Sources
+          </div>
+          <ul className="divide-border divide-y">
+            {sources.map((s) => (
+              <li
+                key={s.id}
+                className="flex items-center justify-between px-4 py-2 text-sm"
+              >
+                <span>
+                  {s.name}{" "}
+                  <span className="text-muted-foreground">· {s.type}</span>
+                </span>
+                <button
+                  onClick={() => del("source", s.id)}
+                  className="text-muted-foreground hover:text-danger"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="border-border flex items-end gap-2 border-t p-3">
+            <select
+              value={srcType}
+              onChange={(e) => setSrcType(e.target.value)}
+              className="border-border bg-card rounded-btn h-9 border px-2 text-sm"
+            >
+              {[
+                "website",
+                "app",
+                "crm",
+                "hrms",
+                "erp",
+                "call_center",
+                "email",
+              ].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+            <Input
+              placeholder="Source name"
+              value={srcName}
+              onChange={(e) => setSrcName(e.target.value)}
+              className="w-36"
+            />
+            <Button size="sm" onClick={addSource}>
+              <Plus className="h-4 w-4" />
+            </Button>
+          </div>
+        </Card>
+
+        <Card padded={false} className="overflow-hidden">
+          <div className="border-border border-b px-4 py-2 text-sm font-semibold">
+            Storage
+          </div>
+          <ul className="divide-border divide-y">
+            {storage.map((s) => (
+              <li
+                key={s.id}
+                className="flex items-center justify-between px-4 py-2 text-sm"
+              >
+                <span>
+                  {s.name}{" "}
+                  <span className="text-muted-foreground">
+                    · {s.type}
+                    {s.location ? ` · ${s.location}` : ""}
+                  </span>
+                </span>
+                <button
+                  onClick={() => del("storage", s.id)}
+                  className="text-muted-foreground hover:text-danger"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="border-border flex items-end gap-2 border-t p-3">
+            <select
+              value={stType}
+              onChange={(e) => setStType(e.target.value)}
+              className="border-border bg-card rounded-btn h-9 border px-2 text-sm"
+            >
+              {["aws", "azure", "gcp", "on_prem"].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+            <Input
+              placeholder="Storage name"
+              value={stName}
+              onChange={(e) => setStName(e.target.value)}
+              className="w-36"
+            />
+            <Button size="sm" onClick={addStorage}>
+              <Plus className="h-4 w-4" />
+            </Button>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+// Hand-rolled SVG node/edge diagram (no charting library): source nodes (left)
+// flow into storage nodes (right) via bezier edges.
+function FlowDiagram({
+  sources,
+  storage,
+}: {
+  sources: string[];
+  storage: string[];
+}) {
+  const NODE_W = 156;
+  const NODE_H = 38;
+  const GAP = 18;
+  const PAD = 8;
+  const W = 540;
+  const rows = Math.max(sources.length, storage.length, 1);
+  const H = rows * (NODE_H + GAP) - GAP + PAD * 2;
+  const leftX = PAD;
+  const rightX = W - NODE_W - PAD;
+  const colY = (i: number, count: number) => {
+    const colH = count * (NODE_H + GAP) - GAP;
+    return (H - colH) / 2 + i * (NODE_H + GAP);
+  };
+
+  return (
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      className="w-full"
+      style={{ minWidth: 460 }}
+      role="img"
+      aria-label="Data flow diagram: sources flowing to storage"
+    >
+      {/* edges */}
+      <g className="text-border">
+        {sources.map((_, i) =>
+          storage.map((__, j) => {
+            const y1 = colY(i, sources.length) + NODE_H / 2;
+            const y2 = colY(j, storage.length) + NODE_H / 2;
+            const x1 = leftX + NODE_W;
+            const x2 = rightX;
+            const mx = (x1 + x2) / 2;
+            return (
+              <path
+                key={`${i}-${j}`}
+                d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+              />
+            );
+          }),
+        )}
+      </g>
+      {sources.map((s, i) => (
+        <FlowNode
+          key={`s${i}`}
+          x={leftX}
+          y={colY(i, sources.length)}
+          w={NODE_W}
+          h={NODE_H}
+          label={s}
+          tone="accent"
+        />
+      ))}
+      {storage.map((s, j) => (
+        <FlowNode
+          key={`t${j}`}
+          x={rightX}
+          y={colY(j, storage.length)}
+          w={NODE_W}
+          h={NODE_H}
+          label={s}
+          tone="primary"
+        />
+      ))}
+    </svg>
+  );
+}
+
+function FlowNode({
+  x,
+  y,
+  w,
+  h,
+  label,
+  tone,
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  label: string;
+  tone: "accent" | "primary";
+}) {
+  const bar =
+    tone === "primary" ? "var(--primary)" : "var(--accent-foreground)";
+  const text = label.length > 19 ? `${label.slice(0, 18)}…` : label;
+  return (
+    <g>
+      <rect
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        rx={8}
+        style={{ fill: "var(--card)", stroke: "var(--border)" }}
+        strokeWidth={1}
+      />
+      <rect x={x} y={y} width={4} height={h} rx={2} style={{ fill: bar }} />
+      <text
+        x={x + 14}
+        y={y + h / 2 + 4}
+        fontSize={12}
+        fontWeight={600}
+        style={{ fill: "var(--foreground)" }}
+      >
+        {text}
+      </text>
+    </g>
+  );
+}
+
+// ── Domains ──────────────────────────────────────────────────
+function Domains({ assessmentId }: { assessmentId: string }) {
+  return (
+    <div className="grid gap-5 lg:grid-cols-3">
+      {DOMAINS.map((d) => (
+        <DomainCard key={d.key} assessmentId={assessmentId} domain={d} />
+      ))}
+    </div>
+  );
+}
+function DomainCard({
+  assessmentId,
+  domain,
+}: {
+  assessmentId: string;
+  domain: (typeof DOMAINS)[number];
+}) {
+  const [responses, setResponses] = useState<Record<string, number>>({});
+  const [score, setScore] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetch(`/api/compliance/${assessmentId}/domain/${domain.key}`)
+      .then((r) => r.json())
+      .then((d) => {
+        setResponses(d.responses ?? {});
+        setScore(d.maturityScore ?? null);
+      })
+      .catch(() => {});
+  }, [assessmentId, domain.key]);
+
+  async function save() {
+    setBusy(true);
+    try {
+      const r = await fetch(
+        `/api/compliance/${assessmentId}/domain/${domain.key}`,
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ responses }),
+        },
+      );
+      const d = await r.json();
+      setScore(d.maturityScore);
+      toast.success(`${domain.title}: ${d.maturityScore}%`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="flex flex-col">
+      <div className="flex items-center justify-between">
+        <h3 className="font-bold">{domain.title}</h3>
+        {score !== null && <Badge variant="default">{score}%</Badge>}
+      </div>
+      <div className="mt-3 flex-1 space-y-3">
+        {domain.questions.map((q) => (
+          <div key={q.id}>
+            <p className="text-sm">{q.text}</p>
+            <div className="mt-1 flex gap-1">
+              {[
+                { v: 0, l: "No" },
+                { v: 1, l: "Partial" },
+                { v: 2, l: "Yes" },
+              ].map((o) => (
+                <button
+                  key={o.v}
+                  type="button"
+                  onClick={() => setResponses((s) => ({ ...s, [q.id]: o.v }))}
+                  className={cn(
+                    "rounded-full border px-2.5 py-1 text-xs font-semibold transition",
+                    responses[q.id] === o.v
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border",
+                  )}
+                >
+                  {o.l}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <Button size="sm" className="mt-4" onClick={save} disabled={busy}>
+        Save & score
+      </Button>
+    </Card>
+  );
+}
+
+// ── Maturity radar ───────────────────────────────────────────
+function MaturityView({ maturity }: { maturity: Maturity }) {
+  if (!maturity)
+    return (
+      <Card>
+        <p className="text-muted-foreground text-sm">No data.</p>
+      </Card>
+    );
+  const dims = maturity.byDimension;
+  const n = Math.max(3, dims.length);
+  const size = 320;
+  const cx = size / 2,
+    cy = size / 2,
+    r = size / 2 - 40;
+  const pt = (i: number, frac: number) => {
+    const ang = (Math.PI * 2 * i) / n - Math.PI / 2;
+    return [cx + Math.cos(ang) * r * frac, cy + Math.sin(ang) * r * frac];
+  };
+  const poly = dims
+    .map((d, i) => pt(i, Math.max(0.05, d.score / 100)).join(","))
+    .join(" ");
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      <Card>
+        <p className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
+          Privacy maturity
+        </p>
+        <p className="mt-2 text-2xl font-extrabold">
+          {MATURITY_LABEL[maturity.currentLevel]}
+        </p>
+        <p className="text-muted-foreground text-sm">
+          Target {MATURITY_LABEL[maturity.targetLevel]} · ~
+          {maturity.estimatedEffortMonths} months
+        </p>
+        <div className="mt-4 space-y-2">
+          {dims.map((d) => (
+            <div key={d.name}>
+              <div className="flex justify-between text-sm">
+                <span>{d.name}</span>
+                <span className="font-semibold">{d.score}%</span>
+              </div>
+              <div className="bg-muted mt-1 h-1.5 rounded-full">
+                <div
+                  className="bg-primary h-full rounded-full"
+                  style={{ width: `${d.score}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+      <Card className="grid place-items-center">
+        <svg width={size} height={size}>
+          {[0.25, 0.5, 0.75, 1].map((f) => (
+            <polygon
+              key={f}
+              points={Array.from({ length: n }, (_, i) =>
+                pt(i, f).join(","),
+              ).join(" ")}
+              fill="none"
+              stroke="var(--color-border)"
+              strokeWidth={1}
+            />
+          ))}
+          <polygon
+            points={poly}
+            fill="var(--color-primary)"
+            fillOpacity={0.25}
+            stroke="var(--color-primary)"
+            strokeWidth={2}
+          />
+        </svg>
+      </Card>
+    </div>
+  );
+}
+
+// ── Heat map ─────────────────────────────────────────────────
+function HeatMap({
+  heatMap,
+}: {
+  heatMap: { levels: RiskRating[]; impacts: RiskRating[]; cells: HeatCell[] };
+}) {
+  const [sel, setSel] = useState<HeatCell | null>(null);
+  const cell = (l: RiskRating, im: RiskRating) =>
+    heatMap.cells.find((c) => c.likelihood === l && c.impact === im)!;
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      <Card>
+        <p className="text-muted-foreground mb-3 text-xs font-bold tracking-wide uppercase">
+          Likelihood × Impact
+        </p>
+        <div className="flex">
+          <div className="mr-2 flex flex-col justify-around text-xs font-semibold">
+            {heatMap.levels.map((l) => (
+              <span key={l} className="capitalize">
+                {l}
+              </span>
+            ))}
+          </div>
+          <div className="flex-1">
+            <div className="grid grid-cols-3 gap-1.5">
+              {heatMap.levels.map((l) =>
+                heatMap.impacts.map((im) => {
+                  const c = cell(l, im);
+                  return (
+                    <button
+                      key={`${l}:${im}`}
+                      onClick={() => setSel(c)}
+                      className={cn(
+                        "rounded-btn aspect-square text-lg font-extrabold transition hover:opacity-80",
+                        ZONE_BG[c.zone],
+                      )}
+                    >
+                      {c.controls.length || ""}
+                    </button>
+                  );
+                }),
+              )}
+            </div>
+            <div className="text-muted-foreground mt-1 grid grid-cols-3 gap-1.5 text-center text-xs font-semibold">
+              {heatMap.impacts.map((im) => (
+                <span key={im} className="capitalize">
+                  {im}
+                </span>
+              ))}
+            </div>
+            <p className="text-muted-foreground mt-1 text-center text-xs">
+              Impact →
+            </p>
+          </div>
+        </div>
+      </Card>
+      <Card>
+        <p className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
+          {sel
+            ? `${sel.likelihood}/${sel.impact} — ${sel.controls.length} control(s)`
+            : "Select a cell"}
+        </p>
+        {sel && sel.controls.length > 0 ? (
+          <ul className="mt-3 space-y-1.5 text-sm">
+            {sel.controls.map((c) => (
+              <li key={c} className="flex items-center gap-2">
+                <span
+                  className={cn(
+                    "h-2 w-2 rounded-full",
+                    sel.zone === "high"
+                      ? "bg-danger"
+                      : sel.zone === "med"
+                        ? "bg-warning"
+                        : "bg-success",
+                  )}
+                />
+                {c}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground mt-3 text-sm">
+            Click a heat-map cell to list its controls.
+          </p>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function T({
+  on,
+  go,
+  icon,
+  children,
+}: {
+  on: boolean;
+  go: () => void;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={go}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 border-b-2 px-4 py-2.5 text-sm font-semibold transition",
+        on
+          ? "border-primary text-primary"
+          : "text-muted-foreground hover:text-foreground border-transparent",
+      )}
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}

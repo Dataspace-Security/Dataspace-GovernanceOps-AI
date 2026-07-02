@@ -1,0 +1,580 @@
+@import "tailwindcss";
+
+/* ───────────────────────────────────────────────
+   Design tokens → Tailwind utilities (Tailwind v4)
+   bg-background, text-foreground, bg-primary, bg-surface-muted,
+   text-rating, shadow-card/elevated/lift, rounded-card/btn …
+─────────────────────────────────────────────── */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface-muted: var(--surface-muted);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-rating: var(--rating);
+  --color-badge: var(--badge);
+  --color-badge-foreground: var(--badge-foreground);
+
+  /* Workspace shell (light sidebar) */
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-border: var(--sidebar-border);
+
+  /* Top context band (deep aubergine) — workspace identity strip */
+  --color-band: var(--band);
+  --color-band-foreground: var(--band-foreground);
+  --color-band-muted: var(--band-muted);
+  --color-band-border: var(--band-border);
+  --color-band-pill: var(--band-pill);
+  --color-band-pill-foreground: var(--band-pill-foreground);
+
+  --radius-card: var(--radius);
+  --radius-btn: var(--radius-button);
+
+  /* Apple-clean: flat, whisper-soft elevation */
+  --shadow-card:
+    0 1px 2px rgba(16, 24, 40, 0.04), 0 2px 6px rgba(16, 24, 40, 0.05);
+  --shadow-elevated: 0 6px 18px rgba(0, 0, 0, 0.06);
+  --shadow-lift: 0 12px 28px rgba(0, 0, 0, 0.08);
+
+  /* Extra color-role utilities for new primitives */
+  --color-text-tertiary: var(--text-tertiary);
+  --color-success-bg: var(--success-bg);
+  --color-warning-bg: var(--warning-bg);
+  --color-danger-bg: var(--danger-bg);
+  --color-neutral-bg: var(--neutral-bg);
+  --color-violet: var(--violet);
+  --color-violet-bg: var(--violet-bg);
+
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* ───────────────────────────────────────────────
+   Color themes (data-theme on <html>)
+   light · dark · contrast · corporate · calm
+─────────────────────────────────────────────── */
+:root,
+[data-theme="light"] {
+  /* Aubergine + violet premium identity (Vanta-inspired) */
+  --background: #ffffff;
+  --surface-muted: #f6f5fb;
+  --foreground: #1d1d24;
+  --card: #ffffff;
+  --card-foreground: #1d1d24;
+  --muted: #f1f0f6;
+  --muted-foreground: #6b6a78;
+  --primary: #534ab7;
+  --primary-hover: #463a9e;
+  --primary-foreground: #ffffff;
+  --accent: #efe9fc;
+  --accent-foreground: #3c3489;
+  --border: #e8e7ef;
+  --border-strong: #d2d0de;
+  --ring: #534ab7;
+  --success: #0f8a5f;
+  --warning: #9a6700;
+  --danger: #c5303a;
+  --rating: #9a6700;
+  --badge: #efe9fc;
+  --badge-foreground: #3c3489;
+  --radius: 0.875rem; /* 14px cards */
+  --radius-button: 0.625rem; /* 10px premium rounded-rect */
+
+  /* Workspace shell — LIGHT sidebar with violet-tinted active state */
+  --sidebar: #fbfbfd;
+  --sidebar-foreground: #1d1d24;
+  --sidebar-muted: #86868b;
+  --sidebar-active: #efe9fc;
+  --sidebar-border: #e4e2ee;
+  --sidebar-width: 16rem;
+  --topbar-height: 3.5rem;
+  --notification-unread: var(--danger);
+
+  /* Top context band — deep aubergine strip carrying workspace identity */
+  --band: #251f4d;
+  --band-foreground: #eeedfe;
+  --band-muted: #afa9ec;
+  --band-border: #3c3489;
+  --band-pill: #3c3489;
+  --band-pill-foreground: #cec9f6;
+
+  /* Secondary text + extra status tints used by new primitives */
+  /* #6f6e7c meets WCAG AA (4.5:1) on white (5.00) and surface-muted (4.62),
+     while staying a hair lighter than --muted-foreground to keep the tier. */
+  --text-tertiary: #6f6e7c;
+  --success-bg: #e3f4ec;
+  --warning-bg: #fbf1da;
+  --danger-bg: #fbeaeb;
+  --neutral-bg: #f1f0f6;
+  --violet: #534ab7;
+  --violet-bg: #efe9fc;
+}
+
+[data-theme="dark"] {
+  --background: #18171f;
+  --surface-muted: #201f2a;
+  --foreground: #f6f5fa;
+  --card: #26242f;
+  --card-foreground: #f6f5fa;
+  --muted: #302e3c;
+  --muted-foreground: #a8a5b6;
+  --primary: #8b7ff0;
+  --primary-hover: #a59bf5;
+  --primary-foreground: #1a1530;
+  --accent: #2a2350;
+  --accent-foreground: #cec9f6;
+  --border: #3a3848;
+  --border-strong: #524f64;
+  --ring: #8b7ff0;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --rating: #f0b429;
+  --badge: #2a2350;
+  --badge-foreground: #cec9f6;
+  --radius: 1rem;
+  --radius-button: 0.625rem;
+
+  /* Light sidebar tokens don't apply in dark — give the shell dark surfaces */
+  --sidebar: #1f1e29;
+  --sidebar-foreground: #f6f5fa;
+  --sidebar-muted: #908da0;
+  --sidebar-active: #2a2350;
+  --sidebar-border: #34323f;
+
+  /* Deep-violet context band for dark mode */
+  --band: #15122b;
+  --band-foreground: #d9d5f5;
+  --band-muted: #9b93cf;
+  --band-border: #2e2860;
+  --band-pill: #2a2350;
+  --band-pill-foreground: #cec9f6;
+
+  --text-tertiary: #8f8ca0;
+  --success-bg: #143226;
+  --warning-bg: #3a2e10;
+  --danger-bg: #3a1c1c;
+  --neutral-bg: #302e3c;
+  --violet: #8b7ff0;
+  --violet-bg: #2a2350;
+}
+
+[data-theme="contrast"] {
+  --background: #000000;
+  --surface-muted: #0a0a0a;
+  --foreground: #ffffff;
+  --card: #000000;
+  --card-foreground: #ffffff;
+  --muted: #1a1a1a;
+  --muted-foreground: #e5e5e5;
+  --primary: #ffff00;
+  --primary-hover: #ffe600;
+  --primary-foreground: #000000;
+  --accent: #ffffff;
+  --accent-foreground: #000000;
+  --border: #ffffff;
+  --border-strong: #ffffff;
+  --ring: #ffff00;
+  --success: #00ff00;
+  --warning: #ffaa00;
+  --danger: #ff5050;
+  --rating: #ffff00;
+  --badge: #ffff00;
+  --badge-foreground: #000000;
+  --radius: 0.25rem;
+  --radius-button: 0.25rem;
+
+  /* Keep the AAA accessibility theme: black shell, yellow text. */
+  --sidebar: #000000;
+  --sidebar-foreground: #ffffff;
+  --sidebar-muted: #e5e5e5;
+  --sidebar-active: #1a1a1a;
+  --sidebar-border: #ffffff;
+
+  /* AAA band: black strip, white text, yellow accents */
+  --band: #000000;
+  --band-foreground: #ffffff;
+  --band-muted: #e5e5e5;
+  --band-border: #ffffff;
+  --band-pill: #1a1a1a;
+  --band-pill-foreground: #ffff00;
+}
+
+[data-theme="corporate"] {
+  --background: #ffffff;
+  --surface-muted: #f0f5fb;
+  --foreground: #0c2340;
+  --card: #ffffff;
+  --card-foreground: #0c2340;
+  --muted: #e6eef8;
+  --muted-foreground: #4b6b94;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-foreground: #ffffff;
+  --accent: #dbeafe;
+  --accent-foreground: #1e3a8a;
+  --border: #cdddf0;
+  --border-strong: #a9c3e2;
+  --ring: #2563eb;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --rating: #f59e0b;
+  --badge: #bfdbfe;
+  --badge-foreground: #1e3a8a;
+  --radius: 0.625rem;
+  --radius-button: 0.5rem;
+
+  /* Corporate band: deep navy */
+  --band: #0c2340;
+  --band-foreground: #dbeafe;
+  --band-muted: #93b4dd;
+  --band-border: #1e3a8a;
+  --band-pill: #1e3a8a;
+  --band-pill-foreground: #dbeafe;
+}
+
+[data-theme="calm"] {
+  --background: #ffffff;
+  --surface-muted: #f1f7f2;
+  --foreground: #14321f;
+  --card: #ffffff;
+  --card-foreground: #14321f;
+  --muted: #e4f1e7;
+  --muted-foreground: #4b7257;
+  --primary: #15803d;
+  --primary-hover: #116330;
+  --primary-foreground: #ffffff;
+  --accent: #dcf3e2;
+  --accent-foreground: #14532d;
+  --border: #cbe6d2;
+  --border-strong: #a7d4b3;
+  --ring: #15803d;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --rating: #f59e0b;
+  --badge: #bbf7d0;
+  --badge-foreground: #14532d;
+  --radius: 1rem;
+  --radius-button: 0.625rem;
+
+  /* Calm band: deep forest green */
+  --band: #14321f;
+  --band-foreground: #dcf3e2;
+  --band-muted: #8fc0a0;
+  --band-border: #166534;
+  --band-pill: #166534;
+  --band-pill-foreground: #dcf3e2;
+}
+
+/* ───────────────────────────────────────────────
+   Layout modes (data-layout on <html>)
+─────────────────────────────────────────────── */
+:root,
+[data-layout="cards"] {
+  --content-max: 80rem;
+  --grid-cols: 3;
+  --grid-gap: 1.5rem;
+  --section-pad: 5.5rem;
+}
+[data-layout="list"] {
+  --content-max: 52rem;
+  --grid-cols: 1;
+  --grid-gap: 1rem;
+  --section-pad: 4rem;
+}
+[data-layout="magazine"] {
+  --content-max: 84rem;
+  --grid-cols: 4;
+  --grid-gap: 1.75rem;
+  --section-pad: 6rem;
+}
+[data-layout="focus"] {
+  --content-max: 42rem;
+  --grid-cols: 1;
+  --grid-gap: 1.25rem;
+  --section-pad: 4.5rem;
+}
+
+/* Helpers that consume layout tokens.
+   In @layer components so Tailwind utilities (e.g. max-w-2xl) can override
+   them — unlayered CSS otherwise beats every layered utility in Tailwind v4. */
+@layer components {
+  .layout-container {
+    max-width: var(--content-max);
+    margin-inline: auto;
+    padding-inline: 1.5rem;
+  }
+  .layout-grid {
+    display: grid;
+    gap: var(--grid-gap);
+    grid-template-columns: repeat(var(--grid-cols), minmax(0, 1fr));
+  }
+  @media (max-width: 1024px) {
+    .layout-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 640px) {
+    .layout-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .section-pad {
+    padding-block: var(--section-pad);
+  }
+
+  /* Reusable surface helpers */
+  .card-hover {
+    transition:
+      box-shadow 0.15s ease,
+      transform 0.15s ease,
+      border-color 0.15s ease;
+  }
+  .card-hover:hover {
+    box-shadow: var(--shadow-lift);
+    border-color: var(--border-strong);
+    transform: translateY(-2px);
+  }
+
+  /* Course / module gradient thumbnail */
+  .thumb-gradient {
+    background: radial-gradient(
+      120% 120% at 0% 0%,
+      color-mix(in srgb, var(--primary) 85%, white) 0%,
+      var(--primary) 45%,
+      color-mix(in srgb, var(--primary) 70%, black) 100%
+    );
+  }
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  letter-spacing: -0.014em;
+  font-feature-settings:
+    "cv05" 1,
+    "ss01" 1;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  letter-spacing: -0.02em;
+}
+
+/* Links inherit colour by default, but in @layer base so text-* utilities
+   (e.g. text-primary-foreground on a Button rendered as <a>) win. */
+@layer base {
+  a {
+    color: inherit;
+  }
+}
+
+/* Visible keyboard focus everywhere */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Skip-to-content link, visible only when focused */
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -3rem;
+  z-index: 100;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  transition: top 0.15s ease;
+}
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+/* Respect users who prefer reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Markdown lesson content */
+.markdown {
+  line-height: 1.75;
+  font-size: 1.0625rem;
+  color: var(--foreground);
+}
+.markdown > * + * {
+  margin-top: 1.1rem;
+}
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 2rem;
+}
+.markdown h2 {
+  font-size: 1.45rem;
+}
+.markdown h3 {
+  font-size: 1.2rem;
+}
+.markdown ul,
+.markdown ol {
+  padding-left: 1.4rem;
+}
+.markdown ul {
+  list-style: disc;
+}
+.markdown ol {
+  list-style: decimal;
+}
+.markdown li + li {
+  margin-top: 0.4rem;
+}
+.markdown strong {
+  font-weight: 700;
+  color: var(--foreground);
+}
+.markdown code {
+  font-family: var(--font-mono), monospace;
+  background: var(--muted);
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.25rem;
+  font-size: 0.85em;
+}
+.markdown a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.markdown th,
+.markdown td {
+  border: 1px solid var(--border);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+.markdown th {
+  background: var(--surface-muted);
+  font-weight: 600;
+}
+.markdown blockquote {
+  border-left: 3px solid var(--primary);
+  padding-left: 1rem;
+  color: var(--muted-foreground);
+}
+
+/* ───────────────────────────────────────────────
+   Apple-clean motion utilities (S22 / docs/APPLE-CLEAN-REDESIGN.md)
+   All collapse to final state under prefers-reduced-motion (block above).
+─────────────────────────────────────────────── */
+@property --deg {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes ac-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ac-grow {
+  from {
+    width: 0;
+  }
+  to {
+    width: var(--w, 0%);
+  }
+}
+@keyframes ac-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ac-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(26, 158, 84, 0.4);
+  }
+  50% {
+    opacity: 0.7;
+    box-shadow: 0 0 0 5px rgba(26, 158, 84, 0);
+  }
+}
+@keyframes ac-gauge {
+  to {
+    --deg: var(--deg-target, 0deg);
+  }
+}
+.ac-reveal {
+  animation: ac-rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.ac-gauge {
+  --deg: 0deg;
+  animation: ac-gauge 1.2s 0.25s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+.ac-bar {
+  width: 0;
+  animation: ac-grow 1.1s 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+.ac-pulse {
+  animation: ac-pulse 2s ease-in-out infinite;
+}
+.ac-lift {
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
+}
+.ac-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lift);
+}

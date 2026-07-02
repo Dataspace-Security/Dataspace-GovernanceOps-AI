@@ -1,0 +1,114 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireRole } from "@/lib/session";
+import { prisma } from "@/lib/prisma";
+import { writeAudit } from "@/lib/audit";
+
+// Super-Admin management of the universal control library: frameworks, controls
+// and plans. The crosswalk is data, so editing it here re-scores every future
+// assessment without code changes. All mutations are audited.
+
+const framework = z.object({
+  entity: z.literal("framework"),
+  id: z.string().min(1),
+  isActive: z.boolean().optional(),
+  planTier: z.string().nullable().optional(),
+});
+
+const control = z.object({
+  entity: z.literal("control"),
+  id: z.string().min(1),
+  title: z.string().min(1).optional(),
+  riskWeight: z.number().int().min(1).max(5).optional(),
+});
+
+const plan = z.object({
+  entity: z.literal("plan"),
+  id: z.string().min(1),
+  priceMonthly: z.number().int().min(0).optional(),
+  seatLimit: z.number().int().min(1).optional(),
+});
+
+const schema = z.discriminatedUnion("entity", [framework, control, plan]);
+
+export async function PATCH(req: Request) {
+  const admin = await requireRole("SUPER_ADMIN");
+  if (admin.role !== "SUPER_ADMIN") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  const parsed = schema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid request" }, { status: 422 });
+  }
+  const data = parsed.data;
+
+  // Pre-check existence so a bad id returns 404, not a Prisma P2025 500.
+  const exists =
+    data.entity === "framework"
+      ? await prisma.framework.findUnique({
+          where: { id: data.id },
+          select: { id: true },
+        })
+      : data.entity === "control"
+        ? await prisma.universalControl.findUnique({
+            where: { id: data.id },
+            select: { id: true },
+          })
+        : await prisma.plan.findUnique({
+            where: { id: data.id },
+            select: { id: true },
+          });
+  if (!exists) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  if (data.entity === "framework") {
+    const updated = await prisma.framework.update({
+      where: { id: data.id },
+      data: {
+        ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+        ...(data.planTier !== undefined ? { planTier: data.planTier } : {}),
+      },
+      select: { id: true, key: true, isActive: true, planTier: true },
+    });
+    await writeAudit(admin.id, "admin.library.framework", data.id, {
+      isActive: updated.isActive,
+      planTier: updated.planTier,
+    });
+    return NextResponse.json(updated);
+  }
+
+  if (data.entity === "control") {
+    const updated = await prisma.universalControl.update({
+      where: { id: data.id },
+      data: {
+        ...(data.title !== undefined ? { title: data.title } : {}),
+        ...(data.riskWeight !== undefined
+          ? { riskWeight: data.riskWeight }
+          : {}),
+      },
+      select: { id: true, code: true, title: true, riskWeight: true },
+    });
+    await writeAudit(admin.id, "admin.library.control", data.id, {
+      title: updated.title,
+      riskWeight: updated.riskWeight,
+    });
+    return NextResponse.json(updated);
+  }
+
+  const updated = await prisma.plan.update({
+    where: { id: data.id },
+    data: {
+      ...(data.priceMonthly !== undefined
+        ? { priceMonthly: data.priceMonthly }
+        : {}),
+      ...(data.seatLimit !== undefined ? { seatLimit: data.seatLimit } : {}),
+    },
+    select: { id: true, key: true, priceMonthly: true, seatLimit: true },
+  });
+  await writeAudit(admin.id, "admin.library.plan", data.id, {
+    priceMonthly: updated.priceMonthly,
+    seatLimit: updated.seatLimit,
+  });
+  return NextResponse.json(updated);
+}

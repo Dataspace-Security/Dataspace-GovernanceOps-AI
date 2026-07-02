@@ -1,0 +1,2988 @@
+// DPDP Learning Platform — Prisma schema
+// Postgres on Neon. See WORKFLOW.md §4 for the high-level model map.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────
+enum Role {
+  VISITOR
+  MEMBER
+  CONSULTANT
+  ADMIN
+  SUPER_ADMIN
+  STORE_MANAGER
+  // External auditor: read-only, per-org invite, scoped to specific frameworks
+  // via AuditorScope. Lives entirely in the /auditor portal; walled out of the
+  // normal workspace by requireOrg() + canEditAssessment() (rank 0).
+  EXTERNAL_AUDITOR
+}
+
+enum Locale {
+  en
+  hi
+}
+
+// ─────────────────────────────────────────────────────────────
+// Identity & Orgs
+// ─────────────────────────────────────────────────────────────
+model Organization {
+  id           String   @id @default(cuid())
+  name         String
+  billingEmail String?
+  createdAt    DateTime @default(now())
+  users        User[]
+
+  // GovernanceOps back-relations
+  subscription      Subscription?
+  companyProfiles   CompanyProfile[]
+  assessments       Assessment[]
+  vendors           Vendor[]
+  systemAssets      SystemAsset[]
+  generatedPolicies GeneratedPolicy[]
+  approvalWorkflows ApprovalWorkflow[]
+  clientEngagements ClientEngagement[]    @relation("clientEngagements")
+  regUpdateAcks     RegulatoryUpdateAck[]
+  sebiPolicyDocs    SebiPolicyDocument[]
+  auditorScopes     AuditorScope[]
+  auditFindings     AuditFinding[]
+}
+
+/// External-auditor read access (per-org invite): grants one EXTERNAL_AUDITOR
+/// user read-only visibility into a single framework's controls + gaps within
+/// their own org. One row per framework granted; the auditor's User.orgId is
+/// the org being audited.
+model AuditorScope {
+  id        String       @id @default(cuid())
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  framework String // framework key, e.g. "dpdp" | "sebi_cscrf"
+  createdAt DateTime     @default(now())
+
+  @@unique([userId, framework])
+  @@index([orgId, framework])
+}
+
+/// An audit finding/observation an external auditor records against a control
+/// (controlCode) or framework-wide (controlCode null). Authored by the auditor
+/// and visible read-only to the org. severity/status validated in the API.
+model AuditFinding {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  framework   String
+  controlCode String? // UniversalControl.code the finding is about (null = framework-level)
+  authorId    String
+  author      User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  severity    String       @default("medium") // low | medium | high
+  status      String       @default("open") // open | acknowledged | resolved
+  title       String
+  detail      String       @db.Text
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([orgId, framework])
+  @@index([authorId])
+}
+
+model User {
+  id                   String        @id @default(cuid())
+  name                 String?
+  email                String        @unique
+  passwordHash         String?
+  role                 Role          @default(MEMBER)
+  orgId                String?
+  org                  Organization? @relation(fields: [orgId], references: [id])
+  locale               Locale        @default(en)
+  themePref            String        @default("light")
+  layoutPref           String        @default("cards")
+  emailVerified        DateTime?
+  consentAt            DateTime?
+  // Consultant client capacity (S41): max client orgs they may hold.
+  // null = unlimited (so existing consultants aren't capped at 0).
+  consultantMaxClients Int?
+  // Retail Store Manager workspace (EN-10): the single StoreLocation a
+  // STORE_MANAGER is scoped to. null for all other roles.
+  storeLocationId      String?
+  createdAt            DateTime      @default(now())
+
+  accounts           Account[]
+  sessions           Session[]
+  auditLogs          AuditLog[]
+  verificationTokens VerificationToken[]
+  consentRecords     ConsentRecord[]
+
+  // GovernanceOps back-relations
+  remediationTasks      RemediationTask[]
+  taskAssignments       TaskAssignment[]
+  consultantEngagements ClientEngagement[] @relation("consultantEngagements")
+
+  // External-auditor (read-only) per-framework scopes + authored findings
+  auditorScopes AuditorScope[]
+  auditFindings AuditFinding[]
+
+  @@index([orgId])
+}
+
+// ── DPDP consent ledger ──────────────────────────────────────
+model ConsentPurpose {
+  id          String  @id @default(cuid())
+  key         String  @unique
+  title       String
+  description String
+  required    Boolean @default(false)
+  order       Int     @default(0)
+}
+
+// Append-only: each grant/withdraw is a new row; current state = latest per
+// (userId, purposeKey).
+model ConsentRecord {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purposeKey String
+  granted    Boolean
+  source     String   @default("account")
+  createdAt  DateTime @default(now())
+
+  @@index([userId, purposeKey])
+}
+
+// Auth.js (NextAuth) — OAuth account links + sessions
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  id         String   @id @default(cuid())
+  identifier String // email
+  token      String   @unique
+  expires    DateTime
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([identifier, token])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Content
+// ─────────────────────────────────────────────────────────────
+// Practical, applied exercises with a free-text submission + self-assessment.
+// Industry case study — analytical, read + reveal (no submission).
+// ─────────────────────────────────────────────────────────────
+// Entitlements & B2B licensing
+// ─────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// Progress
+// ─────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// Payments (per-course, one-time)
+// ─────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// Audit
+// ─────────────────────────────────────────────────────────────
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action    String
+  target    String?
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([actorId])
+  @@index([createdAt])
+}
+
+// ═════════════════════════════════════════════════════════════
+// GovernanceOps AI — GRC platform (see docs/DATABASE-SCHEMA.md)
+// ═════════════════════════════════════════════════════════════
+
+// ── Enums ────────────────────────────────────────────────────
+enum PlanKey {
+  free
+  starter
+  professional
+  enterprise
+  consultant
+}
+
+enum SubscriptionStatus {
+  trialing
+  active
+  past_due
+  canceled
+}
+
+enum BillingCycle {
+  monthly
+  annual
+}
+
+enum FiduciaryRole {
+  data_fiduciary
+  significant_data_fiduciary
+  data_processor
+  govt_entity
+  exempt
+}
+
+enum AssessmentStatus {
+  draft
+  in_progress
+  completed
+}
+
+enum ItemStatus {
+  implemented
+  partial
+  not_implemented
+  na
+}
+
+enum RiskRating {
+  high
+  med
+  low
+}
+
+enum RemediationStatus {
+  open
+  in_progress
+  blocked
+  closed
+}
+
+enum Priority {
+  critical
+  high
+  med
+  low
+}
+
+enum EffortLevel {
+  low
+  med
+  high
+}
+
+enum MaturityLevel {
+  L1_ad_hoc
+  L2_developing
+  L3_managed
+  L4_measured
+  L5_optimized
+}
+
+enum Criticality {
+  low
+  med
+  high
+  critical
+}
+
+enum EvidenceKind {
+  file
+  link
+}
+
+enum EvidenceStatus {
+  pending
+  uploaded
+  verified
+  rejected
+}
+
+enum PolicyType {
+  privacy_policy
+  retention
+  consent_notice
+  employee_notice
+  vendor_dpa
+  // SEBI CSCRF document types (S44 — AI Advisor SEBI mode).
+  cyber_resilience_policy
+  ccmp
+  vapt_policy
+  incident_response
+  access_control
+  audit_policy
+}
+
+enum Domain {
+  consent
+  rights
+  breach
+}
+
+enum ApprovalKind {
+  assessment
+  policy
+  exception
+  risk_acceptance
+}
+
+enum ApprovalStatus {
+  pending
+  approved
+  rejected
+}
+
+enum RegSource {
+  dpdp
+  rbi
+  sebi
+  certin
+  iso
+  pci
+}
+
+enum AssignmentKind {
+  assessment
+  task
+}
+
+// ── Billing ──────────────────────────────────────────────────
+model Plan {
+  id            String         @id @default(cuid())
+  key           PlanKey        @unique
+  name          String
+  priceMonthly  Int            @default(0) // paise
+  priceAnnual   Int            @default(0)
+  currency      String         @default("INR")
+  seatLimit     Int            @default(1)
+  features      Json // feature flags: { ai:true, governance:true, frameworks:[...], ... }
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                     String             @id @default(cuid())
+  orgId                  String             @unique
+  org                    Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  planKey                PlanKey
+  plan                   Plan               @relation(fields: [planKey], references: [key])
+  status                 SubscriptionStatus @default(trialing)
+  billingCycle           BillingCycle       @default(monthly)
+  seatsUsed              Int                @default(1)
+  currentPeriodEnd       DateTime?
+  // Optional expiry for a manual Super-Admin comp grant: when set and past, the
+  // org's paid entitlement auto-lapses to Free. null = perpetual (the default,
+  // so existing grants are never affected). Distinct from currentPeriodEnd,
+  // which Razorpay manages for real billing cycles.
+  compExpiresAt          DateTime?
+  razorpaySubscriptionId String?            @unique
+  createdAt              DateTime           @default(now())
+}
+
+// ── Universal Control Library + Framework Engine ─────────────
+model Framework {
+  id          String  @id @default(cuid())
+  key         String  @unique // dpdp | sebi_cscrf | accessibility
+  name        String
+  version     String?
+  description String?
+  isActive    Boolean @default(true)
+  planTier    String? // gate: which plan unlocks this framework
+
+  mappings   FrameworkMapping[]
+  scores     FrameworkScore[]
+  regUpdates RegulatoryUpdate[]
+}
+
+model UniversalControl {
+  id                 String  @id @default(cuid())
+  code               String  @unique
+  category           String
+  title              String
+  description        String  @db.Text
+  riskWeight         Int     @default(1)
+  applicabilityRules Json // evaluated by the rule engine against scope/profile
+  evidence           String? @db.Text
+  owner              String?
+  department         String?
+  frequency          String?
+
+  questions    ControlQuestion[]
+  mappings     FrameworkMapping[]
+  dependsOn    ControlDependency[] @relation("control")
+  dependedOnBy ControlDependency[] @relation("dependsOn")
+  items        AssessmentItem[]
+  risks        RiskFinding[]
+  regUpdates   RegulatoryUpdate[]
+
+  @@index([category])
+}
+
+model FrameworkMapping {
+  id                 String           @id @default(cuid())
+  universalControlId String
+  control            UniversalControl @relation(fields: [universalControlId], references: [id], onDelete: Cascade)
+  frameworkId        String
+  framework          Framework        @relation(fields: [frameworkId], references: [id], onDelete: Cascade)
+  reference          String // e.g. "DPDP s.5", "SEBI GV.OC.S1"
+  weight             Int              @default(1)
+  penaltyExposure    String?
+
+  @@unique([universalControlId, frameworkId])
+  @@index([frameworkId])
+}
+
+model ControlQuestion {
+  id                 String           @id @default(cuid())
+  universalControlId String
+  control            UniversalControl @relation(fields: [universalControlId], references: [id], onDelete: Cascade)
+  text               String           @db.Text
+  helpText           String?          @db.Text
+  evidenceRequired   Boolean          @default(false)
+  order              Int              @default(0)
+
+  items AssessmentItem[]
+
+  @@index([universalControlId])
+}
+
+model ControlDependency {
+  id                 String           @id @default(cuid())
+  universalControlId String
+  control            UniversalControl @relation("control", fields: [universalControlId], references: [id], onDelete: Cascade)
+  dependsOnControlId String
+  dependsOn          UniversalControl @relation("dependsOn", fields: [dependsOnControlId], references: [id], onDelete: Cascade)
+
+  @@unique([universalControlId, dependsOnControlId])
+}
+
+// gap → training deep link (Phase 5)
+// ── Assessment Engine ────────────────────────────────────────
+model CompanyProfile {
+  id                    String       @id @default(cuid())
+  orgId                 String
+  org                   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name                  String
+  industrySector        String
+  businessNature        String?
+  registeredOffice      String?
+  employeeBand          String?
+  revenueBand           String?
+  website               String?
+  rbiRegulated          Boolean      @default(false)
+  sebiRegulated         Boolean      @default(false)
+  irdaiRegulated        Boolean      @default(false)
+  telecom               Boolean      @default(false)
+  healthcare            Boolean      @default(false)
+  govtEntity            Boolean      @default(false)
+  customerType          String       @default("B2C") // B2C | B2B | both
+  dataSubjectCategories String[]
+  // Normalised rule-engine flags (drive applicabilityRules + classification)
+  usesProcessors        Boolean      @default(false)
+  crossBorder           Boolean      @default(false)
+  doesMarketing         Boolean      @default(false)
+  processesChildren     Boolean      @default(false)
+  processesEmployees    Boolean      @default(false)
+  likelySDF             Boolean      @default(false)
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+
+  assessments Assessment[]
+
+  @@index([orgId])
+}
+
+model Assessment {
+  id               String           @id @default(cuid())
+  orgId            String
+  org              Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  companyProfileId String
+  companyProfile   CompanyProfile   @relation(fields: [companyProfileId], references: [id], onDelete: Cascade)
+  frameworkIds     String[] // 1+ frameworks in scope
+  status           AssessmentStatus @default(in_progress)
+  overallScore     Int              @default(0)
+  readinessScore   Int              @default(0)
+  maturityLevel    MaturityLevel    @default(L1_ad_hoc)
+  estimatedDays    Int?
+  effortLevel      EffortLevel?
+  budgetBand       String?
+  blockedCount     Int              @default(0)
+  executiveSummary String?          @db.Text // AI (nullable, rule-only safe)
+  roadmap          Json? // AI
+  createdAt        DateTime         @default(now())
+  completedAt      DateTime?
+
+  classification  Classification?
+  scope           AssessmentScope?
+  items           AssessmentItem[]
+  frameworkScores FrameworkScore[]
+  risks           RiskFinding[]
+  actionPlan      ActionPlanItem[]
+  reports         Report[]
+  interview       InterviewSession?
+  ropa            RopaEntry[]
+  dataSources     DataFlowSource[]
+  dataStorage     DataFlowStorage[]
+  domains         DomainAssessment[]
+  maturity        MaturityResult?
+
+  @@index([orgId])
+  @@index([companyProfileId])
+}
+
+model Classification {
+  id           String        @id @default(cuid())
+  assessmentId String        @unique
+  assessment   Assessment    @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  role         FiduciaryRole
+  rationale    String        @db.Text
+}
+
+model FrameworkScore {
+  id            String        @id @default(cuid())
+  assessmentId  String
+  assessment    Assessment    @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  frameworkId   String
+  framework     Framework     @relation(fields: [frameworkId], references: [id], onDelete: Cascade)
+  score         Int           @default(0)
+  maturityLevel MaturityLevel @default(L1_ad_hoc)
+
+  @@unique([assessmentId, frameworkId])
+}
+
+model AssessmentScope {
+  id                   String     @id @default(cuid())
+  assessmentId         String     @unique
+  assessment           Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  departments          String[]
+  dataCategories       String[]
+  processingActivities String[]
+  thirdPartyTypes      String[]
+}
+
+model AssessmentItem {
+  id                  String            @id @default(cuid())
+  assessmentId        String
+  assessment          Assessment        @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  universalControlId  String
+  control             UniversalControl  @relation(fields: [universalControlId], references: [id])
+  controlQuestionId   String
+  question            ControlQuestion   @relation(fields: [controlQuestionId], references: [id])
+  applicable          Boolean           @default(true)
+  applicabilityReason String?
+  status              ItemStatus        @default(not_implemented)
+  score               Int               @default(0)
+  riskRating          RiskRating        @default(med)
+  riskReason          String?           @db.Text // AI
+  guidance            String?           @db.Text // AI
+  gapQuestion         String?           @db.Text // AI
+  recommendation      String?           @db.Text // AI remediation engine
+  priority            Priority? // AI
+  effortLevel         EffortLevel? // AI
+  timelineDays        Int? // AI
+  ownerRole           String? // AI
+  owner               String?
+  targetDate          DateTime?
+  remediationStatus   RemediationStatus @default(open)
+  blocked             Boolean           @default(false)
+  notes               String?           @db.Text
+  aiGenerated         Boolean           @default(false)
+  order               Int               @default(0)
+
+  evidence        Evidence[]
+  remediationTask RemediationTask?
+
+  @@index([assessmentId])
+  @@index([universalControlId])
+}
+
+model Evidence {
+  id               String         @id @default(cuid())
+  assessmentItemId String
+  item             AssessmentItem @relation(fields: [assessmentItemId], references: [id], onDelete: Cascade)
+  kind             EvidenceKind
+  fileUrl          String?
+  url              String?
+  fileName         String?
+  status           EvidenceStatus @default(pending)
+  note             String?
+  uploadedBy       String?
+  source           String         @default("manual") // manual | <connector provider key>
+  uploadedAt       DateTime       @default(now())
+
+  @@index([assessmentItemId])
+}
+
+model RiskFinding {
+  id                 String           @id @default(cuid())
+  assessmentId       String
+  assessment         Assessment       @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  universalControlId String
+  control            UniversalControl @relation(fields: [universalControlId], references: [id])
+  riskRating         RiskRating
+  likelihood         RiskRating       @default(med) // for heat map
+  impact             RiskRating       @default(med) // for heat map
+  description        String           @db.Text
+  mitigation         String?          @db.Text
+  aiGenerated        Boolean          @default(false)
+
+  @@index([assessmentId])
+}
+
+model ActionPlanItem {
+  id              String     @id @default(cuid())
+  assessmentId    String
+  assessment      Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  priority        Priority
+  activity        String     @db.Text
+  ownerRole       String?
+  dueDate         DateTime?
+  sourceControlId String?
+  accepted        Boolean    @default(false)
+  aiRefined       Boolean    @default(false)
+
+  @@index([assessmentId])
+}
+
+model RemediationTask {
+  id               String            @id @default(cuid())
+  orgId            String
+  assessmentItemId String            @unique
+  item             AssessmentItem    @relation(fields: [assessmentItemId], references: [id], onDelete: Cascade)
+  assignedToUserId String?
+  assignedTo       User?             @relation(fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  title            String
+  description      String?           @db.Text
+  priority         Priority          @default(med)
+  dueDate          DateTime?
+  status           RemediationStatus @default(open)
+  closedAt         DateTime?
+  evidenceId       String?
+
+  @@index([orgId])
+}
+
+model Report {
+  id           String     @id @default(cuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  format       String // pdf | xlsx | docx
+  kind         String // executive | detailed | ropa | vendor | maturity | heatmap
+  generatedAt  DateTime   @default(now())
+
+  @@index([assessmentId])
+}
+
+// ── AI Engine (additive, nullable, rule-only safe) ───────────
+model InterviewSession {
+  id           String     @id @default(cuid())
+  assessmentId String     @unique
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  transcript   Json       @default("[]")
+  state        Json       @default("{}")
+  status       String     @default("active") // active | completed
+  createdAt    DateTime   @default(now())
+}
+
+model GeneratedPolicy {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  type      PolicyType
+  content   String       @db.Text
+  format    String       @default("md")
+  createdAt DateTime     @default(now())
+
+  @@index([orgId])
+}
+
+// ── Governance modules ───────────────────────────────────────
+model Vendor {
+  id               String       @id @default(cuid())
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name             String
+  type             String? // cloud | payroll | crm | marketing | outsourcing
+  processesPII     Boolean      @default(false)
+  dpaSigned        Boolean      @default(false)
+  securityAssessed Boolean      @default(false)
+  dataLocation     String?
+  riskRating       RiskRating   @default(med)
+
+  dpa           VendorDpa?
+  subProcessors SubProcessor[]
+
+  @@index([orgId])
+}
+
+// SEBI "Scope of Audit" infrastructure category (PDC/DR/Cloud/...), used to
+// pre-fill the NSE/BSE SCOPE_OF_AUDIT upload template (S43).
+enum SebiScopeLocationType {
+  pdc
+  dr
+  near_site
+  colocation
+  cloud
+  third_party
+  others
+}
+
+model SystemAsset {
+  id                String                 @id @default(cuid())
+  orgId             String
+  org               Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name              String
+  owner             String?
+  dataTypes         String[]
+  criticality       Criticality            @default(med)
+  hostingType       String?
+  // SEBI scope-of-audit infrastructure category + geographical location (S43).
+  scopeLocationType SebiScopeLocationType?
+  location          String?
+  vendorId          String?
+  notes             String?                @db.Text
+
+  @@index([orgId])
+}
+
+model RopaEntry {
+  id             String     @id @default(cuid())
+  assessmentId   String
+  assessment     Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  department     String
+  dataCategories String[]
+  purpose        String     @db.Text
+  legalBasis     String?
+  retention      String?
+  recipients     String[]
+  crossBorder    Boolean    @default(false)
+  owner          String?
+
+  @@index([assessmentId])
+}
+
+model DataFlowSource {
+  id             String     @id @default(cuid())
+  assessmentId   String
+  assessment     Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  type           String // website | app | crm | hrms | erp | email | call_center
+  name           String
+  dataCategories String[]
+
+  @@index([assessmentId])
+}
+
+model DataFlowStorage {
+  id           String     @id @default(cuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  type         String // aws | azure | gcp | on_prem
+  name         String
+  location     String?
+
+  @@index([assessmentId])
+}
+
+model DomainAssessment {
+  id            String     @id @default(cuid())
+  assessmentId  String
+  assessment    Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  domain        Domain
+  responses     Json
+  maturityScore Int        @default(0)
+
+  @@unique([assessmentId, domain])
+}
+
+model MaturityResult {
+  id                    String        @id @default(cuid())
+  assessmentId          String        @unique
+  assessment            Assessment    @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  currentLevel          MaturityLevel
+  targetLevel           MaturityLevel
+  byDimension           Json
+  estimatedEffortMonths Int?
+}
+
+// ── Intelligence (benchmarking, regulatory watch) ────────────
+model BenchmarkSnapshot {
+  id           String @id @default(cuid())
+  frameworkId  String
+  industry     String
+  periodKey    String // e.g. "2026-Q2"
+  sampleSize   Int // k-anonymity: only surfaced when >= threshold
+  avgReadiness Int
+  p50          Int
+  p90          Int
+
+  @@unique([frameworkId, industry, periodKey])
+}
+
+model RegulatoryUpdate {
+  id               String                @id @default(cuid())
+  frameworkId      String
+  framework        Framework             @relation(fields: [frameworkId], references: [id], onDelete: Cascade)
+  source           RegSource
+  title            String
+  summary          String                @db.Text
+  publishedAt      DateTime
+  status           String                @default("new")
+  impactedControls UniversalControl[]
+  acknowledgements RegulatoryUpdateAck[]
+
+  @@index([frameworkId])
+}
+
+// Per-org triage state for a regulatory update (acknowledge / snooze / dismiss).
+// `status` on RegulatoryUpdate is the platform-wide admin state; this is each
+// org's own decision, so the feed/alerts can respect it independently.
+model RegulatoryUpdateAck {
+  id           String           @id @default(cuid())
+  orgId        String
+  org          Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  updateId     String
+  update       RegulatoryUpdate @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  ackState     RegAckState      @default(acknowledge)
+  snoozedUntil DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([orgId, updateId])
+  @@index([updateId])
+}
+
+enum RegAckState {
+  acknowledge
+  snooze
+  dismiss
+}
+
+// ── Consultant Workspace + Assignments ───────────────────────
+model ClientEngagement {
+  id               String       @id @default(cuid())
+  consultantUserId String
+  consultant       User         @relation("consultantEngagements", fields: [consultantUserId], references: [id], onDelete: Cascade)
+  clientOrgId      String
+  clientOrg        Organization @relation("clientEngagements", fields: [clientOrgId], references: [id], onDelete: Cascade)
+  status           String       @default("active")
+  createdAt        DateTime     @default(now())
+
+  @@unique([consultantUserId, clientOrgId])
+}
+
+model TaskAssignment {
+  id         String         @id @default(cuid())
+  orgId      String
+  userId     String
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind       AssignmentKind
+  refId      String // assessmentId | remediationTaskId
+  assignedBy String?
+  dueDate    DateTime?
+  createdAt  DateTime       @default(now())
+
+  @@index([userId])
+  @@index([orgId])
+}
+
+// ── Workflow & Approval Engine (Enterprise) ──────────────────
+model ApprovalWorkflow {
+  id       String       @id @default(cuid())
+  orgId    String
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  kind     ApprovalKind
+  steps    Json // ordered [{ order, approverRole }]
+  isActive Boolean      @default(true)
+
+  requests ApprovalRequest[]
+
+  @@index([orgId])
+}
+
+model ApprovalRequest {
+  id          String           @id @default(cuid())
+  workflowId  String
+  workflow    ApprovalWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  targetType  String // assessment | policy | exception | risk_acceptance
+  targetId    String
+  status      ApprovalStatus   @default(pending)
+  currentStep Int              @default(0)
+  createdAt   DateTime         @default(now())
+
+  approvalSteps ApprovalStep[]
+
+  @@index([workflowId])
+}
+
+model ApprovalStep {
+  id             String          @id @default(cuid())
+  requestId      String
+  request        ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  order          Int
+  approverRole   String?
+  approverUserId String?
+  decision       ApprovalStatus?
+  comment        String?         @db.Text
+  decidedAt      DateTime?
+
+  @@index([requestId])
+}
+
+// Scoping reference lists for the profiling wizard + rule engine
+// (departments · data categories · processing activities · third-party types).
+model Catalog {
+  id    String   @id @default(cuid())
+  key   String   @unique
+  label String
+  items String[]
+}
+
+// ── Control Ownership (Sprint 23) ────────────────────────────
+// Per-org, per-control accountability surfaced on the Controls Center.
+model ControlOwnership {
+  id             String    @id @default(cuid())
+  orgId          String
+  controlId      String
+  ownerLabel     String?
+  reviewerLabel  String?
+  lastReviewedAt DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([orgId, controlId])
+  @@index([orgId])
+}
+
+// ── Connectors & Automation (Sprint 24) ──────────────────────
+// One row per connected integration per org. Tokens encrypted at rest.
+model Connector {
+  id           String    @id @default(cuid())
+  orgId        String
+  provider     String // m365 | google | jira | aws | azure | servicenow | sharepoint | manual
+  status       String    @default("disconnected") // connected | disconnected | mock
+  config       Json?
+  accessToken  String?
+  refreshToken String?
+  expiresAt    DateTime?
+  lastSyncedAt DateTime?
+  createdAt    DateTime  @default(now())
+
+  syncRuns SyncRun[]
+
+  @@unique([orgId, provider])
+  @@index([orgId])
+}
+
+model SyncRun {
+  id           String    @id @default(cuid())
+  connectorId  String
+  connector    Connector @relation(fields: [connectorId], references: [id], onDelete: Cascade)
+  status       String    @default("running") // running | success | error
+  itemsCreated Int       @default(0)
+  error        String?
+  startedAt    DateTime  @default(now())
+  finishedAt   DateTime?
+
+  @@index([connectorId])
+}
+
+// Public, tokenised Trust Center share (carried over from Sprint 23).
+model TrustShare {
+  id        String   @id @default(cuid())
+  orgId     String   @unique
+  token     String   @unique
+  enabled   Boolean  @default(false)
+  sections  String[] // which sections are public: status | certifications | policies | board
+  createdAt DateTime @default(now())
+}
+
+// Public, tokenised, expiring Audit Pack share (Sprint 34; many-per-org S35). A
+// regulator/auditor can open a branded landing page and download the
+// (framework-scoped) pack PDF without a login.
+model AuditPackShare {
+  id             String    @id @default(cuid())
+  orgId          String
+  label          String    @default("Audit pack")
+  token          String    @unique
+  enabled        Boolean   @default(false)
+  framework      String? // null = all frameworks
+  expiresAt      DateTime? // null = never expires
+  lastAccessedAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([orgId])
+}
+
+// ── Data Principal Requests & Grievance (Sprint 25) ──────────
+enum DsrType {
+  access
+  correction
+  erasure
+  nomination
+  consent_withdrawal
+  grievance
+}
+
+enum DsrStatus {
+  new
+  acknowledged
+  in_progress
+  resolved
+  rejected
+  escalated
+}
+
+model DsrRequest {
+  id                    String    @id @default(cuid())
+  orgId                 String
+  type                  DsrType
+  principalName         String
+  principalEmail        String
+  details               String?   @db.Text
+  status                DsrStatus @default(new)
+  source                String    @default("portal") // portal | manual
+  // Retail (EN-3): originating store/franchise for DSRs raised in-store, so the
+  // Store Manager workspace can filter "My DSRs".
+  originStoreLocationId String?
+  slaDueAt              DateTime
+  assignedToUserId      String?
+  resolutionNote        String?   @db.Text
+  createdAt             DateTime  @default(now())
+  closedAt              DateTime?
+
+  events DsrEvent[]
+
+  @@index([orgId])
+}
+
+model DsrEvent {
+  id        String     @id @default(cuid())
+  requestId String
+  request   DsrRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  action    String
+  note      String?    @db.Text
+  actorId   String?
+  createdAt DateTime   @default(now())
+
+  @@index([requestId])
+}
+
+model DsrShare {
+  id        String   @id @default(cuid())
+  orgId     String   @unique
+  token     String   @unique
+  enabled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+// ── Breach & Incident Management (Sprint 26) ─────────────────
+enum IncidentType {
+  personal_data_breach
+  security_incident
+  availability
+  other
+}
+
+enum IncidentSeverity {
+  low
+  medium
+  high
+  critical
+}
+
+enum IncidentStatus {
+  open
+  contained
+  notified
+  resolved
+  closed
+}
+
+model Incident {
+  id                   String           @id @default(cuid())
+  orgId                String
+  title                String
+  type                 IncidentType
+  severity             IncidentSeverity @default(medium)
+  status               IncidentStatus   @default(open)
+  dataCategories       String[]
+  affectedCount        Int?
+  description          String?          @db.Text
+  discoveredAt         DateTime
+  confirmedAt          DateTime?
+  boardNotifiedAt      DateTime?
+  principalsNotifiedAt DateTime?
+  rootCause            String?          @db.Text
+  closedAt             DateTime?
+  createdAt            DateTime         @default(now())
+
+  events  IncidentEvent[]
+  notices BreachNotice[]
+
+  @@index([orgId])
+}
+
+model IncidentEvent {
+  id         String   @id @default(cuid())
+  incidentId String
+  incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  action     String
+  note       String?  @db.Text
+  actorId    String?
+  createdAt  DateTime @default(now())
+
+  @@index([incidentId])
+}
+
+// ── Consent Management (Sprint 27) ───────────────────────────
+// The fiduciary's own consent purposes + an append-only consent ledger for its
+// data principals. Distinct from ConsentPurpose/ConsentRecord (platform users).
+model ConsentPurposeDef {
+  id            String   @id @default(cuid())
+  orgId         String
+  name          String
+  description   String?  @db.Text
+  noticeBody    String?  @db.Text // the itemised notice shown to data principals
+  noticeVersion Int      @default(1)
+  required      Boolean  @default(false)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  entries ConsentEntry[]
+
+  @@index([orgId])
+}
+
+model ConsentEntry {
+  id            String            @id @default(cuid())
+  orgId         String
+  purposeId     String
+  purpose       ConsentPurposeDef @relation(fields: [purposeId], references: [id], onDelete: Cascade)
+  subjectRef    String // email or opaque id of the data principal
+  granted       Boolean
+  noticeVersion Int               @default(1) // notice version consented against
+  source        String            @default("portal") // portal | api | import
+  createdAt     DateTime          @default(now())
+
+  @@index([orgId])
+  @@index([purposeId])
+}
+
+model ConsentShare {
+  id        String   @id @default(cuid())
+  orgId     String   @unique
+  token     String   @unique
+  enabled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+// ── Processor / DPA lifecycle (Sprint 28) ────────────────────
+enum DpaStatus {
+  none
+  drafting
+  sent
+  signed
+  expired
+}
+
+model VendorDpa {
+  id            String    @id @default(cuid())
+  orgId         String
+  vendorId      String    @unique
+  vendor        Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  status        DpaStatus @default(none)
+  effectiveDate DateTime?
+  expiryDate    DateTime?
+  documentUrl   String?
+  flowDowns     String[] // satisfied flow-down obligation keys
+  notes         String?   @db.Text
+  updatedAt     DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+model SubProcessor {
+  id        String   @id @default(cuid())
+  vendorId  String
+  vendor    Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  name      String
+  purpose   String?
+  location  String?
+  createdAt DateTime @default(now())
+
+  @@index([vendorId])
+}
+
+// ── Data Protection Impact Assessment (Sprint 36) ────────────
+enum DpiaStatus {
+  draft
+  in_review
+  approved
+  rejected
+}
+
+model Dpia {
+  id                 String     @id @default(cuid())
+  orgId              String
+  title              String
+  processingDesc     String?    @db.Text
+  necessity          String?    @db.Text
+  proportionality    String?    @db.Text
+  status             DpiaStatus @default(draft)
+  inherentLikelihood Int        @default(3) // 1–5
+  inherentSeverity   Int        @default(3) // 1–5
+  owner              String?
+  decision           String?    @db.Text
+  decidedAt          DateTime?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  risks  DpiaRisk[]
+  events DpiaEvent[]
+  links  DpiaLink[]
+
+  @@index([orgId])
+}
+
+model DpiaRisk {
+  id              String  @id @default(cuid())
+  dpiaId          String
+  dpia            Dpia    @relation(fields: [dpiaId], references: [id], onDelete: Cascade)
+  description     String  @db.Text
+  likelihood      Int     @default(3) // 1–5
+  severity        Int     @default(3) // 1–5
+  mitigation      String? @db.Text
+  mitigationOwner String?
+  mitigated       Boolean @default(false)
+
+  @@index([dpiaId])
+}
+
+model DpiaEvent {
+  id        String   @id @default(cuid())
+  dpiaId    String
+  dpia      Dpia     @relation(fields: [dpiaId], references: [id], onDelete: Cascade)
+  action    String
+  note      String?  @db.Text
+  actorId   String?
+  createdAt DateTime @default(now())
+
+  @@index([dpiaId])
+}
+
+model DpiaLink {
+  id     String @id @default(cuid())
+  dpiaId String
+  dpia   Dpia   @relation(fields: [dpiaId], references: [id], onDelete: Cascade)
+  kind   String // "system" | "ropa"
+  refId  String
+  label  String
+
+  @@index([dpiaId])
+}
+
+// Per-org schedule for emailed Audit Packs (Sprint 38). One cadence per org;
+// the cron route emails the pack PDF to recipients when due.
+model AuditPackSchedule {
+  id         String    @id @default(cuid())
+  orgId      String    @unique
+  cadence    String    @default("monthly") // "weekly" | "monthly"
+  recipients String[]
+  framework  String? // null = all frameworks
+  enabled    Boolean   @default(false)
+  lastRunAt  DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+// ── Sprint 39: DPDP Data-Store register ──────────────────────
+// Where personal data physically lives. Org-scoped (Connector pattern: bare
+// orgId + index). Classified + risk-scored + cross-border aware; linked to RoPA.
+model DataStore {
+  id               String    @id @default(cuid())
+  orgId            String
+  name             String
+  type             String // database | object_storage | saas | file_share | spreadsheet
+  host             String?
+  region           String? // e.g. ap-south-1 — cross-border vs India allow-list (§16)
+  environment      String    @default("prod") // prod | staging | dev
+  encryptionAtRest Boolean   @default(false)
+  ownerUserId      String?
+  retentionDays    Int?
+  oldestRecordAt   DateTime?
+  source           String? // null = manual; provider key when connector-discovered
+  createdAt        DateTime  @default(now())
+
+  categories DataStoreCategory[]
+  ropaLinks  DataStoreLink[]
+  access     PersonnelAccess[]
+
+  @@index([orgId])
+}
+
+model DataStoreCategory {
+  id            String    @id @default(cuid())
+  dataStoreId   String
+  dataStore     DataStore @relation(fields: [dataStoreId], references: [id], onDelete: Cascade)
+  category      String
+  sensitive     Boolean   @default(false)
+  childrensData Boolean   @default(false)
+
+  @@index([dataStoreId])
+}
+
+// Join DataStore ↔ RopaEntry (ropaId kept relation-less, Connector convention).
+model DataStoreLink {
+  dataStoreId String
+  dataStore   DataStore @relation(fields: [dataStoreId], references: [id], onDelete: Cascade)
+  ropaId      String
+
+  @@id([dataStoreId, ropaId])
+  @@index([ropaId])
+}
+
+// ── Sprint 39: DPDP Personnel accountability ─────────────────
+model Personnel {
+  id           String    @id @default(cuid())
+  orgId        String
+  name         String
+  email        String
+  role         String?
+  department   String?
+  status       String    @default("active") // active | offboarded
+  startedAt    DateTime  @default(now())
+  offboardedAt DateTime?
+  createdAt    DateTime  @default(now())
+
+  access PersonnelAccess[]
+  acks   TrainingAck[]
+
+  @@index([orgId])
+}
+
+model PersonnelAccess {
+  id          String     @id @default(cuid())
+  personnelId String
+  personnel   Personnel  @relation(fields: [personnelId], references: [id], onDelete: Cascade)
+  dataStoreId String?
+  dataStore   DataStore? @relation(fields: [dataStoreId], references: [id], onDelete: SetNull)
+  category    String?
+
+  @@index([personnelId])
+  @@index([dataStoreId])
+}
+
+model TrainingVersion {
+  id          String   @id @default(cuid())
+  orgId       String
+  title       String
+  body        String   @db.Text
+  version     Int      @default(1)
+  publishedAt DateTime @default(now())
+
+  acks TrainingAck[]
+
+  @@index([orgId])
+}
+
+model TrainingAck {
+  id                String          @id @default(cuid())
+  personnelId       String
+  personnel         Personnel       @relation(fields: [personnelId], references: [id], onDelete: Cascade)
+  trainingVersionId String
+  trainingVersion   TrainingVersion @relation(fields: [trainingVersionId], references: [id], onDelete: Cascade)
+  ackedAt           DateTime        @default(now())
+
+  @@unique([personnelId, trainingVersionId])
+  @@index([trainingVersionId])
+}
+
+// ── Sprint 40: per-framework entitlement (à-la-carte purchase) ───────
+// Grants an org access to a single framework independent of plan tier. DPDP
+// stays plan-granted; SEBI/ISO/RBI are sold individually (source=purchase),
+// via trial, or assigned by a consultant from their license (source=consultant).
+model FrameworkEntitlement {
+  id           String    @id @default(cuid())
+  orgId        String
+  frameworkKey String
+  source       String    @default("purchase") // purchase | plan | trial | consultant
+  status       String    @default("active") // active | trialing | expired | cancelled
+  expiresAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@unique([orgId, frameworkKey])
+  @@index([orgId])
+}
+
+// ── Sprint 40: SEBI CSCRF RE profile (S40-6) ─────────────────────────
+// One per org. Captures the SEBI Regulated Entity type and its CSCRF
+// classification (RE category), which drives graded scoping of the 90 CSCRF
+// standards. Category is SELF-DECLARED by the org and can be ADMIN-OVERRIDDEN
+// (categorySource). `thresholds` stores the self-declared sizing inputs that
+// justify the category.
+model SebiProfile {
+  id             String   @id @default(cuid())
+  orgId          String   @unique
+  reType         String // stock_broker | depository_participant | mutual_fund | ...
+  reCategory     String // mii | qualified | mid_size | small_size | self_certification
+  categorySource String   @default("self_declared") // self_declared | admin_override
+  thresholds     Json? // self-declared sizing answers (clients, AUM, turnover, ...)
+  notes          String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([orgId])
+}
+
+// ── Sprint 44: SEBI CSCRF Policy Register (S44-2) ────────────────────
+// One row per (org, policyKey) catalog entry the RE has produced — either an
+// AI-generated draft (markdown in `content`) or an uploaded document (stored via
+// the evidence storage backend, key in `fileUrl`). The catalog itself
+// (src/content/sebi-policy-catalog.ts) is the full required-policy list; the
+// absence of a row means the policy is not yet in place.
+enum PolicyDocSource {
+  generated
+  uploaded
+}
+
+enum PolicyDocStatus {
+  draft
+  in_review
+  approved
+  needs_update
+}
+
+model SebiPolicyDocument {
+  id            String          @id @default(cuid())
+  orgId         String
+  org           Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  framework     String          @default("sebi_cscrf")
+  policyKey     String // catalog key (src/content/sebi-policy-catalog.ts)
+  title         String
+  source        PolicyDocSource
+  status        PolicyDocStatus @default(draft)
+  version       Int             @default(1)
+  content       String?         @db.Text // generated markdown
+  fileUrl       String? // opaque storage key (uploaded docs)
+  fileName      String?
+  mime          String?
+  generatedMode String? // "ai" | "rule" (provenance of a generated draft)
+  ownerName     String? // free-text accountable owner
+  reviewDueAt   DateTime?
+  createdById   String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([orgId, policyKey])
+  @@index([orgId])
+}
+
+// ── Sprint 40: SEBI Obligation Register (S40-10) ─────────────────────
+// Per-org tracking of recurring CSCRF statutory obligations. The obligation
+// catalogue itself is static (lib/sebi/obligations.ts); this stores per-org
+// completion state. Due status is derived on read from cadence + lastCompletedAt.
+model SebiObligationRecord {
+  id              String                   @id @default(cuid())
+  orgId           String
+  obligationKey   String // matches a key in SEBI_OBLIGATIONS
+  lastCompletedAt DateTime?
+  owner           String? // override of the default accountable role
+  notes           String?                  @db.Text
+  evidence        SebiObligationEvidence[]
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+
+  @@unique([orgId, obligationKey])
+  @@index([orgId])
+}
+
+// Evidence attached to a recurring SEBI obligation (the VAPT report, cyber-audit
+// certificate, red-team summary, CCI workbook, etc.). Mirrors the assessment
+// Evidence model but keyed to the obligation tracking record so a filing can be
+// substantiated. Files are persisted via the same tenant-scoped storage backend.
+model SebiObligationEvidence {
+  id         String               @id @default(cuid())
+  recordId   String
+  record     SebiObligationRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  kind       EvidenceKind // file | link
+  fileUrl    String? // opaque storage key for uploaded files
+  url        String? // external link evidence
+  fileName   String?
+  note       String?
+  status     EvidenceStatus       @default(uploaded)
+  uploadedBy String?
+  uploadedAt DateTime             @default(now())
+
+  @@index([recordId])
+}
+
+// ── SEBI CSCRF Phase 3: VAPT Register (DE.CM.S5 / §4.3) ──────────────
+// Tracks each Vulnerability Assessment & Penetration Testing engagement an RE
+// runs under CSCRF: scope (Annexure-L / Annexure-A §3), the CERT-In empanelled
+// auditor, the statutory timeline (Table 19 — report ≤1 month of completion,
+// closure ≤3 months of report submission, revalidation ≤5 months of completion)
+// and the identified-vs-open vulnerability counts by severity (Annexure-A §6).
+enum SebiVaptStatus {
+  planned
+  in_progress
+  report_submitted
+  closure_in_progress
+  revalidated
+  closed
+}
+
+model SebiVaptEngagement {
+  id                    String         @id @default(cuid())
+  orgId                 String
+  title                 String // e.g. "FY2026-27 H1 VAPT"
+  auditorName           String? // CERT-In empanelled IS auditing organisation
+  scopeTypes            String[] // subset of VAPT_SCOPE_TYPES (Annexure-A §3)
+  periodOfAudit         String? // free-text audit period
+  status                SebiVaptStatus @default(planned)
+  completedAt           DateTime? // VAPT activity completion — anchors the timeline
+  reportSubmittedAt     DateTime?
+  itCommitteeApprovedAt DateTime?
+  revalidatedAt         DateTime?
+  // Uploaded VAPT report document (Annexure-A). Stored via the evidence storage
+  // backend; reportFileKey is the opaque storage key, served through an
+  // authenticated tenant-scoped route — never a public URL.
+  reportFileName        String?
+  reportFileKey         String?
+  reportUploadedAt      DateTime?
+  // Identified vulnerability counts (Annexure-A §6 summary), by severity.
+  identifiedCritical    Int            @default(0)
+  identifiedHigh        Int            @default(0)
+  identifiedMedium      Int            @default(0)
+  identifiedLow         Int            @default(0)
+  // Open (not-yet-closed) vulnerability counts, by severity.
+  openCritical          Int            @default(0)
+  openHigh              Int            @default(0)
+  openMedium            Int            @default(0)
+  openLow               Int            @default(0)
+  notes                 String?        @db.Text
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  @@index([orgId])
+}
+
+// ── SEBI CSCRF Phase 3: Cyber-Audit Workflow (§4.4 / Annexure-B) ─────
+// Tracks each CSCRF compliance cyber audit: the CERT-In empanelled auditor,
+// system coverage (100% critical + 25% non-critical sample per §4.4), the
+// statutory timeline (Table 22 — report ≤1 month of completion, closure
+// ≤3 months of report submission, follow-on audit ≤5 months of completion),
+// the MD/CEO declaration (Annexure-B) and observations by criticality.
+enum SebiCyberAuditStatus {
+  planned
+  in_progress
+  report_submitted
+  closure_in_progress
+  follow_on
+  closed
+}
+
+model SebiCyberAudit {
+  id                     String               @id @default(cuid())
+  orgId                  String
+  title                  String
+  auditorName            String? // CERT-In empanelled IS auditing organisation
+  periodOfAudit          String?
+  status                 SebiCyberAuditStatus @default(planned)
+  // Coverage (§4.4 — 100% of critical systems, 25% non-critical on a sample).
+  criticalSystemsCovered Int                  @default(0)
+  criticalSystemsTotal   Int                  @default(0)
+  nonCriticalSampled     Int                  @default(0)
+  nonCriticalTotal       Int                  @default(0)
+  // Timeline anchors (Table 22).
+  completedAt            DateTime? // anchors report + follow-on clocks
+  reportSubmittedAt      DateTime?
+  itCommitteeApprovedAt  DateTime?
+  followOnAuditAt        DateTime?
+  mdCeoDeclaredAt        DateTime? // MD/CEO declaration (Annexure-B)
+  // Observations by criticality (identified / open).
+  identifiedCritical     Int                  @default(0)
+  identifiedHigh         Int                  @default(0)
+  identifiedMedium       Int                  @default(0)
+  identifiedLow          Int                  @default(0)
+  openCritical           Int                  @default(0)
+  openHigh               Int                  @default(0)
+  openMedium             Int                  @default(0)
+  openLow                Int                  @default(0)
+  notes                  String?              @db.Text
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+
+  @@index([orgId])
+}
+
+// ── SEBI CSCRF Phase 3: Submission Tracker (Tables 17 / 22-23) ───────
+// One register of every statutory CSCRF submission to its reporting authority
+// (Stock Exchanges/Depositories, BASL, or SEBI per the RE type). Overdue state
+// is derived on read from dueAt; submitted/acknowledged are recorded transitions.
+enum SebiSubmissionKind {
+  vapt_report
+  cyber_audit_report
+  cci
+  quarterly_threat_intel
+  mdceo_declaration
+  exception_report
+  other
+}
+
+enum SebiReportingAuthority {
+  stock_exchanges_depositories
+  basl
+  sebi
+}
+
+enum SebiSubmissionStatus {
+  pending
+  submitted
+  acknowledged
+}
+
+model SebiSubmission {
+  id                 String                 @id @default(cuid())
+  orgId              String
+  kind               SebiSubmissionKind
+  periodLabel        String // e.g. "H1 FY2026-27", "Q1 FY2026-27"
+  reportingAuthority SebiReportingAuthority
+  status             SebiSubmissionStatus   @default(pending)
+  dueAt              DateTime?
+  submittedAt        DateTime?
+  acknowledgementRef String?
+  notes              String?                @db.Text
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  @@index([orgId])
+}
+
+// ── SEBI CSCRF Phase 3: CCI Filing Lifecycle (Annexure-K) ───────────
+// Tracks each Cyber Capability Index filing cycle. CCI applies only to MIIs
+// (half-yearly third-party assessment) and Qualified REs (yearly self-
+// assessment). Each filing captures the computed index + Table-24 band and the
+// assess → IT-committee-approve → submit lifecycle.
+enum SebiCciFilingMethod {
+  third_party
+  self
+}
+
+enum SebiCciFilingStatus {
+  planned
+  assessed
+  it_committee_approved
+  submitted
+}
+
+model SebiCciFiling {
+  id                    String                 @id @default(cuid())
+  orgId                 String
+  periodLabel           String // e.g. "H1 FY2026-27", "FY2026-27"
+  method                SebiCciFilingMethod
+  status                SebiCciFilingStatus    @default(planned)
+  indexValue            Float? // computed CCI index (0..100)
+  band                  String? // Table-24 band key (cciBand)
+  assessedAt            DateTime?
+  itCommitteeApprovedAt DateTime?
+  submittedAt           DateTime?
+  reportingAuthority    SebiReportingAuthority @default(sebi)
+  notes                 String?                @db.Text
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  @@index([orgId])
+}
+
+// ── SEBI CSCRF Phase 3: Supply-chain / SBOM register (GV.SC) ────────
+// Tracks third-party service providers and software products under the
+// Cybersecurity Supply Chain Risk Management standard (GV.SC): whether an SBOM
+// has been obtained (GV.SC.S5 — mandatory for core/critical procurements),
+// concentration-risk flagging, and periodic third-party review.
+enum SebiSupplyChainKind {
+  vendor
+  software
+}
+
+model SebiSupplyChainEntry {
+  id                String              @id @default(cuid())
+  orgId             String
+  name              String
+  kind              SebiSupplyChainKind @default(vendor)
+  critical          Boolean             @default(false) // serves core/critical activities
+  sbomObtained      Boolean             @default(false)
+  sbomRef           String? // link/reference to the SBOM
+  concentrationRisk Boolean             @default(false)
+  lastReviewedAt    DateTime?
+  notes             String?             @db.Text
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([orgId])
+}
+
+// ── SEBI CSCRF Phase 6: CCI measured-value workbook (Annexure-K) ─────
+// The org's measured value for each of the 23 official Annexure-K CCI
+// parameters (Table 27). The index is computed from these measured values via
+// parameterAchievement + computeCciIndex — the real filing, vs the indicative
+// index derived from assessment-item status.
+model SebiCciMeasurement {
+  id              String   @id @default(cuid())
+  orgId           String
+  measureId       String // matches CCI_PARAMETERS[].measureId
+  measuredPercent Float // the measured value for this parameter
+  updatedAt       DateTime @updatedAt
+  createdAt       DateTime @default(now())
+
+  @@unique([orgId, measureId])
+  @@index([orgId])
+}
+
+// ── SEBI CSCRF Phase 6: Exception register (§4.4 / Box Item 2, Table 20) ─
+// Open observations after a follow-on cyber audit and/or VAPT, categorised per
+// Table 20 and placed before the IT Committee for REs with board-approved
+// closure timelines. The standard exception-reporting artifact the circular
+// mandates alongside the audit reports.
+enum SebiExceptionSource {
+  vapt
+  cyber_audit
+  other
+}
+
+enum SebiExceptionCategory {
+  absence_of_control // control not implemented
+  control_with_exceptions // control exists but with exceptions
+  inconsistently_implemented // control in place but not consistently applied
+}
+
+model SebiException {
+  id               String                @id @default(cuid())
+  orgId            String
+  source           SebiExceptionSource   @default(other)
+  category         SebiExceptionCategory
+  // Bare CSCRF standard code (e.g. "GV.PO.S1") this exception relates to, for the
+  // NSE/BSE RE_EXCEPTION_FORMAT "Standard of CSCRF" column (S43); validated at
+  // write-time against the official catalog.
+  standardCode     String?
+  title            String
+  description      String?               @db.Text
+  riskRating       String                @default("medium") // critical | high | medium | low
+  boardApproved    Boolean               @default(false)
+  approvedTimeline DateTime? // board-approved closure date
+  closed           Boolean               @default(false)
+  notes            String?               @db.Text
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  @@index([orgId])
+}
+
+// ── SEBI CSCRF Phase 6: SOC functional-efficacy review (Annexure-N) ──
+// REs measure the functional efficacy of their SOC using the quantifiable
+// Annexure-N method — MIIs/Qualified REs half-yearly, the rest yearly. Each
+// review records the period, SOC type, the measured efficacy and the report.
+enum SebiSocType {
+  in_house
+  market
+  hybrid
+}
+
+enum SebiSocReviewStatus {
+  planned
+  reviewed
+  submitted
+}
+
+model SebiSocEfficacyReview {
+  id              String              @id @default(cuid())
+  orgId           String
+  periodLabel     String
+  socType         SebiSocType         @default(market)
+  status          SebiSocReviewStatus @default(planned)
+  efficacyPercent Float? // Annexure-N quantifiable efficacy (0..100)
+  reviewedAt      DateTime?
+  submittedAt     DateTime?
+  reportRef       String?
+  notes           String?             @db.Text
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([orgId])
+}
+
+// ── Sprint 40: Consultant Licensing ──────────────────────────────────
+// A consulting firm (CONSULTANT) holds seats for a framework; assigning the
+// framework to a client org consumes a seat and grants that org a
+// FrameworkEntitlement(source:"consultant"). Revoking returns the seat.
+model ConsultantLicense {
+  id               String   @id @default(cuid())
+  consultantUserId String
+  frameworkKey     String
+  seatsTotal       Int      @default(0)
+  seatsUsed        Int      @default(0)
+  createdAt        DateTime @default(now())
+
+  @@unique([consultantUserId, frameworkKey])
+  @@index([consultantUserId])
+}
+
+// ── Retail rollout enablers (Option A) ───────────────────────────────
+// Canonical retail estate entity — owned stores AND franchises. Unit for bulk
+// import (EN-1), DSR origin (EN-3), region heat map (EN-7) and store scope (EN-10).
+// Scalar orgId only (no relation), matching the AuditPackShare convention.
+model StoreLocation {
+  id            String    @id @default(cuid())
+  orgId         String
+  code          String // store/franchise code, unique within org
+  name          String
+  region        String? // East | West | North | South | custom
+  kind          StoreKind @default(owned)
+  vendorId      String? // franchise → its processor/DPA record (Vendor)
+  managerUserId String? // EN-10: assigned Store Manager
+  createdAt     DateTime  @default(now())
+
+  @@unique([orgId, code])
+  @@index([orgId])
+  @@index([orgId, region])
+}
+
+enum StoreKind {
+  owned
+  franchise
+}
+
+// A franchise's periodic processor self-attestation (EN-2/EN-6). Tokened
+// submission lands here against the franchise's Vendor record.
+model FranchiseAttestation {
+  id           String            @id @default(cuid())
+  orgId        String
+  vendorId     String // the franchise (Vendor) being attested
+  answers      Json // checklist answers
+  evidenceUrls String[]
+  status       AttestationStatus @default(pending)
+  submittedAt  DateTime?
+  reviewedAt   DateTime?
+  dueAt        DateTime? // EN-9 renewal calendar reads this
+  createdAt    DateTime          @default(now())
+
+  @@index([orgId, vendorId])
+}
+
+enum AttestationStatus {
+  pending
+  submitted
+  approved
+  rejected
+}
+
+// Bulk DPA & attestation campaign (EN-5) — Mailchimp-style cohort outreach.
+model Campaign {
+  id                String         @id @default(cuid())
+  orgId             String
+  name              String
+  kind              CampaignKind   @default(dpa_attestation)
+  status            CampaignStatus @default(draft)
+  reminderEveryDays Int            @default(7)
+  dueAt             DateTime?
+  createdBy         String
+  createdAt         DateTime       @default(now())
+
+  recipients CampaignRecipient[]
+
+  @@index([orgId])
+}
+
+enum CampaignKind {
+  dpa_attestation
+}
+
+enum CampaignStatus {
+  draft
+  active
+  closed
+}
+
+model CampaignRecipient {
+  id             String          @id @default(cuid())
+  campaignId     String
+  campaign       Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  vendorId       String // franchise
+  token          String          @unique // reuse AuditPackShare token pattern
+  status         RecipientStatus @default(sent)
+  lastRemindedAt DateTime?
+  openedAt       DateTime?
+  submittedAt    DateTime?
+
+  @@index([campaignId])
+  @@index([token])
+}
+
+enum RecipientStatus {
+  sent
+  opened
+  submitted
+  overdue
+}
+
+// ─────────────────────────────────────────────────────────────
+// ISO/IEC 27001:2022 (standalone framework — Sprint 45)
+// orgId is a plain scope key (no relation), matching SebiObligationRecord.
+// ─────────────────────────────────────────────────────────────
+
+// ISMS scope + applicability drivers (the inputs that justify the SoA).
+model IsoProfile {
+  id           String   @id @default(cuid())
+  orgId        String   @unique
+  scope        String   @db.Text
+  context      Json // interested parties, boundaries, exclusions
+  riskMethod   String?
+  classifiedAt DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// Statement of Applicability — one row per Annex A control. Marquee artifact.
+model IsoSoaEntry {
+  id            String   @id @default(cuid())
+  orgId         String
+  controlCode   String // "A.5.1" … "A.8.34"
+  applicable    Boolean  @default(true)
+  justification String   @db.Text // for inclusion AND exclusion
+  status        String   @default("planned") // planned | in_progress | implemented | not_applicable
+  owner         String? // accountable control owner (role or name)
+  updatedAt     DateTime @updatedAt
+
+  @@unique([orgId, controlCode])
+  @@index([orgId])
+}
+
+/// Reference-based evidence attached to an Annex A control on the SoA (a link to
+/// where the evidence lives — policy doc, ticket, connector output). Org-scoped.
+model IsoControlEvidence {
+  id          String    @id @default(cuid())
+  orgId       String
+  controlCode String // "A.5.1" … "A.8.34"
+  label       String
+  url         String? // link to the evidence (auth handled by the target system)
+  note        String?   @db.Text
+  source      String    @default("manual") // "manual" | connector provider key (m365, jira, aws…)
+  reviewedAt  DateTime? // when the evidence was last reviewed / collected
+  validUntil  DateTime? // next-review / expiry date — drives freshness flags
+  createdAt   DateTime  @default(now())
+
+  @@index([orgId, controlCode])
+}
+
+// Risk register → treatment (clause 6.1). Drives which Annex A controls apply.
+model IsoRiskItem {
+  id           String    @id @default(cuid())
+  orgId        String
+  title        String
+  asset        String?
+  likelihood   Int // 1..5
+  impact       Int // 1..5
+  treatment    String    @default("mitigate") // mitigate | accept | transfer | avoid
+  controlCodes String[] // Annex A controls selected to treat it
+  ownerRole    String?
+  status       String    @default("open") // open | treated | accepted | closed
+  reviewDate   DateTime?
+  // Residual risk after treatment (clause 6.1.2 / 8.3) + the risk owner's
+  // acceptance of that residual (clause 6.1.3 f). acceptedBy is set server-side.
+  residualLikelihood Int? // 1..5
+  residualImpact     Int? // 1..5
+  acceptedBy         String?
+  acceptedAt         DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+// Point-in-time snapshot of the risk register's posture, for the risk-treatment
+// burndown (clause 6.1.3 / 8.3 — showing serious risk reducing over time).
+model IsoRiskSnapshot {
+  id               String   @id @default(cuid())
+  orgId            String
+  capturedAt       DateTime @default(now())
+  openTotal        Int // active risks (status open or treated)
+  untreated        Int // open mitigate-risks with no control mapped
+  low              Int // active-risk inherent band counts
+  medium           Int
+  high             Int
+  critical         Int
+  residualRecorded Int
+  residualAccepted Int
+  createdAt        DateTime @default(now())
+
+  @@index([orgId])
+}
+
+// Information security objectives (clause 6.2): measurable objectives set at
+// relevant functions/levels, monitored + reviewed. Numeric baseline/target/
+// current drive % progress; controlCodes link the Annex A controls they advance.
+model IsoObjective {
+  id             String    @id @default(cuid())
+  orgId          String
+  title          String
+  description    String?   @db.Text // what will be done / the plan
+  ownerRole      String? // who is responsible
+  metric         String? // how it is measured (the measurable indicator)
+  unit           String? // e.g. %, days, count
+  baseline       Float? // starting value
+  target         Float? // target value
+  current        Float? // latest measured value
+  dueDate        DateTime? // when it is to be completed
+  status         String    @default("planned") // planned | in_progress | achieved | missed | cancelled
+  controlCodes   String[] // Annex A controls this objective advances
+  lastReviewedAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+// Monitoring & measurement programme (clause 9.1): what is measured, by which
+// method, how often, who measures and who analyses/evaluates — plus the latest
+// recorded result. Drives ISMS-performance evaluation + the 9.3 review inputs.
+model IsoAsset {
+  id             String   @id @default(cuid())
+  orgId          String
+  name           String
+  assetType      String   @default("information") // information | software | hardware | service | people | facility
+  description    String?  @db.Text
+  ownerRole      String? // asset owner (Annex A 5.9)
+  classification String   @default("internal") // public | internal | confidential | restricted (5.12)
+  location       String? // where the asset is held / hosted
+  controlCodes   String[] // Annex A controls protecting this asset
+  status         String   @default("active") // active | retired
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([orgId])
+}
+
+// Supplier / third-party security register — Annex A 5.19–5.23 (supplier
+// relationships, addressing security within agreements, ICT supply chain,
+// monitoring & review of supplier services, managing change to supplier services).
+model IsoSupplier {
+  id             String    @id @default(cuid())
+  orgId          String
+  name           String
+  service        String? // what they provide
+  tier           String    @default("medium") // critical | high | medium | low (criticality 5.19)
+  dataAccess     String    @default("none") // none | internal | confidential | restricted (sensitivity accessed)
+  ownerRole      String? // internal relationship owner
+  // 5.20 — security addressed within the supplier agreement
+  agreementInPlace Boolean @default(false)
+  // 5.22 — supplier services monitored & reviewed
+  lastReviewedAt DateTime?
+  reviewCadence  String    @default("annual") // none | quarterly | semiannual | annual
+  controlCodes   String[] // Annex A controls relevant to this supplier
+  status         String    @default("active") // active | offboarding | terminated
+  notes          String?   @db.Text
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+// Business continuity & ICT readiness register — Annex A 5.29 (information
+// security during disruption) and 5.30 (ICT readiness for business continuity).
+// Each row is a continuity arrangement for a business process / ICT service /
+// site / supplier dependency, with recovery objectives (RTO/RPO) and a test
+// loop — 5.30 requires ICT readiness to be planned, implemented AND tested.
+model IsoContinuityPlan {
+  id           String    @id @default(cuid())
+  orgId        String
+  name         String // the process / ICT service / site covered
+  planType     String    @default("ict_service") // business_process | ict_service | site | supplier
+  criticality  String    @default("medium") // critical | high | medium | low
+  description  String    @db.Text
+  rtoHours     Int? // recovery time objective (hours); null = not set
+  rpoHours     Int? // recovery point objective (hours); null = not set
+  strategy     String?   @db.Text // continuity / recovery arrangements (5.30)
+  ownerRole    String?
+  // 5.30 — ICT readiness must be tested
+  lastTestedAt DateTime?
+  testCadence  String    @default("annual") // none | quarterly | semiannual | annual
+  controlCodes String[] // Annex A controls relevant to this plan
+  status       String    @default("active") // draft | active | retired
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+// Technical vulnerability, patch & backup-test tracker — Annex A 8.8 (management
+// of technical vulnerabilities) and 8.13 (information backup, incl. restore
+// testing). One register of items that must be actioned/tested by a date and
+// tracked to closure; category discriminates vulnerability / patch / backup,
+// severity drives the remediation urgency, and dueDate drives overdue/calendar.
+model IsoVulnerability {
+  id            String    @id @default(cuid())
+  orgId         String
+  title         String
+  category      String    @default("vulnerability") // vulnerability | patch | backup
+  severity      String    @default("medium") // critical | high | medium | low
+  source        String    @default("scan") // scan | pentest | disclosure | vendor | audit | other
+  reference     String? // CVE / advisory / backup-job id
+  affectedAsset String? // system / component / dataset
+  ownerRole     String?
+  status        String    @default("open") // open | in_progress | resolved | accepted | false_positive
+  dueDate       DateTime? // remediation deadline (8.8) or next restore-test date (8.13)
+  resolvedAt    DateTime? // stamped server-side when status → resolved
+  controlCodes  String[] // Annex A controls relevant to this item
+  notes         String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+// Periodic access-review (recertification) campaigns — Annex A 5.18 (access
+// rights: provisioning, review, modification and removal). Each row is a
+// campaign over a system/scope at a cadence, tracked to completion, recording
+// the 5.18 outcome: how many access entries were reviewed and how many rights
+// were revoked. dueDate drives overdue + the ISMS calendar.
+model IsoAccessReview {
+  id              String    @id @default(cuid())
+  orgId           String
+  name            String // e.g. "Q2 Production AWS access review"
+  scope           String // system / app / group reviewed
+  reviewerRole    String? // who performs the recertification
+  cadence         String    @default("quarterly") // none | monthly | quarterly | semiannual | annual
+  status          String    @default("planned") // planned | in_progress | completed | cancelled
+  dueDate         DateTime? // when this cycle must be completed
+  completedAt     DateTime? // stamped server-side when status → completed
+  entriesReviewed Int? // # access entries recertified
+  accessRevoked   Int? // # access rights removed as a result (the 5.18 outcome)
+  controlCodes    String[] // Annex A controls relevant to this campaign
+  notes           String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+model IsoMeasure {
+  id              String    @id @default(cuid())
+  orgId           String
+  name            String // what is monitored/measured (9.1 a)
+  method          String?   @db.Text // method ensuring valid, comparable results (9.1 b)
+  cadence         String    @default("monthly") // when measured (9.1 c): continuous | weekly | monthly | quarterly | annual
+  monitorRole     String? // who measures (9.1 d)
+  analysisCadence String? // when results are analysed/evaluated (9.1 e)
+  analysisRole    String? // who analyses/evaluates (9.1 f)
+  target          String? // acceptable value / threshold, e.g. "< 2%", ">= 99.9%"
+  lastResult      String? // latest measured result (free text to allow units)
+  lastMeasuredAt  DateTime? // stamped server-side when a result is recorded
+  controlCodes    String[] // Annex A controls whose effectiveness this evaluates
+  status          String    @default("active") // active | retired
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  readings IsoMeasurement[]
+
+  @@index([orgId])
+}
+
+// Measurement history (clause 9.1) — one recorded reading of an IsoMeasure over
+// time. Enables an effectiveness trend (sparkline) rather than just the latest
+// value. measuredAt is stamped server-side; value is free text to allow units.
+model IsoMeasurement {
+  id         String   @id @default(cuid())
+  orgId      String
+  measureId  String
+  measure    IsoMeasure @relation(fields: [measureId], references: [id], onDelete: Cascade)
+  value      String // recorded result (free text to allow units, e.g. "1.8%")
+  measuredAt DateTime @default(now()) // stamped server-side
+  note       String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  @@index([orgId])
+  @@index([measureId])
+}
+
+// ISMS policy library (clause 5.2 ISMS policy + Annex A 5.1 topic-specific
+// policies). Catalog ⨝ produced documents; AI-generated (company-aware) or
+// manually authored. Reuses the shared PolicyDoc* enums. Folded into the pack.
+model IsoPolicyDocument {
+  id            String          @id @default(cuid())
+  orgId         String
+  policyKey     String // catalog key (src/content/iso-policy-catalog.ts)
+  title         String
+  source        PolicyDocSource @default(generated)
+  status        PolicyDocStatus @default(draft)
+  version       Int             @default(1)
+  content       String?         @db.Text // markdown body
+  generatedMode String? // "ai" | "rule" (provenance of a generated draft)
+  ownerName     String? // accountable owner
+  reviewDueAt   DateTime?
+  createdById   String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([orgId, policyKey])
+  @@index([orgId])
+}
+
+// Remediation board (clause 10.1 corrective action / improvement backlog):
+// assignable, due-dated tasks seeded from SoA gaps, Stage 1/2 readiness blockers
+// and open nonconformities, tracked on a kanban. Folded into the audit pack.
+model IsoRemediationTask {
+  id         String    @id @default(cuid())
+  orgId      String
+  title      String
+  detail     String?   @db.Text
+  source     String    @default("manual") // manual | soa_gap | stage1 | stage2 | nonconformity
+  sourceRef  String? // control code / gate key / finding id that seeded this task
+  controlCode String? // related Annex A control, when applicable
+  ownerRole  String?
+  priority   String    @default("medium") // low | medium | high
+  status     String    @default("todo") // todo | in_progress | done
+  dueDate    DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([orgId, source, sourceRef])
+  @@index([orgId])
+}
+
+// Continual improvement / opportunities-for-improvement log — clause 10.1
+// (continually improve the suitability, adequacy & effectiveness of the ISMS).
+// Distinct from corrective action (10.2 / the CAPA & remediation backlog): these
+// are proactive improvement opportunities, each with an expected benefit and a
+// proposed→implemented lifecycle, not fixes for nonconformities.
+model IsoImprovement {
+  id          String    @id @default(cuid())
+  orgId       String
+  title       String
+  description String    @db.Text // the opportunity for improvement
+  source      String    @default("suggestion") // audit | management_review | risk_review | monitoring | incident | suggestion | other
+  benefit     String?   @db.Text // expected benefit to suitability/adequacy/effectiveness
+  outcome     String?   @db.Text // realised outcome once implemented
+  ownerRole   String?
+  priority    String    @default("medium") // low | medium | high
+  status      String    @default("proposed") // proposed | approved | in_progress | implemented | rejected
+  targetDate  DateTime?
+  completedAt DateTime? // stamped server-side when status → implemented
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+// Competence register (clause 7.2): the competence required of persons whose
+// work affects IS performance + the documented evidence it has been acquired
+// and retained. The "evidence retained" rows are the clause-7.5 documented
+// information for 7.2 (folded into the documented-information index).
+model IsoCompetence {
+  id                 String    @id @default(cuid())
+  orgId              String
+  roleTitle          String // role/function whose work affects IS performance (7.2 a)
+  personName         String? // assigned person (optional)
+  requiredCompetence String    @db.Text // competence needed: knowledge/skills/experience (7.2 a)
+  evidenceType       String    @default("training") // education | training | experience | certification | other (7.2 b/c)
+  evidenceRef        String? // documented evidence of competence retained (7.2 d)
+  status             String    @default("planned") // planned | in_progress | met | gap
+  acquiredAt         DateTime? // when competence was demonstrated/acquired
+  nextReviewDate     DateTime? // when to re-verify competence (feeds the ISMS calendar)
+  controlCodes       String[] // Annex A controls this competence supports
+  lastReviewedAt     DateTime? // stamped server-side on review
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+// Communication register (clause 7.4): the internal and external information-
+// security communications the ISMS must perform — what is communicated, to whom,
+// by whom, through which channel and how often. A communication recorded later
+// than one cadence ago is overdue.
+model IsoCommunication {
+  id                String    @id @default(cuid())
+  orgId             String
+  topic             String // what is communicated (7.4 a)
+  direction         String    @default("internal") // internal | external | both (7.4)
+  audience          String? // with whom to communicate (7.4 c)
+  channel           String? // how to communicate: email, intranet, town-hall… (7.4 d)
+  cadence           String    @default("quarterly") // continuous | weekly | monthly | quarterly | annual | event_driven | adhoc (7.4 b)
+  ownerRole         String? // who communicates (7.4 c)
+  lastCommunicatedAt DateTime? // stamped server-side when a communication is logged
+  controlCodes      String[] // Annex A controls this communication supports
+  status            String    @default("active") // active | retired
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+// Legal, statutory, regulatory & contractual requirements register (Annex A
+// 5.31). The applicable laws/regulations/contracts relevant to information
+// security, the organisation's approach to meet them, and which Annex A controls
+// satisfy each. Reviewed periodically to stay current.
+model IsoLegalRequirement {
+  id                String    @id @default(cuid())
+  orgId             String
+  title             String // the law/regulation/contract, e.g. "DPDP Act 2023"
+  requirementType   String    @default("statutory") // statutory | regulatory | contractual | other
+  jurisdiction      String? // e.g. India, EU
+  reference         String? // section/clause/URL of the requirement
+  obligationSummary String    @db.Text // what it requires of us re: information security
+  howAddressed      String?   @db.Text // the org's approach to meeting it (5.31)
+  ownerRole         String? // who is accountable for compliance
+  status            String    @default("identified") // identified | assessed | addressed | gap
+  controlCodes      String[] // Annex A controls that satisfy this requirement
+  nextReviewDate    DateTime? // when to re-verify currency (5.31 keep up to date)
+  lastReviewedAt    DateTime? // stamped server-side on review
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+// Interested parties register (clause 4.2): the parties relevant to the ISMS,
+// their information-security requirements/expectations, and how those are
+// addressed (feeding the ISMS scope and context of the organisation). Reviewed
+// periodically to stay current.
+model IsoInterestedParty {
+  id             String    @id @default(cuid())
+  orgId          String
+  name           String // the stakeholder, e.g. "Customers", "SEBI", "Employees"
+  category       String    @default("external") // internal | external | regulator | customer | supplier | partner | other
+  needs          String    @db.Text // their relevant requirements / expectations (4.2 b)
+  howAddressed   String?   @db.Text // how the ISMS addresses them / feeds scope
+  ownerRole      String? // who maintains this relationship
+  influence      String    @default("medium") // high | medium | low (significance to the ISMS)
+  status         String    @default("active") // active | retired
+  nextReviewDate DateTime? // when to re-verify currency (4.2 keep up to date)
+  lastReviewedAt DateTime? // stamped server-side on review
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+// Context & issues register — clause 4.1 (internal & external issues relevant to
+// the ISMS and that affect its ability to achieve intended outcomes). Reviewed
+// periodically (typically at management review) so the register stays current.
+model IsoContextIssue {
+  id             String    @id @default(cuid())
+  orgId          String
+  title          String // the issue, e.g. "Cloud migration", "DPDP Act enforcement"
+  context        String    @default("external") // internal | external
+  category       String    @default("other") // technological | legal_regulatory | organisational | market | political | environmental | social | other
+  description    String    @db.Text // what the issue is & why it is relevant to the ISMS (4.1)
+  implication    String?   @db.Text // how it affects the ISMS / its objectives
+  nature         String    @default("threat") // threat | opportunity | both
+  status         String    @default("active") // active | monitoring | closed
+  ownerRole      String? // who tracks this issue
+  nextReviewDate DateTime? // when to re-verify relevance
+  lastReviewedAt DateTime? // stamped server-side on review
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+// Roles, responsibilities & authorities register — clause 5.3 (top management
+// assigns and communicates the responsibilities & authorities for ISMS-relevant
+// roles). Tracks the two mandatory 5.3 assignments: (a) ensuring the ISMS
+// conforms to ISO/IEC 27001, and (b) reporting ISMS performance to top
+// management.
+model IsoRole {
+  id                 String    @id @default(cuid())
+  orgId              String
+  roleTitle          String // e.g. "CISO", "ISMS Manager", "Risk Owner"
+  assignee           String? // person currently holding the role
+  responsibilities   String    @db.Text // ISMS responsibilities (5.3)
+  authority          String?   @db.Text // delegated authorities / decision rights
+  area               String    @default("governance") // governance | risk | operations | incident | audit | compliance | hr | other
+  ensuresConformance Boolean   @default(false) // 5.3 a) accountable for ISMS conformance
+  reportsPerformance Boolean   @default(false) // 5.3 b) reports ISMS performance to top mgmt
+  status             String    @default("active") // active | vacant | retired
+  nextReviewDate     DateTime?
+  lastReviewedAt     DateTime? // stamped server-side on review
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+// Statement of Applicability version snapshot (the SoA is a controlled document
+// — clause 7.5). Captures the point-in-time SoA entries + summary so changes are
+// auditable and prior versions can be compared to the current SoA.
+model IsoSoaSnapshot {
+  id             String   @id @default(cuid())
+  orgId          String
+  label          String
+  capturedByName String? // who captured it (name/email)
+  note           String?  @db.Text
+  summary        Json // SoaSnapshotSummary at capture time
+  entries        Json // SoaSnapshotEntry[] at capture time
+  createdAt      DateTime @default(now())
+
+  @@index([orgId])
+}
+
+// ISMS scope statement (clause 4.3) — the documented scope of the ISMS, one
+// controlled document per org. Generated (grounded in the profile + interested
+// parties + legal requirements + assets) or hand-edited, then approved.
+model IsoScopeStatement {
+  id             String    @id @default(cuid())
+  orgId          String    @unique
+  content        String    @db.Text
+  source         String    @default("generated") // generated | edited
+  status         String    @default("draft") // draft | approved
+  approvedByName String?
+  approvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+// Mock Stage 2 audit simulator responses (clause 9.2 rehearsal). One row per
+// org+question; the team self-rates each auditor question evidenced/partial/gap/
+// na to gauge Stage 2 readiness before the real audit.
+model IsoAuditSimResponse {
+  id         String   @id @default(cuid())
+  orgId      String
+  questionId String
+  status     String   @default("gap") // evidenced | partial | gap | na
+  note       String?  @db.Text
+  updatedAt  DateTime @updatedAt
+  createdAt  DateTime @default(now())
+
+  @@unique([orgId, questionId])
+  @@index([orgId])
+}
+
+// Public, tokenised ISO 27001 Trust Center share. When enabled, anyone with the
+// token can open a branded, read-only page showing the org's ISO certification
+// status + readiness (no evidence, no sensitive detail) without a login.
+model IsoTrustShare {
+  id        String   @id @default(cuid())
+  orgId     String   @unique
+  token     String   @unique
+  enabled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+// ISMS change log (clause 6.3): changes to the ISMS are carried out in a planned
+// manner. Each entry records the planned change, its impact assessment, and its
+// lifecycle (proposed → assessed → approved → implemented), so change control is
+// auditable.
+model IsoChange {
+  id             String    @id @default(cuid())
+  orgId          String
+  title          String // the planned change, e.g. "Migrate email to M365"
+  description    String    @db.Text // what is changing
+  reason         String? // the driver for the change
+  impact         String?   @db.Text // impact assessment on the ISMS (risk/controls/scope)
+  changeType     String    @default("process") // scope | policy | control | process | technology | organizational | other
+  ownerRole      String? // who is accountable for the change
+  status         String    @default("proposed") // proposed | assessed | approved | implemented | rejected
+  controlCodes   String[] // Annex A controls affected by the change
+  targetDate     DateTime? // when the change is planned to take effect
+  implementedAt  DateTime? // when the change was completed
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+// Awareness register (clause 7.3): the activities that make persons under the
+// org's control aware of the IS policy (7.3 a), their contribution to ISMS
+// effectiveness (7.3 b), and the implications of non-conformance (7.3 c). Each
+// activity tracks its audience, delivery method/cadence, which of the three
+// required topics it covers, and completion against the audience size.
+model IsoAwarenessActivity {
+  id                 String    @id @default(cuid())
+  orgId              String
+  topic              String // the awareness activity (e.g. "Annual security training")
+  audience           String? // who it reaches (e.g. "All staff", "New joiners")
+  method             String? // how: e-learning | briefing | email | poster | simulation
+  cadence            String    @default("annual") // continuous | monthly | quarterly | annual | onboarding | adhoc
+  coversPolicy       Boolean   @default(false) // 7.3 a) information security policy
+  coversContribution Boolean   @default(false) // 7.3 b) contribution to ISMS effectiveness
+  coversImplications Boolean   @default(false) // 7.3 c) implications of non-conformance
+  audienceSize       Int? // people in scope
+  completedCount     Int? // people who completed
+  ownerRole          String?
+  lastDeliveredAt    DateTime? // stamped server-side when the activity is delivered
+  controlCodes       String[] // Annex A controls this awareness supports
+  status             String    @default("active") // active | retired
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([orgId])
+}
+
+// Internal Audit Program (clause 9.2): annual programme of scoped audits.
+model IsoAuditProgram {
+  id        String     @id @default(cuid())
+  orgId     String
+  year      Int
+  objective String     @db.Text
+  createdAt DateTime   @default(now())
+  audits    IsoAudit[]
+
+  @@index([orgId])
+}
+
+// A single internal audit: Plan → Schedule → Fieldwork → Findings → Closure.
+model IsoAudit {
+  id            String            @id @default(cuid())
+  orgId         String
+  programId     String
+  program       IsoAuditProgram   @relation(fields: [programId], references: [id], onDelete: Cascade)
+  title         String
+  scope         String            @db.Text
+  criteria      String?
+  auditorName   String?
+  scheduledDate DateTime?
+  status        String            @default("planned") // planned | scheduled | fieldwork | reporting | closed
+  reportUrl     String? // audit report file (auth tenant-scoped route)
+  closedAt      DateTime?
+  createdAt     DateTime          @default(now())
+  findings      IsoAuditFinding[]
+
+  @@index([orgId])
+  @@index([programId])
+}
+
+// Audit findings → corrective action (CAPA) → closure.
+model IsoAuditFinding {
+  id          String    @id @default(cuid())
+  auditId     String
+  audit       IsoAudit  @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  controlCode String? // Annex A / clause reference
+  type        String    @default("minor") // major | minor | observation | opportunity
+  description String    @db.Text
+  correction  String?   @db.Text
+  rootCause   String?   @db.Text
+  action      String?   @db.Text
+  ownerRole   String?
+  dueDate     DateTime?
+  status      String    @default("open") // open | in_progress | verified | closed
+  verifiedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([auditId])
+}
+
+// Management Review (clause 9.3): periodic top-management review.
+model IsoManagementReview {
+  id         String          @id @default(cuid())
+  orgId      String
+  heldOn     DateTime
+  attendees  String          @db.Text
+  inputs     Json // the 9.3 input checklist
+  minutesUrl String? // minutes file (auth tenant-scoped route)
+  createdAt  DateTime        @default(now())
+  items      IsoReviewItem[]
+
+  @@index([orgId])
+}
+
+// Decisions + actions arising from a management review.
+model IsoReviewItem {
+  id        String              @id @default(cuid())
+  reviewId  String
+  review    IsoManagementReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  kind      String // decision | action
+  text      String              @db.Text
+  ownerRole String?
+  dueDate   DateTime?
+  status    String              @default("open") // open | in_progress | done
+
+  @@index([reviewId])
+}
+
+// Recurring statutory obligations: surveillance, recert, risk review, etc.
+model IsoObligation {
+  id          String    @id @default(cuid())
+  orgId       String
+  type        String // surveillance | recertification | risk_review | internal_audit_due | mgmt_review_due
+  title       String
+  ownerRole   String?
+  dueDate     DateTime
+  cadence     String // annual | triennial | adhoc
+  status      String    @default("upcoming") // upcoming | due | overdue | completed
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([orgId])
+}
+
+// Certification lifecycle + Certification Body Register.
+model IsoCertification {
+  id             String    @id @default(cuid())
+  orgId          String    @unique
+  stage          String    @default("preparation") // preparation | stage1 | stage2 | certified | surveillance | recertification
+  certBody       String?
+  leadAuditor    String?
+  auditCycle     String? // e.g. "2026–2029 (3-yr)"
+  certNumber     String?
+  certificateUrl String? // certificate file (auth tenant-scoped route)
+  certifiedAt    DateTime?
+  expiresAt      DateTime?
+  nextAuditDate  DateTime?
+  updatedAt      DateTime  @updatedAt
+}
+
+// ── Retention & auto-erasure (DPDP §8(7); RET-1) ─────────────
+enum RetentionScope {
+  category
+  store
+  purpose
+}
+
+enum RetentionTrigger {
+  purpose_served
+  consent_withdrawn
+  fixed_duration
+}
+
+enum RetentionActionKind {
+  erase
+  extend
+  hold
+  release
+}
+
+/// A retention rule: how long a category / data-store / consent-purpose may be
+/// kept, and what triggers erasure. `targetRef` is null for an org-wide default.
+model RetentionPolicy {
+  id         String           @id @default(cuid())
+  orgId      String
+  name       String
+  scope      RetentionScope
+  targetRef  String? // category key | dataStoreId | purpose key (null = org-wide)
+  periodDays Int
+  trigger    RetentionTrigger @default(purpose_served)
+  legalHold  Boolean          @default(false)
+  notes      String?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  actions RetentionAction[]
+
+  @@index([orgId])
+}
+
+/// Audit log of erasure-lifecycle decisions (erase / extend / hold / release).
+model RetentionAction {
+  id           String              @id @default(cuid())
+  orgId        String
+  policyId     String?
+  policy       RetentionPolicy?    @relation(fields: [policyId], references: [id], onDelete: SetNull)
+  subjectRef   String // what was acted on (store id / record id / principal ref)
+  subjectLabel String?
+  action       RetentionActionKind
+  reason       String?
+  actorId      String?
+  createdAt    DateTime            @default(now())
+
+  @@index([orgId])
+  @@index([policyId])
+}
+
+// ── Governance contacts (DPDP §8 publish DPO/contact, §13 grievance officer) ──
+enum GovernanceContactRole {
+  dpo
+  grievance
+}
+
+/// The org's published points of contact. One row per role: `dpo` = the person
+/// who answers data principals' questions (§8 published contact), `grievance` =
+/// the grievance-redressal officer (§13) with an escalation path + SLA.
+model GovernanceContact {
+  id              String                @id @default(cuid())
+  orgId           String
+  role            GovernanceContactRole
+  name            String
+  designation     String?
+  email           String
+  phone           String?
+  address         String?
+  escalationEmail String? // grievance: who it escalates to
+  slaDays         Int? // grievance: redressal SLA
+  published       Boolean               @default(false)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  @@unique([orgId, role])
+  @@index([orgId])
+}
+
+/// Nominee register (DPDP §14 — a data principal's right to nominate someone to
+/// exercise their rights in the event of death or incapacity).
+model Nominee {
+  id            String   @id @default(cuid())
+  orgId         String
+  principalRef  String // the data principal (email / opaque id)
+  principalName String?
+  nomineeName   String
+  nomineeEmail  String?
+  relationship  String?
+  note          String?
+  createdAt     DateTime @default(now())
+
+  @@index([orgId])
+}
+
+// ── Breach-notification artifacts (DPDP §8(6); BRN) ──────────────────────────
+enum BreachNoticeKind {
+  board // intimation to the Data Protection Board
+  principal // notice to affected data principals
+}
+
+enum BreachNoticeStatus {
+  draft
+  approved
+  dispatched
+}
+
+/// A generated breach-notification document tied to an Incident — the Board
+/// intimation and the affected-principal notice. Reviewed (draft → approved)
+/// then dispatched; dispatching stamps the incident's notified-at field.
+model BreachNotice {
+  id           String             @id @default(cuid())
+  orgId        String
+  incidentId   String
+  incident     Incident           @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  kind         BreachNoticeKind
+  status       BreachNoticeStatus @default(draft)
+  subject      String
+  body         String             @db.Text
+  recipients   String?
+  dispatchedAt DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([orgId])
+  @@index([incidentId])
+}
+
+// ── Children's data (DPDP §9; CHL) ───────────────────────────────────────────
+enum GuardianVerifyMethod {
+  self_declared // guardian self-declaration (basic)
+  id_document // government ID check
+  digital_locker // DigiLocker / token of an authorised provider
+  payment_card // card / payment-instrument verification
+  other
+}
+
+enum GuardianConsentStatus {
+  pending // captured, awaiting verification
+  verified // verifiable parental consent obtained
+  withdrawn
+}
+
+/// Org-level §9 attestations + the public age-gate share token. One per org.
+model ChildrenConfig {
+  id                    String               @id @default(cuid())
+  orgId                 String               @unique
+  ageVerificationMethod GuardianVerifyMethod @default(self_declared)
+  trackingRestricted    Boolean              @default(false) // no behavioural monitoring of children (§9(3))
+  targetedAdsRestricted Boolean              @default(false) // no targeted advertising to children (§9(3))
+  detrimentAssessed     Boolean              @default(false) // processing not detrimental to a child (§9(2))
+  notes                 String?              @db.Text
+  publicToken           String?              @unique
+  publicEnabled         Boolean              @default(false)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+}
+
+/// A verifiable parental/guardian consent record (§9(1)). Created by an admin or
+/// via the public age-gate flow; never stores a child's date of birth.
+model GuardianConsent {
+  id            String                @id @default(cuid())
+  orgId         String
+  childRef      String // pseudonymous reference for the child
+  childName     String?
+  guardianName  String?
+  guardianEmail String?
+  relationship  String?
+  purpose       String?
+  method        GuardianVerifyMethod  @default(self_declared)
+  status        GuardianConsentStatus @default(pending)
+  source        String                @default("portal") // portal | public
+  verifiedAt    DateTime?
+  withdrawnAt   DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([orgId])
+}
+
+// ── Significant Data Fiduciary (DPDP §10; SDF) ───────────────────────────────
+enum DataAuditStatus {
+  planned
+  in_progress
+  completed
+}
+
+/// Org-level §10 SDF settings. The four duties (DPO, independent auditor,
+/// periodic DPIA, periodic audit) are derived from real data; this row only
+/// holds the official-classification flag, the periodic cadences and notes.
+model SdfConfig {
+  id               String   @id @default(cuid())
+  orgId            String   @unique
+  classified       Boolean  @default(false) // officially notified as an SDF
+  dpiaCadenceDays  Int      @default(365) // periodic DPIA cadence (§10(2)(c))
+  auditCadenceDays Int      @default(365) // periodic data-audit cadence
+  notes            String?  @db.Text
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+/// Independent data-audit register (§10(2)(b)/(c)) — an SDF must have an
+/// independent auditor carry out periodic data audits.
+model DataAudit {
+  id          String          @id @default(cuid())
+  orgId       String
+  auditor     String // independent auditor / firm
+  scope       String?         @db.Text
+  status      DataAuditStatus @default(planned)
+  periodStart DateTime?
+  periodEnd   DateTime?
+  conductedAt DateTime?
+  findings    Int? // count of findings raised
+  reportRef   String?
+  notes       String?         @db.Text
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([orgId])
+}
+
+// ── Cross-border transfers (DPDP §16; XBT) ───────────────────────────────────
+/// A country/territory the org records as notified-restricted for transfers
+/// under §16(1). Kept per-org (tenant-safe) and admin-editable; not seeded —
+/// no countries have been officially notified as restricted yet.
+model RestrictedCountry {
+  id        String   @id @default(cuid())
+  orgId     String
+  country   String
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@unique([orgId, country])
+  @@index([orgId])
+}
+
+enum CrossBorderStatus {
+  active
+  ceased
+}
+
+/// A record of a cross-border transfer of personal data (§16) — destination,
+/// recipient, categories and the legal basis/safeguards relied on.
+model CrossBorderTransfer {
+  id             String            @id @default(cuid())
+  orgId          String
+  destination    String // destination country / territory
+  recipient      String? // receiving entity
+  purpose        String?
+  dataCategories String[]
+  basis          String? // contract | intra-group | adequacy | consent | other
+  safeguards     String?           @db.Text
+  status         CrossBorderStatus @default(active)
+  notes          String?           @db.Text
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([orgId])
+}
+
+// ── Privacy notice (DPDP §5; NOT) ────────────────────────────────────────────
+enum PrivacyNoticeStatus {
+  draft
+  published
+}
+
+/// The org's itemised §5 notice. One per org; `version` bumps on each publish.
+/// A stable public token serves whatever is currently published.
+model PrivacyNotice {
+  id            String              @id @default(cuid())
+  orgId         String              @unique
+  version       Int                 @default(1)
+  status        PrivacyNoticeStatus @default(draft)
+  publishedAt   DateTime?
+  publicToken   String?             @unique
+  publicEnabled Boolean             @default(false)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  texts PrivacyNoticeText[]
+}
+
+/// One language rendering of the notice. The three §5 items are stored
+/// separately so each can be translated independently.
+model PrivacyNoticeText {
+  id           String        @id @default(cuid())
+  noticeId     String
+  notice       PrivacyNotice @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+  language     String // "en", "hi", … (Eighth-Schedule languages)
+  purposesData String        @db.Text // §5(1): data collected + purposes
+  rights       String        @db.Text // how to exercise rights / withdraw consent
+  grievance    String        @db.Text // grievance redressal + complain to the Board
+  updatedAt    DateTime      @updatedAt
+
+  @@unique([noticeId, language])
+}
+
+// ── Consent Manager integration (DPDP §6; CM) ────────────────────────────────
+/// Connection to a registered Consent Manager. One per org. The shared secret is
+/// stored encrypted at rest (lib/crypto) and used to verify webhook signatures.
+model ConsentManagerConfig {
+  id           String   @id @default(cuid())
+  orgId        String   @unique
+  provider     String? // registered Consent Manager name
+  endpointUrl  String?
+  secretEnc    String? // HMAC shared secret, encrypted at rest
+  webhookToken String?  @unique // public routing token for the inbound webhook
+  enabled      Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+/// Append-only log of events received from the Consent Manager (withdrawals,
+/// grants). `verified` records whether the HMAC signature checked out.
+model ConsentManagerEvent {
+  id          String   @id @default(cuid())
+  orgId       String
+  action      String // withdraw | grant | other
+  subjectRef  String?
+  purposeRef  String?
+  verified    Boolean  @default(false)
+  payloadHash String? // sha256 of the raw body, for audit
+  createdAt   DateTime @default(now())
+
+  @@index([orgId])
+}

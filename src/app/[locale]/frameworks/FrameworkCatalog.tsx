@@ -1,0 +1,239 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "@/i18n/navigation";
+import toast from "react-hot-toast";
+import {
+  ArrowRight,
+  ShieldCheck,
+  Lock,
+  LineChart,
+  Info,
+  type LucideIcon,
+} from "lucide-react";
+import { Button } from "@/components/ui";
+import {
+  formatPriceInr,
+  frameworkWorkspacePath,
+} from "@/lib/framework-catalog";
+
+type Product = {
+  key: string;
+  name: string;
+  description: string;
+  whoMustComply: string[];
+  controls: number;
+  effortDays: number;
+  readinessDays: number;
+  priceInr: number;
+  trialDays: number;
+  planGranted?: boolean;
+};
+
+/** Per-framework branding: a distinct icon + accent tint for the badge. */
+const META: Record<string, { Icon: LucideIcon; badge: string }> = {
+  dpdp: {
+    Icon: Lock,
+    badge: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
+  },
+  sebi_cscrf: {
+    Icon: LineChart,
+    badge: "bg-amber-500/12 text-amber-600 dark:text-amber-400",
+  },
+};
+const FALLBACK = { Icon: ShieldCheck, badge: "bg-accent text-primary" };
+
+function IconBadge({ frameworkKey }: { frameworkKey: string }) {
+  const { Icon, badge } = META[frameworkKey] ?? FALLBACK;
+  return (
+    <span
+      className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${badge}`}
+    >
+      <Icon className="h-[18px] w-[18px]" />
+    </span>
+  );
+}
+
+export function FrameworkCatalog({
+  products,
+  entitled,
+  canBuy,
+}: {
+  products: Product[];
+  entitled: string[];
+  canBuy: boolean;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState<string | null>(null);
+  const ownedSet = new Set(entitled);
+
+  const isOpen = (p: Product) => ownedSet.has(p.key) || Boolean(p.planGranted);
+  // Owned (open) frameworks first, then the marketplace ones — catalog order within.
+  const rows = [...products].sort(
+    (a, b) => Number(isOpen(b)) - Number(isOpen(a)),
+  );
+
+  async function checkout(frameworkKey: string, mode: "buy" | "trial") {
+    setBusy(`${mode}:${frameworkKey}`);
+    try {
+      const res = await fetch("/api/frameworks/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ frameworkKey, mode }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed");
+      toast.success(
+        mode === "trial" ? "Trial started" : "Framework added — access granted",
+      );
+      router.refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="mt-6">
+      <div className="rounded-card border-border bg-card overflow-hidden border shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-surface-muted/60 border-border text-text-tertiary border-b text-left text-[11px] tracking-wide uppercase">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Framework</th>
+                <th className="px-4 py-3 text-center font-semibold">
+                  Controls
+                </th>
+                <th className="px-4 py-3 text-center font-semibold">
+                  Readiness
+                </th>
+                <th className="px-4 py-3 font-semibold">Price / yr</th>
+                <th className="px-4 py-3 text-right font-semibold">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-border divide-y">
+              {rows.map((p) => {
+                const entitledHere = ownedSet.has(p.key);
+                const open = isOpen(p);
+                return (
+                  <tr
+                    key={p.key}
+                    className={`transition ${open ? "hover:bg-surface-muted/50" : "bg-surface-muted/40"}`}
+                  >
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <IconBadge frameworkKey={p.key} />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold">{p.name}</span>
+                            <StatusTag
+                              entitled={entitledHere}
+                              planGranted={Boolean(p.planGranted)}
+                            />
+                          </div>
+                          <p className="text-text-tertiary mt-0.5 max-w-[24rem] truncate text-xs">
+                            {p.whoMustComply.join(" · ")}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="text-muted-foreground px-4 py-3.5 text-center tabular-nums">
+                      {p.controls}
+                    </td>
+                    <td className="text-muted-foreground px-4 py-3.5 text-center whitespace-nowrap">
+                      ~{p.readinessDays} d
+                    </td>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      {entitledHere ? (
+                        <span className="text-success font-medium">Owned</span>
+                      ) : p.planGranted ? (
+                        <span className="text-success font-medium">
+                          Included
+                        </span>
+                      ) : (
+                        <span className="font-semibold">
+                          {formatPriceInr(p.priceInr)}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3.5 text-right">
+                      {open ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            router.push(frameworkWorkspacePath(p.key))
+                          }
+                        >
+                          Open <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                        </Button>
+                      ) : !canBuy ? (
+                        <span className="text-text-tertiary text-xs">
+                          Ask an admin
+                        </span>
+                      ) : (
+                        <div className="flex items-center justify-end gap-2">
+                          {p.trialDays > 0 && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => checkout(p.key, "trial")}
+                              disabled={busy !== null}
+                            >
+                              Trial
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            onClick={() => checkout(p.key, "buy")}
+                            disabled={busy !== null}
+                          >
+                            Buy
+                          </Button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <p className="text-text-tertiary mt-3 flex items-center gap-1.5 text-xs">
+        <Info className="h-3.5 w-3.5 shrink-0" />
+        Owned frameworks open their workspace; available ones can be bought or
+        trialed by an admin.
+      </p>
+    </div>
+  );
+}
+
+function StatusTag({
+  entitled,
+  planGranted,
+}: {
+  entitled: boolean;
+  planGranted: boolean;
+}) {
+  if (entitled)
+    return (
+      <span className="bg-success-bg text-success inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium">
+        <span className="bg-success h-1.5 w-1.5 rounded-full" />
+        Active
+      </span>
+    );
+  if (planGranted)
+    return (
+      <span className="bg-surface-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10.5px] font-medium">
+        In plan
+      </span>
+    );
+  return (
+    <span className="border-border text-muted-foreground rounded-full border px-2 py-0.5 text-[10.5px] font-medium">
+      Available
+    </span>
+  );
+}
