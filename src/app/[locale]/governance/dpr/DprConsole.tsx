@@ -169,6 +169,17 @@ export function DprConsole({
                     <span className="text-text-tertiary block text-xs">
                       {r.principalEmail}
                     </span>
+                    {/* S46-1: email-OTP identity verification. Only portal
+                        intake is OTP-verifiable; manual/system rows have no
+                        indicator. */}
+                    {r.source === "portal" && (
+                      <StatusChip
+                        tone={r.identityVerified ? "ok" : "idle"}
+                        className="mt-1 px-1.5 py-0.5 text-[10px]"
+                      >
+                        {r.identityVerified ? "Verified" : "Unverified"}
+                      </StatusChip>
+                    )}
                   </td>
                   <td className="px-4 py-3">{TYPE_LABEL[r.type] ?? r.type}</td>
                   <td className="px-4 py-3 capitalize">

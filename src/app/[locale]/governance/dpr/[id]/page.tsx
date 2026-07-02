@@ -126,6 +126,7 @@ export default async function DprDetailPage({
             status={req.status}
             type={req.type}
             dpbEscalated={!!req.dpbEscalatedAt}
+            dpbReference={req.dpbReference}
           />
         )}
       </div>

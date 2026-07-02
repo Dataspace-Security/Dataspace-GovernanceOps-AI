@@ -25,6 +25,9 @@ const schema = z.object({
     "note",
   ]),
   note: z.string().max(4000).optional(),
+  // S46-3: the DPB matter/diary reference, captured in its own field (not the
+  // free-text timeline note) so it stays authoritative and re-editable.
+  dpbReference: z.string().max(200).optional(),
 });
 
 /** Advance a DPR through its workflow (Admin/DPO), writing an audit event. */
@@ -41,7 +44,7 @@ export async function PATCH(
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid request" }, { status: 422 });
   }
-  const { action, note } = parsed.data;
+  const { action, note, dpbReference } = parsed.data;
 
   const existing = await prisma.dsrRequest.findUnique({ where: { id } });
   if (!existing || existing.orgId !== user.orgId) {
@@ -49,7 +52,8 @@ export async function PATCH(
   }
 
   // S46-3 — §13: record the escalation of an exhausted grievance to the Data
-  // Protection Board. Grievance-only; the reference/acknowledgement goes in note.
+  // Protection Board. Grievance-only. The Board reference has its own field so
+  // a later call can update it without disturbing the timeline note.
   if (action === "escalate_dpb") {
     if (existing.type !== "grievance") {
       return NextResponse.json(
@@ -57,6 +61,7 @@ export async function PATCH(
         { status: 422 },
       );
     }
+    const ref = dpbReference?.trim();
     await prisma.dsrRequest.update({
       where: { id },
       data: {
@@ -66,7 +71,7 @@ export async function PATCH(
         // escalation date (a later call only updates the Board reference).
         closedAt: null,
         dpbEscalatedAt: existing.dpbEscalatedAt ?? new Date(),
-        dpbReference: note ?? existing.dpbReference,
+        dpbReference: ref || existing.dpbReference,
       },
     });
   }

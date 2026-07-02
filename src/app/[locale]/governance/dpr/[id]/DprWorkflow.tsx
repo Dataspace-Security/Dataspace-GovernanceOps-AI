@@ -34,14 +34,17 @@ export function DprWorkflow({
   status,
   type,
   dpbEscalated,
+  dpbReference,
 }: {
   id: string;
   status: string;
   type: string;
   dpbEscalated: boolean;
+  dpbReference: string | null;
 }) {
   const router = useRouter();
   const [note, setNote] = useState("");
+  const [dpbRef, setDpbRef] = useState(dpbReference ?? "");
   const [busy, setBusy] = useState(false);
 
   async function aiDraft() {
@@ -63,13 +66,13 @@ export function DprWorkflow({
     }
   }
 
-  async function act(action: string) {
+  async function act(action: string, extra?: Record<string, unknown>) {
     setBusy(true);
     try {
       const res = await fetch(`/api/dpr-manage/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, note: note || undefined }),
+        body: JSON.stringify({ action, note: note || undefined, ...extra }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed");
@@ -137,16 +140,37 @@ export function DprWorkflow({
             {label}
           </Button>
         ))}
-        {/* S46-3: §13 — record escalation of an exhausted grievance to the DPB.
-            The note above is stored as the Board reference. */}
-        {type === "grievance" && !dpbEscalated && (
-          <Button
-            onClick={() => act("escalate_dpb")}
-            disabled={busy}
-            variant="secondary"
-          >
-            Record DPB escalation
-          </Button>
+        {/* S46-3: §13 — escalate an exhausted grievance to the Data Protection
+            Board. The Board matter/diary reference has its own field so it can
+            be recorded up front or filled in / corrected after escalation. */}
+        {type === "grievance" && (
+          <div className="border-border mt-1 flex flex-col gap-2 border-t pt-3">
+            <label className="text-text-tertiary text-xs font-semibold">
+              DPB reference
+              {dpbEscalated && (
+                <span className="text-warning ml-1.5 font-medium">
+                  · escalated
+                </span>
+              )}
+            </label>
+            <input
+              value={dpbRef}
+              onChange={(e) => setDpbRef(e.target.value)}
+              placeholder="e.g. DPB/2026/0142"
+              className="border-border bg-card h-9 rounded-md border px-2 text-sm"
+            />
+            <Button
+              onClick={() =>
+                act("escalate_dpb", { dpbReference: dpbRef || undefined })
+              }
+              disabled={
+                busy || (dpbEscalated && dpbRef === (dpbReference ?? ""))
+              }
+              variant="secondary"
+            >
+              {dpbEscalated ? "Update DPB reference" : "Record DPB escalation"}
+            </Button>
+          </div>
         )}
       </div>
     </Card>

@@ -17,6 +17,8 @@ export type DsrListItem = {
   principalEmail: string;
   status: string;
   source: string;
+  /** S46-1: email-OTP identity verification. null = not applicable (manual/system). */
+  identityVerified: boolean | null;
   createdAt: string;
   slaDueAt: string;
   sla: SlaState;
@@ -35,6 +37,7 @@ export async function getDsrRequests(orgId: string): Promise<DsrListItem[]> {
     principalEmail: r.principalEmail,
     status: r.status,
     source: r.source,
+    identityVerified: r.identityVerified,
     createdAt: r.createdAt.toISOString().slice(0, 10),
     slaDueAt: r.slaDueAt.toISOString().slice(0, 10),
     sla: slaStatus(r.slaDueAt, now, r.closedAt),
