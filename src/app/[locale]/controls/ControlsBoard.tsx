@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import {
   FileCheck2,
   FileX2,
+  FileDown,
   ArrowRight,
   User,
   ChevronDown,
@@ -35,10 +36,13 @@ export function ControlsBoard({
   cards,
   assessmentId,
   canEdit = false,
+  framework = "dpdp",
 }: {
   cards: ControlCard[];
   assessmentId: string | null;
   canEdit?: boolean;
+  /** Active framework scope — threads into the CSV export link (mirrors the page). */
+  framework?: string;
 }) {
   const tf = useTranslations("Frameworks");
   const [view, setView] = useState<"roadmap" | "grouped" | "matrix">("roadmap");
@@ -142,26 +146,38 @@ export function ControlsBoard({
 
   return (
     <div className="mt-8 flex flex-col gap-4">
-      {/* View toggle */}
-      <div className="border-border bg-card inline-flex w-fit rounded-full border p-1 text-sm font-semibold">
-        {(["roadmap", "grouped", "matrix"] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            onClick={() => setView(v)}
-            className={
-              view === v
-                ? "bg-primary text-primary-foreground rounded-full px-3 py-1"
-                : "text-muted-foreground rounded-full px-3 py-1"
-            }
-          >
-            {v === "roadmap"
-              ? "Roadmap"
-              : v === "grouped"
-                ? "All controls"
-                : "Coverage matrix"}
-          </button>
-        ))}
+      {/* View toggle + export */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="border-border bg-card inline-flex w-fit rounded-full border p-1 text-sm font-semibold">
+          {(["roadmap", "grouped", "matrix"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setView(v)}
+              className={
+                view === v
+                  ? "bg-primary text-primary-foreground rounded-full px-3 py-1"
+                  : "text-muted-foreground rounded-full px-3 py-1"
+              }
+            >
+              {v === "roadmap"
+                ? "Roadmap"
+                : v === "grouped"
+                  ? "All controls"
+                  : "Coverage matrix"}
+            </button>
+          ))}
+        </div>
+        {/* Export the full control library (server-scoped to this framework —
+            not the client-side filters), matching the register CSV exports. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- CSV download */}
+        <a
+          href={`/api/controls-export?framework=${encodeURIComponent(framework)}`}
+          className="border-border hover:bg-surface-muted ml-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold"
+        >
+          <FileDown className="h-4 w-4" aria-hidden="true" />
+          Export CSV
+        </a>
       </div>
 
       {/* Roadmap path — controls as a phased journey by dependency tier */}

@@ -68,6 +68,7 @@ export default async function ControlsPage({
           cards={cards}
           assessmentId={latest?.id ?? null}
           canEdit={hasRole(user.role, "ADMIN")}
+          framework={framework}
         />
       )}
     </Section>

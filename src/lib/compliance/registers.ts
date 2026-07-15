@@ -26,6 +26,7 @@ import {
   getIsoStage2Readiness,
 } from "@/lib/iso/queries";
 import { getIsoPolicyRegister } from "@/lib/iso/policy-register";
+import { getControlsBoard } from "@/lib/program/queries";
 import {
   ISO_STAGE2_QUESTIONS,
   ISO_SIM_AREAS,
@@ -60,6 +61,55 @@ export function toCsv(header: string[], rows: unknown[][]): string {
 
 const isoDay = (d: Date | null | undefined) =>
   d ? d.toISOString().slice(0, 10) : "";
+
+/**
+ * Control-library export for the Controls Center. `framework` (a framework key)
+ * scopes the rows exactly like the /controls page — undefined = every framework,
+ * "dpdp" (the default the page passes) = the DPDP control library. Rolled up
+ * from the org's latest assessment via getControlsBoard, so the CSV mirrors what
+ * the page renders (status/ownership/evidence/questions/dependency).
+ */
+export async function controlsRegisterCsv(
+  orgId: string,
+  framework?: string,
+): Promise<RegisterCsv> {
+  const cards = await getControlsBoard(orgId, framework);
+  const csv = toCsv(
+    [
+      "code",
+      "title",
+      "category",
+      "status",
+      "frameworks",
+      "owner",
+      "reviewer",
+      "lastReviewed",
+      "questionsAnswered",
+      "questionsTotal",
+      "hasEvidence",
+      "blocked",
+      "blockedBy",
+      "tier",
+    ],
+    cards.map((c) => [
+      c.code,
+      c.title,
+      c.category,
+      c.status,
+      c.frameworks.join("; "),
+      c.owner ?? "",
+      c.reviewer ?? "",
+      c.lastReviewed ?? "",
+      c.questionsAnswered,
+      c.questionsTotal,
+      c.hasEvidence ? "yes" : "no",
+      c.blocked ? "yes" : "no",
+      c.blockedByCodes.join("; "),
+      c.tier,
+    ]),
+  );
+  return { filename: `controls-${framework ?? "all"}.csv`, csv };
+}
 
 export async function dsrRegisterCsv(orgId: string): Promise<RegisterCsv> {
   const rows = await prisma.dsrRequest.findMany({
