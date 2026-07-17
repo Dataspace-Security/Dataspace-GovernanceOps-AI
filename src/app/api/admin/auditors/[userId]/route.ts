@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/session";
-import { hasRole } from "@/lib/utils";
+import { requireAdminApi } from "@/lib/admin";
 import { writeAudit } from "@/lib/audit";
 
 /**
@@ -13,10 +12,11 @@ export async function DELETE(
   _req: Request,
   { params }: { params: Promise<{ userId: string }> },
 ) {
-  const user = await requireUser();
-  if (!hasRole(user.role, "ADMIN")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const auth = await requireAdminApi("ADMIN");
+  if ("error" in auth) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const user = auth.user;
   const orgId = user.orgId;
   if (!orgId) {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });

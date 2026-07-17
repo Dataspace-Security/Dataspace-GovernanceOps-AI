@@ -1,4 +1,4 @@
-import type { PrismaClient, Prisma } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client";
 import {
   DPDP_CONTROLS,
   DPDP_FRAMEWORK,
@@ -41,7 +41,7 @@ export async function seedGovernanceOps(prisma: PrismaClient) {
         title: c.title,
         description: c.description,
         riskWeight: c.riskWeight,
-        applicabilityRules: c.applicabilityRules as Prisma.InputJsonValue,
+        applicabilityRules: c.applicabilityRules,
         evidence: c.evidence ?? null,
         owner: c.owner ?? null,
         department: c.department ?? null,
@@ -53,7 +53,7 @@ export async function seedGovernanceOps(prisma: PrismaClient) {
         title: c.title,
         description: c.description,
         riskWeight: c.riskWeight,
-        applicabilityRules: c.applicabilityRules as Prisma.InputJsonValue,
+        applicabilityRules: c.applicabilityRules,
         evidence: c.evidence ?? null,
         owner: c.owner ?? null,
         department: c.department ?? null,
@@ -123,7 +123,7 @@ export async function seedGovernanceOps(prisma: PrismaClient) {
         priceMonthly: p.priceMonthly,
         priceAnnual: p.priceAnnual,
         seatLimit: p.seatLimit,
-        features: p.features as Prisma.InputJsonValue,
+        features: p.features as any,
       },
       create: {
         key: p.key,
@@ -131,7 +131,7 @@ export async function seedGovernanceOps(prisma: PrismaClient) {
         priceMonthly: p.priceMonthly,
         priceAnnual: p.priceAnnual,
         seatLimit: p.seatLimit,
-        features: p.features as Prisma.InputJsonValue,
+        features: p.features as any,
       },
     });
   }
@@ -194,7 +194,7 @@ export async function seedSebiCscrfStandalone(prisma: PrismaClient) {
         description: std.description,
         riskWeight: std.riskWeight,
         evidence: std.evidence,
-        applicabilityRules: { always: true } as Prisma.InputJsonValue,
+        applicabilityRules: { always: true },
       },
       create: {
         code,
@@ -203,7 +203,7 @@ export async function seedSebiCscrfStandalone(prisma: PrismaClient) {
         description: std.description,
         riskWeight: std.riskWeight,
         evidence: std.evidence,
-        applicabilityRules: { always: true } as Prisma.InputJsonValue,
+        applicabilityRules: { always: true },
       },
       select: { id: true },
     });
@@ -293,7 +293,7 @@ export async function seedIso27001Standalone(prisma: PrismaClient) {
         description: input.description,
         riskWeight: input.riskWeight,
         evidence: input.evidence,
-        applicabilityRules: { always: true } as Prisma.InputJsonValue,
+        applicabilityRules: { always: true },
       },
       create: {
         code: input.code,
@@ -302,7 +302,7 @@ export async function seedIso27001Standalone(prisma: PrismaClient) {
         description: input.description,
         riskWeight: input.riskWeight,
         evidence: input.evidence,
-        applicabilityRules: { always: true } as Prisma.InputJsonValue,
+        applicabilityRules: { always: true },
       },
       select: { id: true },
     });

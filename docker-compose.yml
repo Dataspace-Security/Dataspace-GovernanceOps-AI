@@ -1,0 +1,335 @@
+# ============================================================
+# Docker Compose — Dataspace GovernanceOps AI
+# PostgreSQL 18-alpine (major-version upgrades from pg17 require either
+# a fresh volume or pg_dumpall + pg_restore — do NOT just bump the tag
+# with an existing pg17 pgdata volume attached).
+#
+# Usage:
+#   docker compose up                        # default (single replica)
+#   docker compose --profile staging up      # staging (port 3001, own DB)
+#   docker compose --profile production up   # production (2 replicas + backups)
+#   docker compose run --rm migrate          # run migrations manually
+# ============================================================
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# ── Database base config (shared) ──────────────────────────
+x-db: &db-base
+  image: postgres:18-alpine
+  restart: unless-stopped
+  environment:
+    POSTGRES_USER: ${POSTGRES_USER:-app}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    POSTGRES_DB: ${POSTGRES_DB:-dataspace}
+    POSTGRES_INITDB_ARGS: "--encoding=UTF8 --lc-collate=C --lc-ctype=C"
+  volumes:
+    - pgdata:/var/lib/postgresql
+  networks:
+    - app-net
+  logging: *default-logging
+
+# ── App base config (shared) ───────────────────────────────
+x-app: &app-base
+  build:
+    context: .
+    dockerfile: Dockerfile
+    # NEXT_PUBLIC_* and Next's build-time env validation both require
+    # these at `npm run build`. Runtime values are still overridden by
+    # the compose `environment:` block below.
+    args:
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      NEXT_PUBLIC_RAZORPAY_KEY_ID: ${NEXT_PUBLIC_RAZORPAY_KEY_ID:-}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://build:build@localhost:5432/build?schema=public}
+      AUTH_SECRET: ${AUTH_SECRET:-build-time-placeholder-not-used-at-runtime}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-build-time-placeholder-not-used-at-runtime}
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+  env_file:
+    - .env
+  volumes:
+    - uploads:/app/.uploads
+  networks:
+    - app-net
+  logging: *default-logging
+
+# ══════════════════════════════════════════════════════════
+#  SERVICES
+# ══════════════════════════════════════════════════════════
+services:
+
+  # ── Default database (shared by all profiles) ────────────
+  db:
+    <<: *db-base
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app} -d ${POSTGRES_DB:-dataspace}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  # ── Staging database (isolated) ──────────────────────────
+  db-staging:
+    <<: *db-base
+    ports:
+      - "${POSTGRES_PORT_STAGING:-5433}:5432"
+    volumes:
+      - pgdata-staging:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app} -d ${POSTGRES_DB_STAGING:-dataspace_staging}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+    profiles: ["staging"]
+
+  # ── Production database (isolated) ───────────────────────
+  db-production:
+    <<: *db-base
+    ports:
+      - "${POSTGRES_PORT_PRODUCTION:-5434}:5432"
+    volumes:
+      - pgdata-production:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app} -d ${POSTGRES_DB_PRODUCTION:-dataspace_prod}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+    profiles: ["production"]
+
+  # ── Migration base (shared build) ────────────────────────
+  # Uses the Dockerfile "builder" stage which already has prisma CLI,
+  # schema, and migrations installed. Reused by all env-specific runners.
+  x-migrate: &migrate-base
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder
+    working_dir: /app
+    entrypoint: ["npx", "prisma", "migrate", "deploy"]
+    networks:
+      - app-net
+    logging: *default-logging
+
+  # ── Migration runner — default profile ───────────────────
+  # Usage: docker compose --profile migrate run --rm migrate
+  migrate:
+    <<: *migrate-base
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db:5432/${POSTGRES_DB:-dataspace}?schema=public}
+    profiles: ["migrate"]
+
+  # ── Migration runner — staging ───────────────────────────
+  migrate-staging:
+    <<: *migrate-base
+    profiles: ["staging"]
+    depends_on:
+      db-staging:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL_STAGING:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db-staging:5432/${POSTGRES_DB_STAGING:-dataspace_staging}?schema=public}
+
+  # ── Migration runner — production ────────────────────────
+  migrate-production:
+    <<: *migrate-base
+    profiles: ["production"]
+    depends_on:
+      db-production:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL_PRODUCTION:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db-production:5432/${POSTGRES_DB_PRODUCTION:-dataspace_prod}?schema=public}
+
+  # ══════════════════════════════════════════════════════════
+  #  DEFAULT PROFILE — single-replica app (dev / basic prod)
+  # ══════════════════════════════════════════════════════════
+  app:
+    <<: *app-base
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment: &app-env
+      DATABASE_URL: ${DATABASE_URL}
+      DIRECT_URL: ${DIRECT_URL}
+      AUTH_SECRET: ${AUTH_SECRET}
+      AUTH_URL: ${AUTH_URL:-http://localhost:3000}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      NEXT_PUBLIC_RAZORPAY_KEY_ID: ${NEXT_PUBLIC_RAZORPAY_KEY_ID:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-noreply@localhost}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      NODE_ENV: production
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+      EVIDENCE_STORAGE_DIR: ${EVIDENCE_STORAGE_DIR:-/app/.uploads}
+      CRON_SECRET: ${CRON_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      MICROSOFT_TENANT_ID: ${MICROSOFT_TENANT_ID:-common}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  # ══════════════════════════════════════════════════════════
+  #  STAGING PROFILE
+  # ══════════════════════════════════════════════════════════
+  app-staging:
+    <<: *app-base
+    profiles: ["staging"]
+    ports:
+      - "${STAGING_APP_PORT:-3001}:3000"
+    depends_on:
+      db-staging:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL_STAGING:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db-staging:5432/${POSTGRES_DB_STAGING:-dataspace_staging}?schema=public&connection_limit=10}
+      DIRECT_URL: ${DIRECT_URL_STAGING:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db-staging:5432/${POSTGRES_DB_STAGING:-dataspace_staging}?schema=public}
+      AUTH_SECRET: ${AUTH_SECRET}
+      AUTH_URL: ${STAGING_AUTH_URL:-http://localhost:3001}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      NEXT_PUBLIC_RAZORPAY_KEY_ID: ${NEXT_PUBLIC_RAZORPAY_KEY_ID:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-noreply@localhost}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
+      CORS_ORIGIN: ${STAGING_CORS_ORIGIN:-http://localhost:3001}
+      NODE_ENV: production
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL_STAGING:-http://localhost:3001}
+      EVIDENCE_STORAGE_DIR: ${EVIDENCE_STORAGE_DIR:-/app/.uploads}
+      CRON_SECRET: ${CRON_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      MICROSOFT_TENANT_ID: ${MICROSOFT_TENANT_ID:-common}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  # ══════════════════════════════════════════════════════════
+  #  PRODUCTION PROFILE
+  # ══════════════════════════════════════════════════════════
+  app-production:
+    <<: *app-base
+    profiles: ["production"]
+    ports:
+      - "${PROD_APP_PORT:-3000}:3000"
+    depends_on:
+      db-production:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL_PRODUCTION:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db-production:5432/${POSTGRES_DB_PRODUCTION:-dataspace_prod}?schema=public&connection_limit=10}
+      DIRECT_URL: ${DIRECT_URL_PRODUCTION:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db-production:5432/${POSTGRES_DB_PRODUCTION:-dataspace_prod}?schema=public}
+      AUTH_SECRET: ${AUTH_SECRET}
+      AUTH_URL: ${PROD_AUTH_URL:-${AUTH_URL}}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET}
+      NEXT_PUBLIC_RAZORPAY_KEY_ID: ${NEXT_PUBLIC_RAZORPAY_KEY_ID:-}
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      EMAIL_FROM: ${EMAIL_FROM}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
+      CORS_ORIGIN: ${PROD_CORS_ORIGIN:-${CORS_ORIGIN}}
+      NODE_ENV: production
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL_PRODUCTION:-${NEXT_PUBLIC_APP_URL}}
+      EVIDENCE_STORAGE_DIR: ${EVIDENCE_STORAGE_DIR:-/app/.uploads}
+      CRON_SECRET: ${CRON_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      MICROSOFT_TENANT_ID: ${MICROSOFT_TENANT_ID:-common}
+    volumes:
+      - uploads-prod:/app/.uploads
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1G
+        reservations:
+          cpus: "0.5"
+          memory: 512M
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  # ── Daily DB backup (production only) ───────────────────
+  backup:
+    <<: *db-base
+    profiles: ["production"]
+    environment:
+      PGHOST: db-production
+      PGPORT: 5432
+      PGUSER: ${POSTGRES_USER:-app}
+      PGDATABASE: ${POSTGRES_DB_PRODUCTION:-dataspace_prod}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - backups:/backups
+    entrypoint: >
+      sh -c "
+        apk add --no-cache postgresql-client &&
+        mkdir -p /backups &&
+        while true; do
+          ts=$$(date +%Y%m%d-%H%M%S);
+          echo \"[backup] $$ts — starting\";
+          pg_dump -Fc > /backups/app-$$ts.dump;
+          echo \"[backup] $$ts — done ($$(du -h /backups/app-$$ts.dump | cut -f1))\";
+          find /backups -name '*.dump' -mtime +7 -delete;
+          sleep 86400;
+        done
+      "
+
+# ── Volumes ────────────────────────────────────────────────
+volumes:
+  pgdata:
+    driver: local
+  pgdata-staging:
+    driver: local
+  pgdata-production:
+    driver: local
+  uploads:
+    driver: local
+  uploads-staging:
+    driver: local
+  uploads-prod:
+    driver: local
+  backups:
+    driver: local
+
+# ── Networks ───────────────────────────────────────────────
+networks:
+  app-net:
+    driver: bridge

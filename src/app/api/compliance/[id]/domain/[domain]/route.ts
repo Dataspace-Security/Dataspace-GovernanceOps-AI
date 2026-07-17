@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import type { Domain } from "@prisma/client";
+import type { AssessmentDomain } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireGovernance } from "@/lib/compliance/governanceGate";
 import { domainScore } from "@/lib/governance";
@@ -28,7 +28,7 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   const row = await prisma.domainAssessment.findUnique({
     where: {
-      assessmentId_domain: { assessmentId: id, domain: domain as Domain },
+      assessmentId_domain: { assessmentId: id, domain: domain as AssessmentDomain },
     },
   });
   return NextResponse.json({
@@ -59,12 +59,12 @@ export async function PUT(
   const score = domainScore(parsed.data.responses);
   const row = await prisma.domainAssessment.upsert({
     where: {
-      assessmentId_domain: { assessmentId: id, domain: domain as Domain },
+      assessmentId_domain: { assessmentId: id, domain: domain as AssessmentDomain },
     },
     update: { responses: parsed.data.responses, maturityScore: score },
     create: {
       assessmentId: id,
-      domain: domain as Domain,
+      domain: domain as AssessmentDomain,
       responses: parsed.data.responses,
       maturityScore: score,
     },

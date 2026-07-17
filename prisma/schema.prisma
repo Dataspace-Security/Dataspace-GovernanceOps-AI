@@ -115,6 +115,7 @@ model User {
   // STORE_MANAGER is scoped to. null for all other roles.
   storeLocationId      String?
   createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 
   accounts           Account[]
   sessions           Session[]
@@ -341,7 +342,7 @@ enum PolicyType {
   audit_policy
 }
 
-enum Domain {
+enum AssessmentDomain {
   consent
   rights
   breach
@@ -615,6 +616,8 @@ model AssessmentItem {
   notes               String?           @db.Text
   aiGenerated         Boolean           @default(false)
   order               Int               @default(0)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
   evidence        Evidence[]
   remediationTask RemediationTask?
@@ -811,12 +814,12 @@ model DataFlowStorage {
 }
 
 model DomainAssessment {
-  id            String     @id @default(cuid())
+  id            String           @id @default(cuid())
   assessmentId  String
-  assessment    Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
-  domain        Domain
+  assessment    Assessment       @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  domain        AssessmentDomain
   responses     Json
-  maturityScore Int        @default(0)
+  maturityScore Int              @default(0)
 
   @@unique([assessmentId, domain])
 }

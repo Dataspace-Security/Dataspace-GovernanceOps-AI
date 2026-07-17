@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireRole } from "@/lib/session";
+import { requireAdminApi } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
 import { draftFromText } from "@/lib/regwatch-ingest";
 import { writeAudit } from "@/lib/audit";
@@ -19,10 +19,11 @@ const schema = z.object({
 });
 
 export async function POST(req: Request) {
-  const admin = await requireRole("SUPER_ADMIN");
-  if (admin.role !== "SUPER_ADMIN") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const auth = await requireAdminApi("SUPER_ADMIN");
+  if ("error" in auth) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const admin = auth.user;
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid request" }, { status: 422 });

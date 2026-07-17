@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/session";
-import { hasRole } from "@/lib/utils";
+import { requireAdminApi } from "@/lib/admin";
 import { generateTempPassword } from "@/lib/group/franchise-admin";
 import { AUDITABLE_FRAMEWORK_KEYS } from "@/lib/auditor/frameworks";
 import { writeAudit } from "@/lib/audit";
@@ -23,10 +22,11 @@ const schema = z.object({
  * per-framework AuditorScope rows to exactly the chosen frameworks. Org Admin+.
  */
 export async function POST(req: Request) {
-  const user = await requireUser();
-  if (!hasRole(user.role, "ADMIN")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const auth = await requireAdminApi("ADMIN");
+  if ("error" in auth) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const user = auth.user;
   const orgId = user.orgId;
   if (!orgId) {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });

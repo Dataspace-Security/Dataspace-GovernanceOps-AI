@@ -1,0 +1,150 @@
+version: "3.9"
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder
+
+    working_dir: /app
+
+    entrypoint:
+      - node
+      - node_modules/prisma/build/index.js
+      - migrate
+      - deploy
+
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+
+    restart: "no"
+
+    logging: *default-logging
+
+  app:
+
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+      args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+        NEXT_PUBLIC_RAZORPAY_KEY_ID: ${NEXT_PUBLIC_RAZORPAY_KEY_ID:-}
+
+        DATABASE_URL: ${DATABASE_URL}
+        AUTH_SECRET: ${AUTH_SECRET}
+        APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
+
+    init: true
+
+    restart: unless-stopped
+
+    stop_grace_period: 30s
+
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+    expose:
+      - "3000"
+
+    environment:
+
+      ##########################################################
+      ## Database
+      ##########################################################
+
+      DATABASE_URL: ${DATABASE_URL}
+      DIRECT_URL: ${DIRECT_URL:-${DATABASE_URL}}
+
+      ##########################################################
+      ## App
+      ##########################################################
+
+      NODE_ENV: production
+
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+
+      AUTH_URL: ${AUTH_URL:-${NEXT_PUBLIC_APP_URL}}
+
+      AUTH_SECRET: ${AUTH_SECRET}
+
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
+
+      CORS_ORIGIN: ${CORS_ORIGIN:-${NEXT_PUBLIC_APP_URL}}
+
+      ##########################################################
+      ## AI
+      ##########################################################
+
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+      ##########################################################
+      ## Razorpay
+      ##########################################################
+
+      NEXT_PUBLIC_RAZORPAY_KEY_ID: ${NEXT_PUBLIC_RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+
+      ##########################################################
+      ## Email
+      ##########################################################
+
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-noreply@dataspacesecurity.com}
+
+      ##########################################################
+      ## Cron
+      ##########################################################
+
+      CRON_SECRET: ${CRON_SECRET}
+
+      ##########################################################
+      ## OAuth
+      ##########################################################
+
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      MICROSOFT_TENANT_ID: ${MICROSOFT_TENANT_ID:-common}
+
+      ##########################################################
+      ## Storage
+      ##########################################################
+
+      EVIDENCE_STORAGE_DIR: /app/.uploads
+
+    volumes:
+      - uploads:/app/.uploads
+
+    tmpfs:
+      - /tmp
+
+    security_opt:
+      - no-new-privileges:true
+
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1" ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+
+    logging: *default-logging
+
+volumes:
+  uploads:

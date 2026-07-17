@@ -9,6 +9,10 @@ import type { JWT } from "next-auth/jwt";
 import { prisma } from "@/lib/prisma";
 import { loginSchema } from "@/lib/validation";
 import type { Role } from "@prisma/client";
+import { validateEnv } from "@/lib/validate-env";
+
+// Run startup validation once when the module loads.
+validateEnv();
 
 // ── Type augmentation: expose role/orgId/locale on session + token ──
 declare module "next-auth" {

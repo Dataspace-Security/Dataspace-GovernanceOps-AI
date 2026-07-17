@@ -1,7 +1,10 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 
-/** Records a sensitive action in the audit log. Never throws. */
+/**
+ * Records a sensitive action in the audit log.
+ * Logs failures but never throws — the primary action must not be blocked.
+ */
 export async function writeAudit(
   actorId: string | null,
   action: string,
@@ -12,7 +15,7 @@ export async function writeAudit(
     await prisma.auditLog.create({
       data: { actorId, action, target, meta },
     });
-  } catch {
-    // Auditing must never break the primary action.
+  } catch (err) {
+    console.error("[AUDIT_FAIL]", action, target, err);
   }
 }

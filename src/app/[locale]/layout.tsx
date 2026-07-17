@@ -7,6 +7,7 @@ import { cookies } from "next/headers";
 import { routing } from "@/i18n/routing";
 import { Providers } from "@/components/providers/Providers";
 import { ThemeLayoutSwitcher } from "@/components/ThemeLayoutSwitcher";
+import { RootErrorBoundary } from "@/components/RootErrorBoundary";
 
 const THEMES = ["light", "dark", "contrast", "corporate", "calm"];
 const LAYOUTS = ["cards", "list", "magazine", "focus"];
@@ -89,7 +90,9 @@ export default async function LocaleLayout({
             <a href="#main" className="skip-link">
               Skip to content
             </a>
-            <AppChrome>{children}</AppChrome>
+            <RootErrorBoundary>
+              <AppChrome>{children}</AppChrome>
+            </RootErrorBoundary>
             <ThemeLayoutSwitcher />
           </Providers>
         </NextIntlClientProvider>

@@ -7,6 +7,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { aiEnabled, copilotAnswer } from "@/lib/ai";
 import { getOrgAiContext } from "@/lib/compliance/orgContext";
 import { getSebiAiContext } from "@/lib/sebi/ai-context";
+import { sanitizeAiInput } from "@/lib/ai-guard";
 
 const schema = z.object({
   message: z.string().min(1).max(2000),
@@ -23,6 +24,10 @@ export async function POST(req: Request) {
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid request" }, { status: 422 });
+  }
+  const cleanedMessage = sanitizeAiInput(parsed.data.message);
+  if (!cleanedMessage) {
+    return NextResponse.json({ error: "Invalid input" }, { status: 422 });
   }
   const framework = parsed.data.framework ?? "dpdp";
 
@@ -53,7 +58,7 @@ export async function POST(req: Request) {
       : await getOrgAiContext(orgId);
   let answer: string | null = null;
   if (aiEnabled)
-    answer = await copilotAnswer(parsed.data.message, ctx, framework);
+    answer = await copilotAnswer(cleanedMessage, ctx, framework);
 
   if (!answer) {
     const subject =

@@ -4,6 +4,7 @@ import { requireOrg } from "@/lib/compliance/tenant";
 import { hasPlanFeature, upgradePlanFor } from "@/lib/billing";
 import { rateLimit } from "@/lib/rateLimit";
 import { aiEnabled, interviewTurn } from "@/lib/ai";
+import { sanitizeAiInput } from "@/lib/ai-guard";
 
 const schema = z.object({
   messages: z
@@ -46,6 +47,24 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request" }, { status: 422 });
   }
 
+  // Sanitise user messages before sending to LLM.
+  const rejected = new Set<number>();
+  const messages = parsed.data.messages.map((m, i) => {
+    if (m.role === "user") {
+      const cleaned = sanitizeAiInput(m.content);
+      if (cleaned === null) {
+        rejected.add(i);
+        return m; // keep original — will be replaced below
+      }
+      return { ...m, content: cleaned };
+    }
+    return m;
+  });
+
+  if (rejected.size > 0) {
+    return NextResponse.json({ error: "Invalid input" }, { status: 422 });
+  }
+
   if (!aiEnabled) {
     return NextResponse.json({
       disabled: true,
@@ -55,7 +74,7 @@ export async function POST(req: Request) {
     });
   }
 
-  const turn = await interviewTurn(parsed.data.messages);
+  const turn = await interviewTurn(messages);
   if (!turn) {
     return NextResponse.json({
       disabled: true,
