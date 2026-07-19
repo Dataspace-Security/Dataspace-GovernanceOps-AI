@@ -8,6 +8,7 @@ import { routing } from "@/i18n/routing";
 import { Providers } from "@/components/providers/Providers";
 import { ThemeLayoutSwitcher } from "@/components/ThemeLayoutSwitcher";
 import { RootErrorBoundary } from "@/components/RootErrorBoundary";
+import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
 
 const THEMES = ["light", "dark", "contrast", "corporate", "calm"];
 const LAYOUTS = ["cards", "list", "magazine", "focus"];
@@ -93,6 +94,7 @@ export default async function LocaleLayout({
             <RootErrorBoundary>
               <AppChrome>{children}</AppChrome>
             </RootErrorBoundary>
+            <OnboardingGate />
             <ThemeLayoutSwitcher />
           </Providers>
         </NextIntlClientProvider>
