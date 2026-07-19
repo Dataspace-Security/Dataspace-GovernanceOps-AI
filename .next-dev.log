@@ -1,0 +1,125 @@
+⚠ Port 3000 is in use by process 34948, using available port 3001 instead.
+▲ Next.js 16.2.7 (Turbopack)
+- Local:         http://localhost:3001
+- Network:       http://172.16.0.2:3001
+- Environments: .env
+✓ Ready in 912ms
+⚠ Slow filesystem detected. The benchmark took 271ms. If D:\Projects\Dataspace_Security\Dataspace-GovernanceOps-AI\.next/dev is a network drive, consider moving it to a local folder.
+See more: https://nextjs.org/docs/app/guides/local-development
+
+ POST /api/auth/signup 200 in 1767ms (next.js: 287ms, proxy.ts: 335ms, application-code: 1144ms)
+ POST /api/auth/signup 200 in 110ms (next.js: 4ms, proxy.ts: 10ms, application-code: 96ms)
+  Reload env: .env
+○ Compiling /[locale]/signup ...
+ GET /en/signup 200 in 41s (next.js: 40s, proxy.ts: 8ms, generate-params: 5.6s, application-code: 785ms)
+ GET /api/auth/session 200 in 4.5s (next.js: 4.4s, proxy.ts: 66ms, application-code: 34ms)
+ GET /api/auth/session 200 in 37ms (next.js: 20ms, proxy.ts: 7ms, application-code: 10ms)
+ POST /api/auth/signup 422 in 439ms (next.js: 368ms, proxy.ts: 15ms, application-code: 56ms)
+ POST /api/auth/signup 422 in 120ms (next.js: 4ms, proxy.ts: 25ms, application-code: 90ms)
+ POST /api/auth/signup 200 in 992ms (next.js: 3ms, proxy.ts: 19ms, application-code: 970ms)
+ GET /api/auth/providers 200 in 75ms (next.js: 39ms, proxy.ts: 25ms, application-code: 12ms)
+ GET /api/auth/csrf 200 in 139ms (next.js: 106ms, proxy.ts: 19ms, application-code: 14ms)
+ POST /api/auth/callback/credentials? 200 in 664ms (next.js: 21ms, proxy.ts: 12ms, application-code: 631ms)
+ GET /api/auth/session 200 in 50ms (next.js: 13ms, proxy.ts: 13ms, application-code: 24ms)
+ GET /en/frameworks 200 in 4.1s (next.js: 3.4s, proxy.ts: 17ms, generate-params: 823ms, application-code: 682ms)
+ GET /en/frameworks 200 in 545ms (next.js: 120ms, proxy.ts: 23ms, generate-params: 58ms, application-code: 402ms)
+ GET /api/notifications 200 in 1737ms (next.js: 1473ms, proxy.ts: 99ms, application-code: 166ms)
+ GET /api/notifications 200 in 200ms (next.js: 4ms, proxy.ts: 13ms, application-code: 183ms)
+ GET /en/signup 200 in 371ms (next.js: 31ms, proxy.ts: 28ms, generate-params: 20ms, application-code: 311ms)
+ GET /api/auth/session 200 in 299ms (next.js: 92ms, proxy.ts: 34ms, application-code: 174ms)
+ GET /api/auth/session 200 in 148ms (next.js: 47ms, proxy.ts: 35ms, application-code: 66ms)
+ GET /en/login 200 in 2.1s (next.js: 1890ms, proxy.ts: 19ms, generate-params: 880ms, application-code: 192ms)
+ GET /api/auth/session 200 in 281ms (next.js: 120ms, proxy.ts: 20ms, application-code: 141ms)
+ GET /api/auth/session 200 in 437ms (next.js: 260ms, proxy.ts: 88ms, application-code: 88ms)
+ GET /api/auth/providers 200 in 55ms (next.js: 25ms, proxy.ts: 17ms, application-code: 13ms)
+ GET /api/auth/csrf 200 in 26ms (next.js: 11ms, proxy.ts: 7ms, application-code: 8ms)
+ POST /api/auth/callback/credentials? 200 in 596ms (next.js: 9ms, proxy.ts: 8ms, application-code: 579ms)
+ GET /api/auth/session 200 in 33ms (next.js: 8ms, proxy.ts: 7ms, application-code: 18ms)
+ GET /api/auth/session 200 in 36ms (next.js: 10ms, proxy.ts: 9ms, application-code: 17ms)
+ GET /api/auth/session 200 in 604ms (next.js: 75ms, proxy.ts: 11ms, application-code: 518ms)
+ GET /en/frameworks 200 in 655ms (next.js: 37ms, proxy.ts: 14ms, generate-params: 13ms, application-code: 604ms)
+ GET /en/frameworks 200 in 560ms (next.js: 135ms, proxy.ts: 93ms, generate-params: 144µs, application-code: 332ms)
+ GET /api/notifications 200 in 375ms (next.js: 42ms, proxy.ts: 49ms, application-code: 284ms)
+ GET /api/notifications 200 in 101ms (next.js: 8ms, proxy.ts: 10ms, application-code: 83ms)
+ GET /en/login 200 in 296ms (next.js: 37ms, proxy.ts: 21ms, generate-params: 15ms, application-code: 239ms)
+ GET /api/auth/session 200 in 166ms (next.js: 73ms, proxy.ts: 60ms, application-code: 34ms)
+[browser] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+https://react.dev/link/hydration-mismatch
+
+  ...
+    <SegmentViewNode type="page" pagePath="[locale]/l...">
+      <SegmentTrieNode>
+      <ClientPageRoot Component={function LoginPage} serverProvidedParams={{...}}>
+        <LoginPage params={Promise} searchParams={Promise}>
+          <Suspense>
+            <LoginInner>
+              <Section>
+                <section className="section-pad">
+                  <div className="layout-con...">
+                    <Card className="mx-auto ma...">
+                      <div id={undefined} className="rounded-ca...">
+                        <h1>
+                        <p>
+                        <form onSubmit={function onSubmit} className="mt-6 space...">
+                          <div>
+                            <label>
+                            <input
+                              id="email"
+                              type="email"
+                              required={true}
++                             autoComplete="email"
+-                             autoComplete="off"
+                              value=""
+                              onChange={function onChange}
+                              className="focus-visible:ring-ring bg-background w-full rounded-md border px-3 py-2 text..."
+                            >
+                          ...
+                        ...
+    ...
+ 
+ GET /api/auth/session 200 in 92ms (next.js: 27ms, proxy.ts: 43ms, application-code: 22ms)
+ GET /en/login 200 in 353ms (next.js: 90ms, proxy.ts: 67ms, generate-params: 17ms, application-code: 196ms)
+ GET /api/auth/session 200 in 185ms (next.js: 109ms, proxy.ts: 47ms, application-code: 28ms)
+ GET /api/auth/session 200 in 92ms (next.js: 31ms, proxy.ts: 29ms, application-code: 31ms)
+ GET /api/auth/session 200 in 236ms (next.js: 117ms, proxy.ts: 87ms, application-code: 32ms)
+ GET /en/signup 200 in 112ms (next.js: 29ms, proxy.ts: 9ms, generate-params: 17ms, application-code: 74ms)
+ POST /api/auth/signup 422 in 22ms (next.js: 6ms, proxy.ts: 9ms, application-code: 6ms)
+ POST /api/auth/signup 422 in 116ms (next.js: 4ms, proxy.ts: 7ms, application-code: 106ms)
+ POST /api/auth/signup 200 in 2.8s (next.js: 3ms, proxy.ts: 64ms, application-code: 2.7s)
+ GET /api/auth/providers 200 in 121ms (next.js: 60ms, proxy.ts: 43ms, application-code: 18ms)
+ GET /api/auth/csrf 200 in 58ms (next.js: 21ms, proxy.ts: 10ms, application-code: 28ms)
+ POST /api/auth/callback/credentials? 200 in 873ms (next.js: 53ms, proxy.ts: 20ms, application-code: 801ms)
+ GET /api/auth/session 200 in 27ms (next.js: 10ms, proxy.ts: 5ms, application-code: 12ms)
+ GET /en/frameworks 200 in 884ms (next.js: 17ms, proxy.ts: 10ms, generate-params: 10ms, application-code: 857ms)
+ GET /en/frameworks 200 in 945ms (next.js: 151ms, proxy.ts: 66ms, generate-params: 25µs, application-code: 729ms)
+ GET /api/notifications 200 in 236ms (next.js: 9ms, proxy.ts: 20ms, application-code: 207ms)
+ GET /api/notifications 200 in 194ms (next.js: 6ms, proxy.ts: 103ms, application-code: 86ms)
+ GET /en/dashboard 200 in 2.7s (next.js: 2.2s, proxy.ts: 10ms, generate-params: 798ms, application-code: 501ms)
+ GET /en/dashboard 200 in 443ms (next.js: 39ms, proxy.ts: 10ms, generate-params: 16ms, application-code: 394ms)
+ GET /en/controls 200 in 4.0s (next.js: 3.7s, proxy.ts: 6ms, generate-params: 935ms, application-code: 283ms)
+ GET /en/controls 200 in 287ms (next.js: 28ms, proxy.ts: 14ms, generate-params: 10ms, application-code: 245ms)
+ GET /en/governance 200 in 2.2s (next.js: 2.0s, proxy.ts: 14ms, generate-params: 763ms, application-code: 146ms)
+ GET /en/governance 200 in 149ms (next.js: 21ms, proxy.ts: 7ms, generate-params: 10ms, application-code: 121ms)
+ GET /en/governance/dpia 200 in 1962ms (next.js: 1869ms, proxy.ts: 11ms, generate-params: 712ms, application-code: 82ms)
+ GET /en/audit-readiness 200 in 2.7s (next.js: 2.3s, proxy.ts: 6ms, generate-params: 1144ms, application-code: 373ms)
+ GET /en/action-center 200 in 2.2s (next.js: 2.0s, proxy.ts: 19ms, generate-params: 734ms, application-code: 148ms)
+ GET /en/board 200 in 2.2s (next.js: 2.0s, proxy.ts: 9ms, generate-params: 902ms, application-code: 150ms)
+ GET /en/group 200 in 2.2s (next.js: 2.1s, proxy.ts: 7ms, generate-params: 809ms, application-code: 82ms)
+ GET /api/notifications 200 in 99ms (next.js: 7ms, proxy.ts: 7ms, application-code: 84ms)
+ GET /api/notifications 200 in 97ms (next.js: 5ms, proxy.ts: 7ms, application-code: 84ms)
+ GET /en/admin 200 in 2.7s (next.js: 2.5s, proxy.ts: 7ms, generate-params: 900ms, application-code: 175ms)
+✓ Finished filesystem cache database compaction in 12.4s
+ GET /en/group 200 in 6.8s (next.js: 1013ms, proxy.ts: 1685ms, generate-params: 192ms, application-code: 4.1s)
+ GET /en/frameworks 200 in 1102ms (next.js: 158ms, proxy.ts: 391ms, generate-params: 60ms, application-code: 553ms)
+ GET /en/dashboard 200 in 237ms (next.js: 28ms, proxy.ts: 37ms, generate-params: 12ms, application-code: 172ms)
+ GET /en/compliance 200 in 1665ms (next.js: 1581ms, proxy.ts: 6ms, generate-params: 666ms, application-code: 79ms)
+ GET /en/compliance/new 200 in 3.7s (next.js: 3.6s, proxy.ts: 6ms, generate-params: 989ms, application-code: 159ms)

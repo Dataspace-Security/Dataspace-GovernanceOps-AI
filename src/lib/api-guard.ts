@@ -3,6 +3,7 @@
  * harden endpoints without per-route boilerplate.
  */
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { rateLimit } from "@/lib/rateLimit";
 
 export const MAX_JSON_BODY_BYTES = 256 * 1024; // 256 KB default
@@ -82,19 +83,21 @@ export function safeHandler<Args extends unknown[]>(
     } catch (err) {
       console.error("[API_ERROR]", err);
 
-      // Specific cases the client should know about
-      if (err instanceof Error) {
-        if (err.message.includes("Unique constraint")) {
-          return NextResponse.json(
-            { error: "Resource already exists" },
-            { status: 409 },
-          );
-        }
-        if (err.message.includes("Foreign key constraint")) {
-          return NextResponse.json(
-            { error: "Referenced resource not found" },
-            { status: 400 },
-          );
+      // Use Prisma error codes (stable across versions) instead of
+      // string matching on err.message (fragile).
+      if (err instanceof Prisma.PrismaClientKnownRequestError) {
+        switch (err.code) {
+          case "P2002": // Unique constraint violation
+            return NextResponse.json(
+              { error: "Resource already exists" },
+              { status: 409 },
+            );
+          case "P2025": // Record not found
+          case "P2003": // Foreign key constraint
+            return NextResponse.json(
+              { error: "Referenced resource not found" },
+              { status: 400 },
+            );
         }
       }
 

@@ -14,7 +14,9 @@ function LoginInner() {
   const router = useRouter();
   const params = useSearchParams();
   const verified = params.get("verified");
-  const [email, setEmail] = useState("");
+  // Prefill from ?email= (e.g. redirected here from signup when the account
+  // already exists) so the user only needs to enter their password.
+  const [email, setEmail] = useState(() => params.get("email") ?? "");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 

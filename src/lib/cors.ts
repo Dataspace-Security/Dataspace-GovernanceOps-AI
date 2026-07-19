@@ -5,20 +5,32 @@ import { NextResponse } from "next/server";
  *
  * Set CORS_ORIGIN in .env to a comma-separated list of allowed origins
  * (e.g. "https://app.client.com,https://admin.client.com").
- * Defaults to "*" which allows all origins — override in production.
+ *
+ * WARNING: In production, CORS_ORIGIN must be set to explicit origins.
+ * The wildcard "*" is rejected when credentials (cookies, auth headers)
+ * are present — this is a forcing function to prevent accidentally
+ * leaving the API open to credentialed requests from any origin.
  */
 
 const ORIGIN = process.env.CORS_ORIGIN ?? "*";
 const METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
 const HEADERS = "Content-Type, Authorization, X-CSRF-Token";
+const isProd = process.env.NODE_ENV === "production";
 
 /**
  * Return CORS headers for the given origin.
- * Returns an empty object when the origin is not allowed (so addCors
- * is a no-op — no partial headers leak to the client).
+ * Returns an empty object when the origin is not allowed (no partial headers).
  */
 export function corsHeaders(origin: string): Record<string, string> {
+  if (!origin) return {};
+
   if (ORIGIN === "*") {
+    if (isProd) {
+      // Production with wildcard: fail-closed. Operator must configure
+      // explicit origins.
+      return {};
+    }
+    // Dev/staging: allow wildcard but do NOT set Allow-Credentials.
     return {
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Methods": METHODS,
@@ -48,11 +60,17 @@ export function corsPreflight(origin: string): NextResponse {
   if (!Object.keys(headers).length) {
     return new NextResponse(null, { status: 403 });
   }
+
+  // Only allow credentials for explicitly configured origins.
+  const isExplicit = process.env.CORS_ORIGIN && process.env.CORS_ORIGIN !== "*";
+
   return new NextResponse(null, {
     status: 204,
     headers: {
       ...headers,
-      "Access-Control-Allow-Credentials": "true",
+      ...(isExplicit
+        ? { "Access-Control-Allow-Credentials": "true" }
+        : {}),
     },
   });
 }

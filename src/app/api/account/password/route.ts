@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/session";
 
 const schema = z.object({
   currentPassword: z.string().optional(),
-  newPassword: z.string().min(8),
+  newPassword: z.string().min(8, "Password must be at least 8 characters"),
 });
 
 export async function POST(req: Request) {
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Password must be at least 8 characters" },
+      { error: parsed.error.issues[0]?.message ?? "Invalid input" },
       { status: 422 },
     );
   }
@@ -30,11 +30,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  // If the account already has a password (credentials user), verify it.
+  const { currentPassword, newPassword } = parsed.data;
+
+  // If the account has a credentials password, the current password is required.
   if (user.passwordHash) {
-    const ok =
-      parsed.data.currentPassword &&
-      (await bcrypt.compare(parsed.data.currentPassword, user.passwordHash));
+    if (!currentPassword) {
+      return NextResponse.json(
+        { error: "Current password is required" },
+        { status: 422 },
+      );
+    }
+    const ok = await bcrypt.compare(currentPassword, user.passwordHash);
     if (!ok) {
       return NextResponse.json(
         { error: "Current password is incorrect" },
@@ -43,7 +49,7 @@ export async function POST(req: Request) {
     }
   }
 
-  const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
+  const passwordHash = await bcrypt.hash(newPassword, 12);
   await prisma.user.update({
     where: { id: user.id },
     data: { passwordHash },

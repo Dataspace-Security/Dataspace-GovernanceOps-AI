@@ -4,15 +4,50 @@ import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import bcrypt from "bcryptjs";
+import { randomUUID } from "node:crypto";
 import type { Provider } from "next-auth/providers";
 import type { JWT } from "next-auth/jwt";
 import { prisma } from "@/lib/prisma";
 import { loginSchema } from "@/lib/validation";
+import { rateLimit } from "@/lib/rateLimit";
 import type { Role } from "@prisma/client";
 import { validateEnv } from "@/lib/validate-env";
 
 // Run startup validation once when the module loads.
 validateEnv();
+
+// ── Constants ───────────────────────────────────────────────────
+const LOGIN_LIMIT = 5;
+const LOGIN_WINDOW_MS = 15 * 60_000; // 15 minutes
+const LOCKOUT_THRESHOLD = 5;
+const LOCKOUT_DURATION_MS = 30 * 60_000; // 30 minutes
+const SESSION_MAX_AGE_S = 30 * 24 * 60 * 60; // 30 days
+const SESSION_UPDATE_AGE_S = 24 * 60 * 60; // 24 hours
+
+// ── JWT Token Blocklist (in-memory; needs Redis for multi-instance) ──
+// Keyed by jti (JWT ID); revoked tokens cannot be reused even if the
+// browser cookie is stolen because the JWT callback checks the blocklist.
+const revokedTokens = new Map<string, number>();
+
+export function revokeToken(jti: string, expiresAtMs: number): void {
+  revokedTokens.set(jti, expiresAtMs);
+  // Prune expired entries.
+  const now = Date.now();
+  for (const [k, v] of revokedTokens) {
+    if (v < now) revokedTokens.delete(k);
+  }
+}
+
+function isTokenRevoked(jti: string | undefined): boolean {
+  if (!jti) return false;
+  const expiresAt = revokedTokens.get(jti);
+  if (expiresAt === undefined) return false;
+  if (expiresAt < Date.now()) {
+    revokedTokens.delete(jti);
+    return false;
+  }
+  return true;
+}
 
 // ── Type augmentation: expose role/orgId/locale on session + token ──
 declare module "next-auth" {
@@ -37,6 +72,7 @@ declare module "next-auth/jwt" {
     role?: Role;
     orgId?: string | null;
     locale?: string;
+    jti?: string;
   }
 }
 
@@ -52,14 +88,53 @@ const providers: Provider[] = [
       const parsed = loginSchema.safeParse(raw);
       if (!parsed.success) return null;
       const { email, password } = parsed.data;
+      const normalizedEmail = email.toLowerCase();
+
+      // ── Per-email rate limit (5 attempts / 15 min) ──
+      const rl = rateLimit(
+        `login:${normalizedEmail}`,
+        LOGIN_LIMIT,
+        LOGIN_WINDOW_MS,
+      );
+      if (!rl.ok) return null;
 
       const user = await prisma.user.findUnique({
-        where: { email: email.toLowerCase() },
+        where: { email: normalizedEmail },
       });
+
+      // ── Account lockout check ──
+      if (user?.lockedUntil && user.lockedUntil > new Date()) {
+        return null;
+      }
+
       if (!user?.passwordHash) return null;
 
       const ok = await bcrypt.compare(password, user.passwordHash);
-      if (!ok) return null;
+      if (!ok) {
+        // Increment failed count; lock for 30 minutes after threshold.
+        const newCount = (user.failedLoginCount ?? 0) + 1;
+        if (newCount >= LOCKOUT_THRESHOLD) {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              failedLoginCount: newCount,
+              lockedUntil: new Date(Date.now() + LOCKOUT_DURATION_MS),
+            },
+          });
+        } else {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: { failedLoginCount: newCount },
+          });
+        }
+        return null;
+      }
+
+      // ── Successful login: reset lockout state ──
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginCount: 0, lockedUntil: null },
+      });
 
       if (!user.emailVerified) {
         throw new Error("EMAIL_NOT_VERIFIED");
@@ -82,7 +157,9 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
     Google({
       clientId: process.env.GOOGLE_CLIENT_ID,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-      allowDangerousEmailAccountLinking: true,
+      // Disable dangerous email-based account linking to prevent
+      // pre-emption / unverified-email account takeover.
+      allowDangerousEmailAccountLinking: false,
     }),
   );
 }
@@ -95,7 +172,7 @@ if (process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET) {
       issuer: `https://login.microsoftonline.com/${
         process.env.MICROSOFT_TENANT_ID ?? "common"
       }/v2.0`,
-      allowDangerousEmailAccountLinking: true,
+      allowDangerousEmailAccountLinking: false,
     }),
   );
 }
@@ -103,33 +180,40 @@ if (process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET) {
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
   // Credentials provider requires JWT sessions.
-  session: { strategy: "jwt" },
+  session: {
+    strategy: "jwt",
+    maxAge: SESSION_MAX_AGE_S,
+    updateAge: SESSION_UPDATE_AGE_S,
+  },
   pages: {
     signIn: "/login",
   },
   providers,
   callbacks: {
-    async jwt({
-      token,
-      user,
-    }: {
-      token: JWT;
-      user?: {
-        id?: string;
-        role?: Role;
-        orgId?: string | null;
-        locale?: string;
-      };
-    }) {
+    async jwt({ token, user }) {
       // On initial sign-in, persist identity fields onto the token.
       if (user) {
         token.uid = user.id;
         token.role = (user.role as Role) ?? "MEMBER";
         token.orgId = user.orgId ?? null;
         token.locale = user.locale ?? "en";
+        token.jti = randomUUID();
       }
-      // Refresh role/org from DB when missing (e.g. OAuth first login).
-      if (token.uid && !token.role) {
+
+      // Check revocation blocklist.
+      if (isTokenRevoked(token.jti)) {
+        token.uid = undefined;
+        token.role = undefined;
+        token.orgId = undefined;
+        token.locale = undefined;
+        token.jti = undefined;
+        return token;
+      }
+
+      // Always re-validate role/orgId/locale from DB on every token refresh.
+      // This catches admin demotions, org transfers, and role changes without
+      // waiting for the session to expire.
+      if (token.uid) {
         const db = await prisma.user.findUnique({
           where: { id: token.uid },
           select: { role: true, orgId: true, locale: true },
@@ -150,6 +234,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.locale = token.locale ?? "en";
       }
       return session;
+    },
+  },
+  events: {
+    async signOut(message) {
+      // Revoke the JWT so the cookie alone cannot be reused after logout.
+      // Multi-instance deployments need a shared store (e.g. Redis).
+      const token = "token" in message ? message.token : undefined;
+      if (token?.jti) {
+        revokeToken(token.jti, Date.now() + SESSION_MAX_AGE_S * 1000);
+      }
     },
   },
 });

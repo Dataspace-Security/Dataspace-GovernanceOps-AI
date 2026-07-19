@@ -27,15 +27,17 @@ export async function POST(req: Request) {
   // Only (re)send for a real, still-unverified account. Always return ok so we
   // don't reveal whether an email is registered.
   if (user && !user.emailVerified) {
-    await prisma.verificationToken.deleteMany({ where: { identifier: email } });
     const token = randomBytes(32).toString("hex");
-    await prisma.verificationToken.create({
-      data: {
-        identifier: email,
-        token,
-        userId: user.id,
-        expires: new Date(Date.now() + TOKEN_TTL_MS),
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.verificationToken.deleteMany({ where: { identifier: email } });
+      await tx.verificationToken.create({
+        data: {
+          identifier: email,
+          token,
+          userId: user.id,
+          expires: new Date(Date.now() + TOKEN_TTL_MS),
+        },
+      });
     });
     const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
     const { subject, html } = verificationEmail(

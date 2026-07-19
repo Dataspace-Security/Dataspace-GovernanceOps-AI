@@ -63,7 +63,7 @@ model Organization {
 model AuditorScope {
   id        String       @id @default(cuid())
   userId    String
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User         @relation("AuditorScopeUser", fields: [userId], references: [id], onDelete: Cascade)
   orgId     String
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   framework String // framework key, e.g. "dpdp" | "sebi_cscrf"
@@ -83,7 +83,7 @@ model AuditFinding {
   framework   String
   controlCode String? // UniversalControl.code the finding is about (null = framework-level)
   authorId    String
-  author      User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author      User         @relation("AuditFindingAuthor", fields: [authorId], references: [id], onDelete: Cascade)
   severity    String       @default("medium") // low | medium | high
   status      String       @default("open") // open | acknowledged | resolved
   title       String
@@ -108,12 +108,17 @@ model User {
   layoutPref           String        @default("cards")
   emailVerified        DateTime?
   consentAt            DateTime?
+  // Timestamp the user accepted the Terms & Conditions (GDPR/DPDP evidence).
+  termsAcceptedAt      DateTime?
   // Consultant client capacity (S41): max client orgs they may hold.
   // null = unlimited (so existing consultants aren't capped at 0).
   consultantMaxClients Int?
   // Retail Store Manager workspace (EN-10): the single StoreLocation a
   // STORE_MANAGER is scoped to. null for all other roles.
   storeLocationId      String?
+  // Failed-login tracking: count + lockout expiry for brute-force defense.
+  failedLoginCount     Int           @default(0)
+  lockedUntil          DateTime?
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
@@ -129,10 +134,11 @@ model User {
   consultantEngagements ClientEngagement[] @relation("consultantEngagements")
 
   // External-auditor (read-only) per-framework scopes + authored findings
-  auditorScopes AuditorScope[]
-  auditFindings AuditFinding[]
+  auditorScopes AuditorScope[] @relation("AuditorScopeUser")
+  auditFindings AuditFinding[] @relation("AuditFindingAuthor")
 
   @@index([orgId])
+  @@index([email, lockedUntil])
 }
 
 // ── DPDP consent ledger ──────────────────────────────────────

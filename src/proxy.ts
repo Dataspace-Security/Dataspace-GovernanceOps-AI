@@ -1,8 +1,13 @@
-import createMiddleware from "next-intl/middleware";
 import { NextResponse, type NextRequest } from "next/server";
+import createMiddleware from "next-intl/middleware";
 import { getToken } from "next-auth/jwt";
 import { routing } from "./i18n/routing";
-import { generateCsrfToken, validateCsrf } from "./lib/csrf";
+import {
+  generateCsrfToken,
+  getStableCsrfToken,
+  setCsrfCookie,
+  validateCsrf,
+} from "./lib/csrf";
 import { addCors, corsPreflight } from "./lib/cors";
 import { apiRateLimit, clientIp } from "./lib/rateLimit";
 
@@ -35,6 +40,20 @@ const AUDITOR_BLOCKED = [
   "/franchise",
 ];
 
+// NextAuth's own auth routes — exempt from our double-submit CSRF because
+// NextAuth v5 handles its own CSRF via the /api/auth/csrf endpoint.
+const AUTH_ROUTE_PREFIXES = new Set([
+  "signin",
+  "signup",
+  "verify",
+  "resend-verification",
+  "callback",
+  "providers",
+  "csrf",
+  "session",
+  "onboarding",
+]);
+
 function localeOf(pathname: string): string {
   const seg = pathname.split("/")[1];
   return routing.locales.includes(seg as (typeof routing.locales)[number])
@@ -51,8 +70,7 @@ function stripLocale(pathname: string): string {
 }
 
 /**
- * Validate CSRF token using the shared secure helper. Uses crypto.randomBytes
- * for generation (see lib/csrf.ts), not predictable data.
+ * Validate CSRF token using the shared secure helper.
  */
 function validateApiCsrf(req: NextRequest): NextResponse | null {
   const result = validateCsrf(req);
@@ -63,7 +81,7 @@ function validateApiCsrf(req: NextRequest): NextResponse | null {
   );
 }
 
-export default async function middleware(req: NextRequest) {
+export default async function proxy(req: NextRequest) {
   const pathname = req.nextUrl.pathname;
   const isApi = pathname.startsWith("/api");
 
@@ -91,9 +109,17 @@ export default async function middleware(req: NextRequest) {
   }
 
   // ── API route CSRF protection ────────────────────────────────────
+  // Auth endpoints (signup, signin, verify, resend, callback, providers,
+  // csrf) are exempt — NextAuth handles its own CSRF for those routes.
+  // All other API routes require the double-submit X-CSRF-Token header.
   if (isApi) {
-    const csrfError = validateApiCsrf(req);
-    if (csrfError) return csrfError;
+    const authPrefix = pathname
+      .replace(/^\/api\/auth\//, "")
+      .split("/")[0];
+    if (!AUTH_ROUTE_PREFIXES.has(authPrefix)) {
+      const csrfError = validateApiCsrf(req);
+      if (csrfError) return csrfError;
+    }
   }
 
   // ── Auditor page blocking ────────────────────────────────────────
@@ -120,22 +146,29 @@ export default async function middleware(req: NextRequest) {
   // would otherwise be redirected to /<locale>/api/... and 404).
   const response = isApi ? NextResponse.next() : await intlMiddleware(req);
 
-  // Only set CSRF cookie if the user is authenticated (has session cookie).
+  // Issue CSRF cookie to all responses — authenticated users get a stable
+  // token bound to their session; unauthenticated users get a fresh one.
   const authHeader = req.headers.get("cookie") || "";
-  if (authHeader.includes("next-auth.session-token") || authHeader.includes("__Secure-next-auth.session-token")) {
+  const hasSession =
+    authHeader.includes("next-auth.session-token") ||
+    authHeader.includes("__Secure-next-auth.session-token");
+
+  if (hasSession) {
     const token = await getToken({
       req,
       secret: process.env.AUTH_SECRET,
       secureCookie: process.env.NODE_ENV === "production",
     });
-    if (token) {
-      const csrfToken = generateCsrfToken();
-      const isProd = process.env.NODE_ENV === "production";
-      response.headers.append(
-        "Set-Cookie",
-        `csrf_token=${csrfToken}; Path=/; HttpOnly; SameSite=Strict${isProd ? "; Secure" : ""}; Max-Age=31536000`,
-      );
+    if (token?.uid) {
+      const stable = getStableCsrfToken(token.uid);
+      setCsrfCookie(response, stable);
+    } else {
+      setCsrfCookie(response);
     }
+  } else {
+    // Unauthenticated: issue a CSRF cookie so auth endpoints (signup, etc.)
+    // have a cookie available when the frontend submits forms.
+    setCsrfCookie(response);
   }
 
   // Add CORS headers to API responses.

@@ -16,6 +16,7 @@ export default function SignupPage() {
     password: "",
     orgName: "",
     consent: false,
+    termsAccepted: false,
   });
   const [loading, setLoading] = useState(false);
 
@@ -32,6 +33,10 @@ export default function SignupPage() {
       toast.error(t("consentRequired"));
       return;
     }
+    if (!form.termsAccepted) {
+      toast.error(t("termsRequired"));
+      return;
+    }
     setLoading(true);
     const res = await fetch("/api/auth/signup", {
       method: "POST",
@@ -42,7 +47,23 @@ export default function SignupPage() {
     setLoading(false);
 
     if (!res.ok) {
-      toast.error(data.error ?? t("couldNotCreate"));
+      // Surface the first field-level validation message (breached password,
+      // reserved org name, etc.) when the API returns structured issues.
+      const fieldErrors = data.issues?.fieldErrors as
+        | Record<string, string[]>
+        | undefined;
+      const firstFieldError = fieldErrors
+        ? Object.values(fieldErrors).flat()[0]
+        : undefined;
+      toast.error(firstFieldError ?? data.error ?? t("couldNotCreate"));
+      return;
+    }
+
+    // Already-registered path: guide the user to log in instead of silently
+    // succeeding. The API returns { ok: true, existing: true }.
+    if (data.existing) {
+      toast(t("alreadyRegistered"));
+      router.push(`/login?email=${encodeURIComponent(form.email)}`);
       return;
     }
 
@@ -142,6 +163,22 @@ export default function SignupPage() {
               {t("consent")}{" "}
               <Link href="/privacy" className="text-primary underline">
                 {t("privacyNotice")}
+              </Link>
+              .
+            </span>
+          </label>
+
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form.termsAccepted}
+              onChange={(e) => update("termsAccepted", e.target.checked)}
+              className="mt-0.5"
+            />
+            <span className="text-muted-foreground">
+              {t("terms")}{" "}
+              <Link href="/terms" className="text-primary underline">
+                {t("termsLink")}
               </Link>
               .
             </span>

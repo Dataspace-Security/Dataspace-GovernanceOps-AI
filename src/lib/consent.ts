@@ -58,14 +58,32 @@ export async function setConsent(
   return { ok: true as const };
 }
 
-/** Seed a user's initial consent records (called at signup). */
-export async function recordInitialConsent(userId: string) {
+/**
+ * Seed a user's initial consent records (called at signup).
+ * Returns { ok: true } on success, or { ok: false; reason } on failure.
+ */
+export async function recordInitialConsent(userId: string): Promise<
+  { ok: true } | { ok: false; reason: string }
+> {
   const purposes = await prisma.consentPurpose.findMany({
     where: { required: true },
   });
-  for (const p of purposes) {
-    await prisma.consentRecord.create({
-      data: { userId, purposeKey: p.key, granted: true, source: "signup" },
+
+  try {
+    await prisma.$transaction(
+      purposes.map((p) =>
+        prisma.consentRecord.create({
+          data: { userId, purposeKey: p.key, granted: true, source: "signup" },
+        }),
+      ),
+    );
+    return { ok: true };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "unknown_error";
+    console.error("[CONSENT] Failed to record initial consent", {
+      userId,
+      reason,
     });
+    return { ok: false, reason };
   }
 }

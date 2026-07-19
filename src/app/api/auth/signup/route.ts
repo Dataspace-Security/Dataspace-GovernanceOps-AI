@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { signupSchema } from "@/lib/validation";
+import { signupSchema, validateOrgName, isPasswordBreached } from "@/lib/validation";
 import { emailEnabled, sendEmail, verificationEmail } from "@/lib/mail";
 import { recordInitialConsent } from "@/lib/consent";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
+import { generateCsrfToken, setCsrfCookie } from "@/lib/csrf";
 
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24; // 24h
 
@@ -35,12 +36,40 @@ export async function POST(req: Request) {
   const data = parsed.data;
   const email = data.email.toLowerCase();
 
+  // Org-name validation: reject reserved/brand names and inappropriate language.
+  const orgNameError = validateOrgName(data.orgName);
+  if (orgNameError) {
+    return NextResponse.json(
+      { error: "Validation failed", issues: { fieldErrors: { orgName: [orgNameError] } } },
+      { status: 422 },
+    );
+  }
+
+  // Reject passwords known to appear in public breach corpora (HaveIBeenPwned
+  // k-anonymity). Fail-open inside isPasswordBreached so an HIBP outage never
+  // blocks legitimate signups.
+  if (await isPasswordBreached(data.password)) {
+    return NextResponse.json(
+      {
+        error: "Validation failed",
+        issues: {
+          fieldErrors: {
+            password: [
+              "This password has appeared in a known data breach. Please choose a different one.",
+            ],
+          },
+        },
+      },
+      { status: 422 },
+    );
+  }
+
+  // Already-registered path: guide the user to login instead of silently
+  // returning ok. We signal `existing: true` (without leaking password/role
+  // details) so the client can redirect to /login with a friendly hint.
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
-    return NextResponse.json(
-      { error: "An account with this email already exists" },
-      { status: 409 },
-    );
+    return NextResponse.json({ ok: true, existing: true });
   }
 
   const passwordHash = await bcrypt.hash(data.password, 12);
@@ -60,13 +89,22 @@ export async function POST(req: Request) {
         role: "ADMIN", // first user of a new org becomes its Admin
         orgId: org.id,
         consentAt: new Date(),
+        termsAcceptedAt: new Date(),
         emailVerified: autoVerify ? new Date() : null,
       },
     });
   });
 
   // Record the initial DPDP consent (required purposes) in the consent ledger.
-  await recordInitialConsent(user.id).catch(() => null);
+  // Log failures explicitly rather than swallowing them silently — the user
+  // can re-grant consent later via the consent manager.
+  const consentResult = await recordInitialConsent(user.id);
+  if (!consentResult.ok) {
+    console.error("[SIGNUP] Initial consent recording failed", {
+      userId: user.id,
+      reason: consentResult.reason,
+    });
+  }
 
   if (!autoVerify) {
     const token = randomBytes(32).toString("hex");
@@ -88,9 +126,12 @@ export async function POST(req: Request) {
     );
   }
 
-  return NextResponse.json({
-    ok: true,
-    verified: autoVerify,
-    role: user.role,
-  });
+  // Issue a CSRF cookie so subsequent state-changing requests (assessments,
+  // org settings, etc.) can participate in the double-submit pattern without
+  // depending on the Proxy to inject one.
+  const csrfResponse = NextResponse.json(
+    { ok: true, verified: autoVerify, role: user.role },
+  );
+  setCsrfCookie(csrfResponse, generateCsrfToken());
+  return csrfResponse;
 }
