@@ -23,7 +23,11 @@ services:
       - deploy
 
     environment:
-      DATABASE_URL: ${DATABASE_URL}
+      # Use the privileged connection for migrations so DDL (ALTER/CREATE
+      # TRIGGER/etc.) on tables owned by `postgres` succeeds. The app service
+      # below stays on the restricted governanceops_staging_user via
+      # DATABASE_URL/DIRECT_URL.
+      DATABASE_URL: ${MIGRATION_DATABASE_URL:-${DATABASE_URL}}
 
     # Attach to the Coolify shared network so this container can reach
     # postgres-main (which lives in the "Shared Services" project).
