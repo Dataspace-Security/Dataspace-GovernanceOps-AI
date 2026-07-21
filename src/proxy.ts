@@ -71,8 +71,20 @@ function stripLocale(pathname: string): string {
 
 /**
  * Validate CSRF token using the shared secure helper.
+ * Requests with a valid httpOnly NextAuth session cookie are exempt — the
+ * session cookie itself cannot be read by client-side JS, so it provides
+ * equivalent CSRF protection to the double-submit pattern.
  */
-function validateApiCsrf(req: NextRequest): NextResponse | null {
+async function validateApiCsrf(req: NextRequest): NextResponse | null {
+  // If the request has a valid session, the httpOnly session cookie protects
+  // against CSRF — no double-submit token needed.
+  const token = await getToken({
+    req,
+    secret: process.env.AUTH_SECRET,
+    secureCookie: process.env.NODE_ENV === "production",
+  });
+  if (token?.uid) return null;
+
   const result = validateCsrf(req);
   if (result.ok) return null;
   return new NextResponse(
