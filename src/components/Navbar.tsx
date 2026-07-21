@@ -192,7 +192,7 @@ export function Navbar() {
                     </MenuItem>
                     <button
                       type="button"
-                      onClick={() => signOut({ callbackUrl: "/" })}
+                      onClick={() => signOut({ callbackUrl: "/login" })}
                       className="border-border text-foreground hover:bg-surface-muted flex w-full items-center gap-2.5 border-t px-4 py-2.5 text-left text-sm transition"
                     >
                       <LogOut className="text-muted-foreground h-4 w-4" />

@@ -16,18 +16,19 @@ services:
 
     working_dir: /app
 
+    # Runs prisma migrate deploy (as privileged MIGRATION_DATABASE_URL user)
+    # then GRANTs the restricted app user (parsed from DATABASE_URL) full DML
+    # access on every table/sequence — so the app starts with correct permissions
+    # regardless of which tables were newly created by this deploy.
     entrypoint:
       - node
-      - node_modules/prisma/build/index.js
-      - migrate
-      - deploy
+      - scripts/migrate-and-grant.mjs
 
     environment:
-      # Use the privileged connection for migrations so DDL (ALTER/CREATE
-      # TRIGGER/etc.) on tables owned by `postgres` succeeds. The app service
-      # below stays on the restricted governanceops_staging_user via
-      # DATABASE_URL/DIRECT_URL.
-      DATABASE_URL: ${MIGRATION_DATABASE_URL:-${DATABASE_URL}}
+      # Restricted app connection: username is parsed from this to issue GRANTs.
+      DATABASE_URL: ${DATABASE_URL}
+      # Privileged connection: superuser with DDL rights for migrate + db push + GRANT.
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-${DATABASE_URL}}
 
     # Attach to the Coolify shared network so this container can reach
     # postgres-main (which lives in the "Shared Services" project).

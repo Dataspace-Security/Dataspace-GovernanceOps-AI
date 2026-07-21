@@ -106,15 +106,18 @@ services:
     profiles: ["production"]
 
   # ── Migration base (shared build) ────────────────────────
-  # Uses the Dockerfile "builder" stage which already has prisma CLI,
-  # schema, and migrations installed. Reused by all env-specific runners.
+  # Uses the Dockerfile "builder" stage which has prisma CLI, schema, and
+  # migrations installed. Runs migrate-and-grant.mjs which:
+  #   1. prisma migrate deploy  — apply committed migration files
+  #   2. prisma db push         — sync any remaining schema drift (additive-only)
+  #   3. GRANT privileges       — ensure app user has DML on all tables
   x-migrate: &migrate-base
     build:
       context: .
       dockerfile: Dockerfile
       target: builder
     working_dir: /app
-    entrypoint: ["npx", "prisma", "migrate", "deploy"]
+    entrypoint: ["node", "scripts/migrate-and-grant.mjs"]
     networks:
       - app-net
     logging: *default-logging
@@ -127,7 +130,10 @@ services:
       db:
         condition: service_healthy
     environment:
+      # Restricted app user — username parsed to issue GRANTs
       DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db:5432/${POSTGRES_DB:-dataspace}?schema=public}
+      # Privileged user — DDL rights for migrate deploy + db push + GRANT
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-${DATABASE_URL:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db:5432/${POSTGRES_DB:-dataspace}?schema=public}}
     profiles: ["migrate"]
 
   # ── Migration runner — staging ───────────────────────────
@@ -138,7 +144,10 @@ services:
       db-staging:
         condition: service_healthy
     environment:
+      # Restricted app user — username parsed to issue GRANTs
       DATABASE_URL: ${DATABASE_URL_STAGING:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db-staging:5432/${POSTGRES_DB_STAGING:-dataspace_staging}?schema=public}
+      # Privileged user — DDL rights (falls back to app user if not set)
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL_STAGING:-${DATABASE_URL_STAGING:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db-staging:5432/${POSTGRES_DB_STAGING:-dataspace_staging}?schema=public}}
 
   # ── Migration runner — production ────────────────────────
   migrate-production:
@@ -148,7 +157,10 @@ services:
       db-production:
         condition: service_healthy
     environment:
+      # Restricted app user — username parsed to issue GRANTs
       DATABASE_URL: ${DATABASE_URL_PRODUCTION:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db-production:5432/${POSTGRES_DB_PRODUCTION:-dataspace_prod}?schema=public}
+      # Privileged user — DDL rights (falls back to app user if not set)
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL_PRODUCTION:-${DATABASE_URL_PRODUCTION:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db-production:5432/${POSTGRES_DB_PRODUCTION:-dataspace_prod}?schema=public}}
 
   # ══════════════════════════════════════════════════════════
   #  DEFAULT PROFILE — single-replica app (dev / basic prod)
@@ -200,6 +212,8 @@ services:
     depends_on:
       db-staging:
         condition: service_healthy
+      migrate-staging:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: ${DATABASE_URL_STAGING:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db-staging:5432/${POSTGRES_DB_STAGING:-dataspace_staging}?schema=public&connection_limit=10}
       DIRECT_URL: ${DIRECT_URL_STAGING:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db-staging:5432/${POSTGRES_DB_STAGING:-dataspace_staging}?schema=public}
@@ -243,6 +257,8 @@ services:
     depends_on:
       db-production:
         condition: service_healthy
+      migrate-production:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: ${DATABASE_URL_PRODUCTION:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db-production:5432/${POSTGRES_DB_PRODUCTION:-dataspace_prod}?schema=public&connection_limit=10}
       DIRECT_URL: ${DIRECT_URL_PRODUCTION:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db-production:5432/${POSTGRES_DB_PRODUCTION:-dataspace_prod}?schema=public}

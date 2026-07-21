@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { Input, Button, Card } from "@/components/ui";
 
 export function OnboardingGate() {
-  const { data: session, status } = useSession();
+  const { data: session, status, update } = useSession();
   const router = useRouter();
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -48,7 +48,10 @@ export function OnboardingGate() {
       }
 
       toast.success("Workspace created!");
-      // Refresh the session so orgId is populated, then go to frameworks.
+      // Hide the modal immediately, refresh the session JWT so the
+      // useEffect sees the new orgId and doesn't re-show the modal.
+      setShow(false);
+      await update();
       router.push("/frameworks");
       router.refresh();
     } catch {

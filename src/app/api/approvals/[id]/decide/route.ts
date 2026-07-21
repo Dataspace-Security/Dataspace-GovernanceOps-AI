@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/session";
+import { requireRole, ForbiddenError } from "@/lib/session";
 import { hasPlanFeature } from "@/lib/billing";
 import { decideStep } from "@/lib/compliance/approvals";
 import { writeAudit } from "@/lib/audit";
@@ -16,7 +16,15 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const admin = await requireRole("ADMIN");
+  let admin;
+  try {
+    admin = await requireRole("ADMIN");
+  } catch (e) {
+    if (e instanceof ForbiddenError) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    throw e;
+  }
   if (!admin.orgId || !(await hasPlanFeature(admin.orgId, "approvals"))) {
     return NextResponse.json({ error: "No access" }, { status: 403 });
   }

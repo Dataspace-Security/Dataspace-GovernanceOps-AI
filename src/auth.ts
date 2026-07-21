@@ -24,29 +24,37 @@ const LOCKOUT_DURATION_MS = 30 * 60_000; // 30 minutes
 const SESSION_MAX_AGE_S = 30 * 24 * 60 * 60; // 30 days
 const SESSION_UPDATE_AGE_S = 24 * 60 * 60; // 24 hours
 
-// ── JWT Token Blocklist (in-memory; needs Redis for multi-instance) ──
-// Keyed by jti (JWT ID); revoked tokens cannot be reused even if the
-// browser cookie is stolen because the JWT callback checks the blocklist.
-const revokedTokens = new Map<string, number>();
-
-export function revokeToken(jti: string, expiresAtMs: number): void {
-  revokedTokens.set(jti, expiresAtMs);
-  // Prune expired entries.
-  const now = Date.now();
-  for (const [k, v] of revokedTokens) {
-    if (v < now) revokedTokens.delete(k);
-  }
+// ── DB-backed JWT revocation ────────────────────────────────────
+// Revoked JTIs live in the RevokedToken table. Replaces the in-memory
+// Map so that revocations survive restarts and work across multiple
+// app instances without Redis. Expired rows are pruned by a daily cron
+// (see /api/cron/expire-revoked-tokens).
+async function isTokenRevoked(jti: string | undefined): Promise<boolean> {
+  if (!jti) return false;
+  const row = await prisma.revokedToken.findUnique({
+    where: { jti },
+    select: { expiresAt: true },
+  });
+  if (!row) return false;
+  // The original token would have expired already — no point keeping the row
+  // alive in the response. Caller decides whether to clean up (cron does it).
+  return row.expiresAt > new Date();
 }
 
-function isTokenRevoked(jti: string | undefined): boolean {
-  if (!jti) return false;
-  const expiresAt = revokedTokens.get(jti);
-  if (expiresAt === undefined) return false;
-  if (expiresAt < Date.now()) {
-    revokedTokens.delete(jti);
-    return false;
-  }
-  return true;
+async function revokeToken(jti: string, userId: string, expiresAtMs: number): Promise<void> {
+  await prisma.revokedToken
+    .upsert({
+      where: { jti },
+      update: {},
+      create: {
+        jti,
+        userId,
+        expiresAt: new Date(expiresAtMs),
+      },
+    })
+    .catch(() => {
+      // best-effort; revocation is a defense-in-depth, not a hard guarantee
+    });
 }
 
 // ── Type augmentation: expose role/orgId/locale on session + token ──
@@ -177,9 +185,11 @@ if (process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET) {
   );
 }
 
+// PrismaAdapter is kept for OAuth account creation/linking (Google, Microsoft).
+// It does not manage JWT sessions — sessions are handled purely in the jwt
+// callback below. The adapter is safe to use with JWT strategy for OAuth only.
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
-  // Credentials provider requires JWT sessions.
   session: {
     strategy: "jwt",
     maxAge: SESSION_MAX_AGE_S,
@@ -200,8 +210,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.jti = randomUUID();
       }
 
-      // Check revocation blocklist.
-      if (isTokenRevoked(token.jti)) {
+      // Check DB-backed revocation blocklist.
+      if (await isTokenRevoked(token.jti)) {
         token.uid = undefined;
         token.role = undefined;
         token.orgId = undefined;
@@ -239,10 +249,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   events: {
     async signOut(message) {
       // Revoke the JWT so the cookie alone cannot be reused after logout.
-      // Multi-instance deployments need a shared store (e.g. Redis).
+      // The DB row outlives the process and any replicas.
       const token = "token" in message ? message.token : undefined;
-      if (token?.jti) {
-        revokeToken(token.jti, Date.now() + SESSION_MAX_AGE_S * 1000);
+      if (token?.jti && token.uid) {
+        await revokeToken(
+          token.jti,
+          token.uid,
+          Date.now() + SESSION_MAX_AGE_S * 1000,
+        );
       }
     },
   },

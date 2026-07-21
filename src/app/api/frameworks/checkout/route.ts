@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireRole } from "@/lib/session";
+import { requireRole, ForbiddenError } from "@/lib/session";
 import { paymentsEnabled } from "@/lib/razorpay";
 import { grantFrameworkEntitlement } from "@/lib/entitlements";
 import { getFrameworkProduct } from "@/lib/framework-catalog";
@@ -21,7 +21,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * philosophy (mirrors /api/billing/subscribe).
  */
 export async function POST(req: Request) {
-  const user = await requireRole("ADMIN");
+  let user;
+  try {
+    user = await requireRole("ADMIN");
+  } catch (e) {
+    if (e instanceof ForbiddenError) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    throw e;
+  }
   if (!user.orgId) {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });
   }

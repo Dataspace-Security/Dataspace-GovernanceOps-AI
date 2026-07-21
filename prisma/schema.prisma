@@ -99,6 +99,8 @@ model User {
   id                   String        @id @default(cuid())
   name                 String?
   email                String        @unique
+  // OAuth profile picture URL (populated by Google / Microsoft sign-in).
+  image                String?
   passwordHash         String?
   role                 Role          @default(MEMBER)
   orgId                String?
@@ -126,6 +128,7 @@ model User {
   sessions           Session[]
   auditLogs          AuditLog[]
   verificationTokens VerificationToken[]
+  revokedTokens      RevokedToken[]
   consentRecords     ConsentRecord[]
 
   // GovernanceOps back-relations
@@ -202,6 +205,20 @@ model VerificationToken {
   user       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([identifier, token])
+}
+
+
+// JWT revocation blocklist — DB-backed so it survives restarts and works
+// across multiple app instances without Redis.
+model RevokedToken {
+  id        String   @id @default(cuid())
+  jti       String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
 }
 
 // ─────────────────────────────────────────────────────────────

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/session";
+import { requireRole, ForbiddenError } from "@/lib/session";
 import { paymentsEnabled } from "@/lib/razorpay";
 import { activateSubscription } from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
@@ -24,7 +24,15 @@ const schema = z.object({
  * the codebase's works-without-keys philosophy.
  */
 export async function POST(req: Request) {
-  const user = await requireRole("ADMIN");
+  let user;
+  try {
+    user = await requireRole("ADMIN");
+  } catch (e) {
+    if (e instanceof ForbiddenError) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    throw e;
+  }
   if (!user.orgId) {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });
   }
