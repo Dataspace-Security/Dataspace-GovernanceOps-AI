@@ -6,7 +6,6 @@ import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import type { Provider } from "next-auth/providers";
-import type { JWT } from "next-auth/jwt";
 import { prisma } from "@/lib/prisma";
 import { loginSchema } from "@/lib/validation";
 import { rateLimit } from "@/lib/rateLimit";
@@ -52,8 +51,10 @@ async function revokeToken(jti: string, userId: string, expiresAtMs: number): Pr
         expiresAt: new Date(expiresAtMs),
       },
     })
-    .catch(() => {
-      // best-effort; revocation is a defense-in-depth, not a hard guarantee
+    .catch((err) => {
+      // best-effort; revocation is a defense-in-depth, not a hard guarantee —
+      // but log it so silent failures are visible in monitoring.
+      console.error("[AUTH] revokeToken DB write failed:", err);
     });
 }
 

@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
 
-const TOKEN_TTL_MS = 1000 * 60 * 60 * 24;
-
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const token = url.searchParams.get("token");

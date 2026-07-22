@@ -3,7 +3,6 @@ import createMiddleware from "next-intl/middleware";
 import { getToken } from "next-auth/jwt";
 import { routing } from "./i18n/routing";
 import {
-  generateCsrfToken,
   getStableCsrfToken,
   setCsrfCookie,
   validateCsrf,
@@ -75,7 +74,7 @@ function stripLocale(pathname: string): string {
  * session cookie itself cannot be read by client-side JS, so it provides
  * equivalent CSRF protection to the double-submit pattern.
  */
-async function validateApiCsrf(req: NextRequest): NextResponse | null {
+async function validateApiCsrf(req: NextRequest): Promise<NextResponse | null> {
   // If the request has a valid session, the httpOnly session cookie protects
   // against CSRF — no double-submit token needed.
   const token = await getToken({
@@ -129,7 +128,7 @@ export default async function proxy(req: NextRequest) {
       .replace(/^\/api\/auth\//, "")
       .split("/")[0];
     if (!AUTH_ROUTE_PREFIXES.has(authPrefix)) {
-      const csrfError = validateApiCsrf(req);
+      const csrfError = await validateApiCsrf(req);
       if (csrfError) return csrfError;
     }
   }

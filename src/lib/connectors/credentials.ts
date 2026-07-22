@@ -65,21 +65,21 @@ export const CREDENTIAL_FIELDS: Record<string, CredField[]> = {
 };
 
 /** Platform-env fallback per canonical key, by provider. */
-const ENV_KEYS: Record<string, Record<string, string>> = {
+const ENV_KEYS: Record<string, Record<string, string | string[]>> = {
   m365: {
-    clientId: "MS_CLIENT_ID",
-    clientSecret: "MS_CLIENT_SECRET",
-    tenant: "MS_TENANT_ID",
+    clientId: ["MICROSOFT_CLIENT_ID", "MS_CLIENT_ID"],
+    clientSecret: ["MICROSOFT_CLIENT_SECRET", "MS_CLIENT_SECRET"],
+    tenant: ["MICROSOFT_TENANT_ID", "MS_TENANT_ID"],
   },
   azure: {
-    clientId: "MS_CLIENT_ID",
-    clientSecret: "MS_CLIENT_SECRET",
-    tenant: "MS_TENANT_ID",
+    clientId: ["MICROSOFT_CLIENT_ID", "MS_CLIENT_ID"],
+    clientSecret: ["MICROSOFT_CLIENT_SECRET", "MS_CLIENT_SECRET"],
+    tenant: ["MICROSOFT_TENANT_ID", "MS_TENANT_ID"],
   },
   sharepoint: {
-    clientId: "MS_CLIENT_ID",
-    clientSecret: "MS_CLIENT_SECRET",
-    tenant: "MS_TENANT_ID",
+    clientId: ["MICROSOFT_CLIENT_ID", "MS_CLIENT_ID"],
+    clientSecret: ["MICROSOFT_CLIENT_SECRET", "MS_CLIENT_SECRET"],
+    tenant: ["MICROSOFT_TENANT_ID", "MS_TENANT_ID"],
   },
   google: {
     clientId: "GOOGLE_CLIENT_ID",
@@ -150,7 +150,10 @@ export async function effectiveProviderCreds(
   const fields = CREDENTIAL_FIELDS[provider] ?? [];
   const out: ResolvedCreds = {};
   for (const f of fields) {
-    const v = org[f.key] || (env[f.key] ? process.env[env[f.key]] : undefined);
+    const envKeys = env[f.key];
+    const keys = envKeys ? (Array.isArray(envKeys) ? envKeys : [envKeys]) : [];
+    const platformValue = keys.map((key) => process.env[key]).find(Boolean);
+    const v = org[f.key] || platformValue;
     if (v) out[f.key] = v;
   }
   return out;

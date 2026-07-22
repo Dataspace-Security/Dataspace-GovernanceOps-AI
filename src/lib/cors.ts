@@ -80,5 +80,11 @@ export function addCors(response: NextResponse, origin: string): NextResponse {
   Object.entries(headers).forEach(([key, value]) => {
     response.headers.set(key, value);
   });
+  // Mirror the Allow-Credentials header on the actual response (not just
+  // preflight). Browsers require it on both for credentialed requests.
+  const isExplicit = process.env.CORS_ORIGIN && process.env.CORS_ORIGIN !== "*";
+  if (isExplicit && Object.keys(headers).length > 0) {
+    response.headers.set("Access-Control-Allow-Credentials", "true");
+  }
   return response;
 }

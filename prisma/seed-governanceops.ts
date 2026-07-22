@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import {
   DPDP_CONTROLS,
   DPDP_FRAMEWORK,
@@ -123,7 +123,7 @@ export async function seedGovernanceOps(prisma: PrismaClient) {
         priceMonthly: p.priceMonthly,
         priceAnnual: p.priceAnnual,
         seatLimit: p.seatLimit,
-        features: p.features as any,
+        features: p.features as Prisma.InputJsonValue,
       },
       create: {
         key: p.key,
@@ -131,7 +131,7 @@ export async function seedGovernanceOps(prisma: PrismaClient) {
         priceMonthly: p.priceMonthly,
         priceAnnual: p.priceAnnual,
         seatLimit: p.seatLimit,
-        features: p.features as any,
+        features: p.features as Prisma.InputJsonValue,
       },
     });
   }

@@ -1,30 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "@/i18n/navigation";
 import toast from "react-hot-toast";
 import { cn } from "@/lib/utils";
-import { Input, Button, Card } from "@/components/ui";
+import { Button, Card } from "@/components/ui";
 
 export function OnboardingGate() {
   const { data: session, status, update } = useSession();
   const router = useRouter();
-  const [show, setShow] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [orgName, setOrgName] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [nameEdited, setNameEdited] = useState(false);
 
-  // After session loads, check if the user needs onboarding.
-  useEffect(() => {
-    if (status === "authenticated" && session?.user && !session.user.orgId) {
-      setShow(true);
-      // Prefill name from the OAuth profile if available.
-      if (session.user.name && !displayName) {
-        setDisplayName(session.user.name);
-      }
-    }
-  }, [status, session, displayName]);
+  const show =
+    !dismissed && status === "authenticated" && !!session?.user && !session.user.orgId;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -37,7 +30,7 @@ export function OnboardingGate() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           orgName: orgName.trim(),
-          name: displayName.trim() || undefined,
+          name: (nameEdited ? displayName : session?.user.name ?? displayName).trim() || undefined,
         }),
       });
 
@@ -48,9 +41,8 @@ export function OnboardingGate() {
       }
 
       toast.success("Workspace created!");
-      // Hide the modal immediately, refresh the session JWT so the
-      // useEffect sees the new orgId and doesn't re-show the modal.
-      setShow(false);
+      // Hide the modal immediately, then refresh the session JWT.
+      setDismissed(true);
       await update();
       router.push("/frameworks");
       router.refresh();
@@ -106,8 +98,11 @@ export function OnboardingGate() {
             <input
               id="displayName"
               placeholder="e.g. Aadesh Bhujbal"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
+              value={nameEdited ? displayName : session?.user.name ?? displayName}
+              onChange={(e) => {
+                setNameEdited(true);
+                setDisplayName(e.target.value);
+              }}
               className={cn(
                 "focus-visible:ring-ring w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2"
               )}

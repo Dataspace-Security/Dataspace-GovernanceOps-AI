@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { signIn, getSession } from "next-auth/react";
+import { signIn, useSession } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import { homePathForRole } from "@/lib/utils";
 import { useTranslations } from "next-intl";
@@ -38,6 +38,7 @@ function LoginInner() {
   const verified = params.get("verified");
   // Prefill from ?email= (e.g. redirected here from signup when the account
   // already exists) so the user only needs to enter their password.
+  const { data: session } = useSession();
   const [email, setEmail] = useState(() => params.get("email") ?? "");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -57,9 +58,6 @@ function LoginInner() {
       return;
     }
     toast.success(t("welcomeBack"));
-    // Land on the right home for the signed-in role — consultants go to their
-    // workspace, everyone else to the framework launcher (S43).
-    const session = await getSession();
     router.push(homePathForRole(session?.user?.role));
     router.refresh();
   }
