@@ -56,6 +56,15 @@ const commonEnv = {
   DIRECT_URL: directUrl,
 };
 
+// ── Step 0: Resolve failed migration ──────────────────────────────────
+console.log('\n[migrate] ▶ Step 0/3 — resolving failed migration');
+try {
+  run(['migrate', 'resolve', '--rolled-back', '20260720_add_user_image', ...SCHEMA], commonEnv);
+  console.log('[migrate] ✅ Failed migration resolved.\n');
+} catch (err) {
+  console.log('[migrate] ℹ️  Failed migration already resolved or not found. Continuing...\n');
+}
+
 // ── Step 1: Apply committed migration files ──────────────────────────────────
 console.log('\n[migrate] ▶ Step 1/3 — prisma migrate deploy');
 try {
