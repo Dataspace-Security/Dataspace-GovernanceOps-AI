@@ -5,7 +5,7 @@ import type { Role } from "@prisma/client";
 import { roleRank, hasRole } from "@/lib/utils";
 import { NextResponse } from "next/server";
 
-export { hasRole };
+export { roleRank, hasRole };
 
 export class ForbiddenError extends Error {
   constructor() {

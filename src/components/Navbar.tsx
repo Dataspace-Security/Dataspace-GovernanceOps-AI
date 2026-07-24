@@ -14,13 +14,14 @@ import {
   LogOut,
 } from "lucide-react";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
+import type { Role } from "@prisma/client";
 import { cn, hasRole } from "@/lib/utils";
 
 type ActiveUser = {
   id: string;
   name?: string | null;
   email: string;
-  role: string;
+  role: Role;
   orgId: string | null;
   locale: string;
 } | null;
@@ -33,7 +34,7 @@ export function Navbar() {
   const [menu, setMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [q, setQ] = useState("");
-  const { data: session, status } = useSession();
+  const { data: session, status, update } = useSession();
   const rawUser = session?.user;
 
   // Always start with no user — the useEffect sync below fetches the
@@ -60,7 +61,7 @@ export function Navbar() {
                 id: String(u.id ?? ""),
                 name: u.name ?? null,
                 email: String(u.email ?? ""),
-                role: String(u.role ?? "MEMBER"),
+                role: (u.role as Role) ?? "MEMBER",
                 orgId: (u.orgId as string | null | undefined) ?? null,
                 locale: String(u.locale ?? "en"),
               }
@@ -92,7 +93,7 @@ export function Navbar() {
       // Trigger a NextAuth session refresh to reconcile the client cache.
       // This is a no-op if NextAuth already cleared its cache, but
       // ensures the dropdown doesn't re-appear on fast navigations.
-      void sync();
+      void update();
     }
     // activeUser is intentionally the only dep — we re-sync whenever
     // the server-fetched session changes so the UI is always correct.
