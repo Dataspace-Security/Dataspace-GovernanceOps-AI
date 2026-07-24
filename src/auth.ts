@@ -196,9 +196,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     maxAge: SESSION_MAX_AGE_S,
     updateAge: SESSION_UPDATE_AGE_S,
   },
-  pages: {
-    signIn: "/login",
-  },
   providers,
   callbacks: {
     async jwt({ token, user }) {
@@ -245,20 +242,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.locale = token.locale ?? "en";
       }
       return session;
-    },
-  },
-  events: {
-    async signOut(message) {
-      // Revoke the JWT so the cookie alone cannot be reused after logout.
-      // The DB row outlives the process and any replicas.
-      const token = "token" in message ? message.token : undefined;
-      if (token?.jti && token.uid) {
-        await revokeToken(
-          token.jti,
-          token.uid,
-          Date.now() + SESSION_MAX_AGE_S * 1000,
-        );
-      }
     },
   },
 });
