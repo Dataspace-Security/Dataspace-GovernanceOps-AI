@@ -51,6 +51,7 @@ export function IsoRolesConsole({ roles }: { roles: Role[] }) {
     setError(null);
     const res = await fetch("/api/iso/roles", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         roleTitle,

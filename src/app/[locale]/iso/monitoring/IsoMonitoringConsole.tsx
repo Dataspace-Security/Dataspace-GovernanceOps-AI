@@ -69,6 +69,7 @@ export function IsoMonitoringConsole({ measures }: { measures: Measure[] }) {
     setError(null);
     const res = await fetch("/api/iso/measures", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         name,

@@ -38,6 +38,7 @@ export function EngagementsManager({
     try {
       const res = await fetch("/api/admin/engagements", {
         method: "POST",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ consultantUserId, clientOrgId }),
       });

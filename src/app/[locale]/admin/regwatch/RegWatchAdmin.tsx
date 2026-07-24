@@ -119,6 +119,7 @@ function IngestForm({
     setBusy(true);
     const res = await fetch("/api/admin/regwatch/ingest", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ frameworkKey, source, title, text }),
     });
@@ -235,6 +236,7 @@ function CreateForm({
     setBusy(true);
     const res = await fetch("/api/admin/regwatch", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         frameworkKey,
@@ -334,6 +336,7 @@ function UpdateRow({ update }: { update: Update }) {
     setBusy(true);
     const res = await fetch("/api/admin/regwatch", {
       method: "PATCH",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ id: update.id, status: next }),
     });

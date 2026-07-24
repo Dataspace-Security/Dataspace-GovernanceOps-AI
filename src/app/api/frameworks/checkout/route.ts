@@ -1,35 +1,29 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireRole, ForbiddenError } from "@/lib/session";
+import { requireRole } from "@/lib/session";
 import { paymentsEnabled } from "@/lib/razorpay";
+import { createOrder } from "@/lib/razorpay";
 import { grantFrameworkEntitlement } from "@/lib/entitlements";
-import { getFrameworkProduct } from "@/lib/framework-catalog";
+import { FRAMEWORK_PRODUCTS } from "@/lib/framework-catalog";
 import { writeAudit } from "@/lib/audit";
 
 const schema = z.object({
   frameworkKey: z.string().min(1),
-  mode: z.enum(["buy", "trial"]).default("buy"),
+  mode: z.enum(["buy", "trial"]).default("trial"),
 });
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+function findProduct(key: string) {
+  return FRAMEWORK_PRODUCTS.find((p) => p.key === key) ?? null;
+}
 
 /**
- * Buy or trial a framework (Sprint 40, S40-3). Annual subscription only — a
- * purchase grants a 1-year entitlement; a trial grants `trialDays`. With live
- * Razorpay this would create a hosted subscription and fulfil via webhook;
- * without keys (this env) it grants immediately — the codebase's dev-activation
- * philosophy (mirrors /api/billing/subscribe).
+ * POST /api/frameworks/checkout
+ *
+ * 1. Payments enabled + price > 0 → create Razorpay order, return order id.
+ * 2. Dev path or trial → grant entitlement immediately.
  */
 export async function POST(req: Request) {
-  let user;
-  try {
-    user = await requireRole("ADMIN");
-  } catch (e) {
-    if (e instanceof ForbiddenError) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-    throw e;
-  }
+  const user = await requireRole("ADMIN");
   if (!user.orgId) {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });
   }
@@ -39,52 +33,61 @@ export async function POST(req: Request) {
   }
   const { frameworkKey, mode } = parsed.data;
 
-  const product = getFrameworkProduct(frameworkKey);
-  if (!product || product.planGranted) {
-    return NextResponse.json(
-      { error: "Framework not available for purchase" },
-      { status: 404 },
-    );
-  }
-  if (mode === "trial" && product.trialDays <= 0) {
-    return NextResponse.json(
-      { error: "No trial for this framework" },
-      { status: 422 },
-    );
+  const product = findProduct(frameworkKey);
+  if (!product) {
+    return NextResponse.json({ error: "Unknown framework" }, { status: 404 });
   }
 
-  const now = Date.now();
-  const expiresAt =
-    mode === "trial"
-      ? new Date(now + product.trialDays * DAY_MS)
-      : new Date(now + 365 * DAY_MS);
+  // Plan-granted frameworks (e.g. DPDP) are always available without purchase.
+  if (product.planGranted) {
+    await grantFrameworkEntitlement(
+      user.orgId,
+      frameworkKey,
+      "plan",
+      null,
+      "active",
+    );
+    return NextResponse.json({ frameworkKey, devActivated: true });
+  }
 
-  await grantFrameworkEntitlement(
-    user.orgId,
-    frameworkKey,
-    mode === "trial" ? "trial" : "purchase",
-    expiresAt,
-    mode === "trial" ? "trialing" : "active",
-  );
+  const isTrial = mode === "trial";
+  const price = isTrial ? 0 : product.priceInr * 100; // Razorpay expects paise
 
-  const useRazorpay = paymentsEnabled && mode === "buy" && product.priceInr > 0;
-  await writeAudit(
-    user.id,
-    "framework.checkout",
-    `${user.orgId}:${frameworkKey}`,
-    {
+  if (paymentsEnabled && price > 0) {
+    const receipt = `fwk_${frameworkKey}_${mode}_${Date.now()}`;
+    const order = await createOrder({
+      amount: price,
+      receipt,
+      notes: {
+        orgId: user.orgId,
+        frameworkKey,
+        mode,
+      },
+    });
+    await writeAudit(user.id, "framework.order_created", `${user.orgId}:${frameworkKey}`, {
+      frameworkKey,
       mode,
-      priceInr: product.priceInr,
-      fulfilment: useRazorpay ? "razorpay-pending" : "dev",
-    },
-  );
+      orderId: order.id,
+    });
+    return NextResponse.json({
+      orderId: order.id,
+      amount: order.amount,
+      currency: order.currency,
+      key: order.keyId,
+      frameworkKey,
+      mode,
+      devActivated: false,
+    });
+  }
 
-  return NextResponse.json({
-    ok: true,
+  // Dev path or trial — grant entitlement immediately.
+  const expiresAt = new Date(Date.now() + (isTrial ? 14 : 365) * 86_400_000);
+  const source = isTrial ? "trial" : "purchase";
+  const status = isTrial ? "trialing" : "active";
+  await grantFrameworkEntitlement(user.orgId, frameworkKey, source, expiresAt, status);
+  await writeAudit(user.id, "framework.dev_activated", `${user.orgId}:${frameworkKey}`, {
     frameworkKey,
-    mode,
-    expiresAt: expiresAt.toISOString(),
-    devActivated: !useRazorpay,
-    shortUrl: null, // Razorpay hosted page when fully wired
+    mode: source,
   });
+  return NextResponse.json({ frameworkKey, mode: source, devActivated: true });
 }

@@ -70,6 +70,7 @@ export function IsoControlEvidencePanel({
     setBusy(true);
     const res = await fetch("/api/iso/soa/evidence", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ controlCode, connectorEvidenceId: evidenceId }),
     });
@@ -89,6 +90,7 @@ export function IsoControlEvidencePanel({
     setError(null);
     const res = await fetch("/api/iso/soa/evidence", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         controlCode,

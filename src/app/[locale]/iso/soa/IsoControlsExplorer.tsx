@@ -197,6 +197,7 @@ function ControlDetail({ row }: { row: Row }) {
     setEvBusy(true);
     const res = await fetch("/api/iso/soa/evidence", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         controlCode: row.code,
@@ -228,6 +229,7 @@ function ControlDetail({ row }: { row: Row }) {
     try {
       const res = await fetch("/api/iso/soa/ai-draft", {
         method: "POST",
+          credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ controlCode: row.code, applicable }),
       });
@@ -254,6 +256,7 @@ function ControlDetail({ row }: { row: Row }) {
     setSaved(false);
     const res = await fetch("/api/iso/soa", {
       method: "PATCH",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         controlCode: row.code,

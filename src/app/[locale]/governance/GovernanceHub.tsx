@@ -101,6 +101,7 @@ export function GovernanceHub({
     try {
       const res = await fetch("/api/compliance/vendors", {
         method: "POST",
+          credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           name: vName,
@@ -137,6 +138,7 @@ export function GovernanceHub({
     try {
       const res = await fetch("/api/compliance/systems", {
         method: "POST",
+          credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           name: sName,

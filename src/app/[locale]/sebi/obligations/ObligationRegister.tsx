@@ -69,6 +69,7 @@ export function ObligationRegister({ rows }: { rows: ObligationRow[] }) {
     try {
       const res = await fetch("/api/sebi/obligations", {
         method: "POST",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ obligationKey: key, markComplete: true }),
       });

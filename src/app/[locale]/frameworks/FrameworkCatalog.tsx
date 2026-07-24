@@ -78,15 +78,53 @@ export function FrameworkCatalog({
     try {
       const res = await fetch("/api/frameworks/checkout", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ frameworkKey, mode }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed");
-      toast.success(
-        mode === "trial" ? "Trial started" : "Framework added — access granted",
-      );
-      router.refresh();
+
+      if (data.devActivated || !data.orderId) {
+        toast.success(
+          mode === "trial" ? "Trial started" : "Framework added — access granted",
+        );
+        router.refresh();
+        return;
+      }
+
+      // Load the Razorpay Checkout SDK if not already present, then open.
+      await new Promise<void>((resolve) => {
+        if (typeof window === "undefined") return resolve();
+        const existing = document.getElementById("razorpay-sdk");
+        if (existing) return resolve();
+        const script = document.createElement("script");
+        script.id = "razorpay-sdk";
+        script.src = "https://checkout.razorpay.com/v1/checkout.js";
+        script.async = true;
+        script.onload = () => resolve();
+        script.onerror = () => resolve();
+        document.body.appendChild(script);
+      });
+
+      // @ts-expect-error — Razorpay is injected by the SDK script.
+      const rzp = new window.Razorpay({
+        key: data.key,
+        amount: data.amount,
+        currency: data.currency ?? "INR",
+        name: "DPDP Academy",
+        description: `${frameworkKey} · ${mode}`,
+        order_id: data.orderId,
+        theme: { color: "#0f172a" },
+        handler: () => {
+          toast.success("Payment successful — granting access…");
+          router.refresh();
+        },
+      });
+      rzp.on("payment.failed", () => {
+        toast.error("Payment failed or was cancelled.");
+      });
+      rzp.open();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed");
     } finally {

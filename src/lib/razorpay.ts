@@ -60,9 +60,45 @@ export function verifyWebhookSignature(rawBody: string, signature: string) {
   return timingSafeEqual(expected, signature);
 }
 
+/**
+ * Create a Razorpay order. Returns the order id + metadata needed by the
+ * frontend Checkout modal. Throws if Razorpay is unreachable.
+ */
+export async function createOrder(args: {
+  amount: number; // paise
+  currency?: string;
+  receipt: string;
+  notes?: Record<string, string>;
+}): Promise<{
+  id: string;
+  amount: number;
+  currency: string;
+  keyId: string;
+  status: string;
+}> {
+  const rzp = getRazorpay();
+  if (!rzp) throw new Error("Razorpay is not configured");
+  const order = await rzp.orders.create({
+    amount: args.amount,
+    currency: args.currency ?? "INR",
+    receipt: args.receipt,
+    payment_capture: true,
+    notes: args.notes,
+  });
+  const amountNum = Number(order.amount);
+  return {
+    id: order.id,
+    amount: amountNum,
+    currency: order.currency,
+    keyId: keyId!,
+    status: order.status,
+  };
+}
+
 function timingSafeEqual(a: string, b: string) {
-  const ba = Buffer.from(a);
-  const bb = Buffer.from(b);
+  const ba = Buffer.from(a, "hex");
+  const bb = Buffer.from(b, "hex");
   if (ba.length !== bb.length) return false;
   return crypto.timingSafeEqual(ba, bb);
 }
+

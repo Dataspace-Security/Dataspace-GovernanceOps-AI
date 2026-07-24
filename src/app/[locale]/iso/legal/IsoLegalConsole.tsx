@@ -61,6 +61,7 @@ export function IsoLegalConsole({
     setError(null);
     const res = await fetch("/api/iso/legal", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         title,

@@ -61,6 +61,7 @@ export function IsoRemediationBoard({ tasks }: { tasks: Task[] }) {
     setNote(null);
     const res = await fetch("/api/iso/remediation", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ action: "seed" }),
     });
@@ -85,6 +86,7 @@ export function IsoRemediationBoard({ tasks }: { tasks: Task[] }) {
     setError(null);
     const res = await fetch("/api/iso/remediation", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         title,

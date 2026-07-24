@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getLocale } from "next-intl/server";
 import { Building2 } from "lucide-react";
-import { requireRole } from "@/lib/session";
+import { getCurrentUser, roleRank } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { grantsPaidPlan } from "@/lib/billing-status";
 import { PageHeader } from "@/components/ui";
@@ -16,8 +16,11 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function AdminOrgsPage() {
-  const admin = await requireRole("ADMIN");
-  if (admin.role !== "SUPER_ADMIN") {
+  const user = await getCurrentUser();
+  if (!user || roleRank[user.role] < roleRank["ADMIN"]) {
+    redirect(`/${await getLocale()}/login`);
+  }
+  if (user.role !== "SUPER_ADMIN") {
     redirect(`/${await getLocale()}/admin`);
   }
 

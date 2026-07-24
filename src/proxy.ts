@@ -3,6 +3,8 @@ import createMiddleware from "next-intl/middleware";
 import { getToken } from "next-auth/jwt";
 import { routing } from "./i18n/routing";
 import {
+  generateCsrfToken,
+  getCsrfToken,
   getStableCsrfToken,
   setCsrfCookie,
   validateCsrf,
@@ -51,6 +53,12 @@ const AUTH_ROUTE_PREFIXES = new Set([
   "csrf",
   "session",
   "onboarding",
+  "signout",
+  "delete-user",
+  "link-account",
+  "unlink-account",
+  "update-profile",
+  "change-password",
 ]);
 
 function localeOf(pathname: string): string {
@@ -70,20 +78,10 @@ function stripLocale(pathname: string): string {
 
 /**
  * Validate CSRF token using the shared secure helper.
- * Requests with a valid httpOnly NextAuth session cookie are exempt — the
- * session cookie itself cannot be read by client-side JS, so it provides
- * equivalent CSRF protection to the double-submit pattern.
+ * The double-submit pattern (cookie + header) provides defense-in-depth
+ * CSRF protection equivalent to checking session cookies.
  */
 async function validateApiCsrf(req: NextRequest): Promise<NextResponse | null> {
-  // If the request has a valid session, the httpOnly session cookie protects
-  // against CSRF — no double-submit token needed.
-  const token = await getToken({
-    req,
-    secret: process.env.AUTH_SECRET,
-    secureCookie: process.env.NODE_ENV === "production",
-  });
-  if (token?.uid) return null;
-
   const result = validateCsrf(req);
   if (result.ok) return null;
   return new NextResponse(
@@ -157,30 +155,12 @@ export default async function proxy(req: NextRequest) {
   // would otherwise be redirected to /<locale>/api/... and 404).
   const response = isApi ? NextResponse.next() : await intlMiddleware(req);
 
-  // Issue CSRF cookie to all responses — authenticated users get a stable
-  // token bound to their session; unauthenticated users get a fresh one.
-  const authHeader = req.headers.get("cookie") || "";
-  const hasSession =
-    authHeader.includes("next-auth.session-token") ||
-    authHeader.includes("__Secure-next-auth.session-token");
-
-  if (hasSession) {
-    const token = await getToken({
-      req,
-      secret: process.env.AUTH_SECRET,
-      secureCookie: process.env.NODE_ENV === "production",
-    });
-    if (token?.uid) {
-      const stable = getStableCsrfToken(token.uid);
-      setCsrfCookie(response, stable);
-    } else {
-      setCsrfCookie(response);
-    }
-  } else {
-    // Unauthenticated: issue a CSRF cookie so auth endpoints (signup, etc.)
-    // have a cookie available when the frontend submits forms.
-    setCsrfCookie(response);
-  }
+  // Issue CSRF cookie on every response — re-use the existing value so the
+  // double-submit pair (cookie + X-CSRF-Token header) remains stable across
+  // requests. Only generate a fresh token when the browser has none yet.
+  const existingCsrf = getCsrfToken(req);
+  const csrfToken = existingCsrf ?? generateCsrfToken();
+  setCsrfCookie(response, csrfToken);
 
   // Add CORS headers to API responses.
   if (isApi) {

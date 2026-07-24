@@ -93,6 +93,7 @@ export function SubmissionTracker({
     try {
       const res = await fetch("/api/sebi/submissions", {
         method: "POST",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           kind,

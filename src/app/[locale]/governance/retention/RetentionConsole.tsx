@@ -113,6 +113,7 @@ function RetentionWorklistView({ worklist }: { worklist: RetentionWorklist }) {
     try {
       const res = await fetch("/api/retention/action", {
         method: "POST",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           subjectRef: row.subjectRef,
@@ -282,6 +283,7 @@ function PolicyExplorer({ policies }: { policies: RetentionPolicyRow[] }) {
     try {
       const res = await fetch("/api/retention", {
         method: "POST",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),

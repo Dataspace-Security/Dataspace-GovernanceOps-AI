@@ -60,6 +60,7 @@ export function IsoAuditConsole({ audits }: { audits: Audit[] }) {
     setError(null);
     const res = await fetch("/api/iso/audits", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         title,

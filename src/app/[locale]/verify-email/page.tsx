@@ -19,6 +19,7 @@ function VerifyEmailInner() {
     setLoading(true);
     const res = await fetch("/api/auth/resend-verification", {
       method: "POST",
+        credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email }),
     });

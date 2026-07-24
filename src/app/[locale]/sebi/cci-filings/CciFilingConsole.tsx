@@ -62,6 +62,7 @@ export function CciFilingConsole({
     try {
       const res = await fetch("/api/sebi/cci-filing", {
         method: "POST",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ periodLabel: period.trim(), method }),
       });

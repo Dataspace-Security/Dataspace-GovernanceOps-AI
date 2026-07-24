@@ -2,15 +2,13 @@
  * CSRF protection using double-submit cookie pattern.
  *
  * Flow:
- * 1. Middleware sets a random CSRF token cookie on every response.
+ * 1. Middleware sets a csrf_token cookie on every response — it re-uses the
+ *    existing cookie value so the token stays stable across requests.
  * 2. Frontend reads the cookie and sends it back as X-CSRF-Token header.
  * 3. API routes validate the header matches the cookie.
  *
  * IMPORTANT: The cookie must NOT be HttpOnly — JavaScript needs to read it
  * to echo it back as a header. This is the standard accepted pattern.
- *
- * A stable token per session is maintained via getStableCsrfToken(uid),
- * which stores one token per user ID and reuses it across requests.
  */
 
 import { randomBytes } from "crypto";
@@ -19,7 +17,7 @@ const COOKIE_NAME = "csrf_token";
 const HEADER_NAME = "x-csrf-token";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
 
-// Stable per-user tokens so the cookie doesn't flip on every request.
+// Stable per-user tokens (in-memory; survives serverless cold starts via cookie).
 const stableTokens = new Map<string, { token: string; expires: number }>();
 
 /** Generate a random CSRF token. */
@@ -46,7 +44,7 @@ export function getStableCsrfToken(uid: string): string {
  * Set CSRF cookie on the response. Call from middleware.
  *
  * @param response - The response to set the cookie on.
- * @param existingToken - Optional stable token to reuse. If not provided, a fresh token is generated.
+ * @param existingToken - Token value to set. If not provided, a fresh token is generated.
  */
 export function setCsrfCookie(
   response: Response,
@@ -59,10 +57,10 @@ export function setCsrfCookie(
     "Set-Cookie",
     [
       `${COOKIE_NAME}=${token}`,
-      `Path=/`,
+      "Path=/",
       // NOTE: NOT HttpOnly — JS must read this cookie for the double-submit pattern.
-      `SameSite=Strict`,
-      isProd ? `Secure` : "",
+      "SameSite=Strict",
+      isProd ? "Secure" : "",
       `Max-Age=${COOKIE_MAX_AGE}`,
     ]
       .filter(Boolean)

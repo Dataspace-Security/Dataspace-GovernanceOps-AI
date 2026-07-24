@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { requireGroupScope } from "@/lib/group/scope";
 import { canAddEntity } from "@/lib/group/scope-rules";
@@ -9,6 +10,7 @@ import { getGroupPortfolio } from "@/lib/group/queries";
 import { generateTempPassword } from "@/lib/group/franchise-admin";
 import { recordInitialConsent } from "@/lib/consent";
 import { writeAudit } from "@/lib/audit";
+import { emailEnabled, sendEmail, invitationEmail } from "@/lib/mail";
 
 /** List the brand's managed franchise sub-tenants + the group rollup. */
 export async function GET() {
@@ -165,6 +167,29 @@ export async function POST(req: Request) {
     );
 
     if (adminUserId) await recordInitialConsent(adminUserId);
+
+    // Send a team invitation email to the new admin (best-effort).
+    if (emailEnabled && adminUserId && adminEmail) {
+      const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+      const token = randomBytes(32).toString("hex");
+      await prisma.verificationToken.create({
+        data: {
+          identifier: adminEmail,
+          token,
+          userId: adminUserId,
+          expires: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      });
+      const signupLink = `${base}/api/auth/verify?token=${token}`;
+      const { subject, html } = invitationEmail(
+        adminName,
+        parsed.data.name,
+        signupLink,
+      );
+      await sendEmail({ to: adminEmail, subject, html }).catch((e) =>
+        console.error("[group/entities] invitation email failed", e),
+      );
+    }
 
     await writeAudit(scope.userId, "group.entity.add", entityOrgId, {
       name: parsed.data.name,

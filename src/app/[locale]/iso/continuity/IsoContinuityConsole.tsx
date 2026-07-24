@@ -71,6 +71,7 @@ export function IsoContinuityConsole({ plans }: { plans: Plan[] }) {
     setError(null);
     const res = await fetch("/api/iso/continuity", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         name,

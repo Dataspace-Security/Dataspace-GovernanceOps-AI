@@ -16,6 +16,7 @@ export function CreateOrg() {
     setLoading(true);
     const res = await fetch("/api/admin/orgs", {
       method: "POST",
+        credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, billingEmail: email || undefined }),
     });

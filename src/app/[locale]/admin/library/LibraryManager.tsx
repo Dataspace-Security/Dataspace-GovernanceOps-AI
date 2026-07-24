@@ -35,6 +35,7 @@ const TIERS = ["free", "professional", "enterprise"];
 async function patch(body: unknown): Promise<boolean> {
   const res = await fetch("/api/admin/library", {
     method: "PATCH",
+      credentials: "include",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });

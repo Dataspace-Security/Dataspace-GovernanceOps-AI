@@ -33,6 +33,7 @@ export function DpiaConsole({ dpias }: { dpias: DpiaListItem[] }) {
     try {
       const res = await fetch("/api/dpia", {
         method: "POST",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });

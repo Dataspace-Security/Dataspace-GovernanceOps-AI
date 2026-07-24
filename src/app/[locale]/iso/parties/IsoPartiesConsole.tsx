@@ -53,6 +53,7 @@ export function IsoPartiesConsole({ parties }: { parties: Party[] }) {
     setError(null);
     const res = await fetch("/api/iso/parties", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         name,

@@ -9,7 +9,11 @@ export const SUBSCRIPTION_EVENT_STATUS: Record<string, SubscriptionStatus> = {
   "subscription.activated": "active",
   "subscription.charged": "active",
   "subscription.authenticated": "trialing",
-  "subscription.pending": "past_due",
+  // "pending" means the subscription is created but not yet activated by the
+  // customer. Map to trialing (not past_due) so the org retains access while
+  // they complete payment authentication — past_due would immediately strip
+  // paid features.
+  "subscription.pending": "trialing",
   "subscription.halted": "past_due",
   "subscription.cancelled": "canceled",
   "subscription.completed": "canceled",

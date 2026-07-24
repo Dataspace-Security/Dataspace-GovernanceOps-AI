@@ -53,6 +53,7 @@ export function SupplyChainRegister({ rows }: { rows: SupplyChainRow[] }) {
     try {
       const res = await fetch("/api/sebi/supply-chain", {
         method: "POST",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim(), kind, critical }),
       });

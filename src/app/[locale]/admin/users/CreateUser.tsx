@@ -39,12 +39,18 @@ export function CreateUser({
     setForm((f) => ({ ...f, [k]: v }));
   }
 
+  function csrfHeader(): Record<string, string> {
+    const m = document.cookie.match(/(?:^|; )csrf_token=([^;]+)/);
+    return m ? { "x-csrf-token": decodeURIComponent(m[1]) } : {};
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     const res = await fetch("/api/admin/users/create", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      headers: { "Content-Type": "application/json", ...csrfHeader() },
       body: JSON.stringify({
         name: form.name,
         email: form.email,

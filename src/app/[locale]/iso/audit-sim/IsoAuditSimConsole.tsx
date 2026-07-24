@@ -42,6 +42,7 @@ export function IsoAuditSimConsole({
     const current = responses[questionId];
     const res = await fetch("/api/iso/audit-sim", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         questionId,

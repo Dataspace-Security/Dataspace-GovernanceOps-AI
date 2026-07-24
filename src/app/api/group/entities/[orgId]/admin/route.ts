@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { requireGroupScope } from "@/lib/group/scope";
 import { assertManaged } from "@/lib/group/scope-rules";
 import { generateTempPassword } from "@/lib/group/franchise-admin";
 import { recordInitialConsent } from "@/lib/consent";
 import { writeAudit } from "@/lib/audit";
+import { emailEnabled, sendEmail, invitationEmail } from "@/lib/mail";
 
 const schema = z.object({
   email: z.string().email().max(200),
@@ -60,11 +62,13 @@ export async function POST(
   const passwordHash = await bcrypt.hash(tempPassword, 12);
 
   let mode: "create" | "reset";
+  let userId: string;
   if (existing) {
     await prisma.user.update({
       where: { id: existing.id },
       data: { passwordHash, role: "ADMIN", emailVerified: new Date() },
     });
+    userId = existing.id;
     mode = "reset";
   } else {
     const user = await prisma.user.create({
@@ -78,8 +82,40 @@ export async function POST(
         emailVerified: new Date(),
       },
     });
+    userId = user.id;
     await recordInitialConsent(user.id);
     mode = "create";
+  }
+
+  // Generate a verification token for a magic sign-in link.
+  const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const token = randomBytes(32).toString("hex");
+  await prisma.verificationToken.create({
+    data: {
+      identifier: email,
+      token,
+      userId,
+      expires: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    },
+  });
+  const signupLink = `${base}/api/auth/verify?token=${token}`;
+
+  // Resolve org name for the email.
+  const org = await prisma.organization.findUnique({
+    where: { id: orgId },
+    select: { name: true },
+  });
+
+  // Send team invitation email (best-effort).
+  if (emailEnabled) {
+    const { subject, html } = invitationEmail(
+      name,
+      org?.name ?? "your organisation",
+      signupLink,
+    );
+    await sendEmail({ to: email, subject, html }).catch((e) =>
+      console.error("[group/entities/admin] invitation email failed", e),
+    );
   }
 
   await writeAudit(

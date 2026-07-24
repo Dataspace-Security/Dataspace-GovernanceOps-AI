@@ -31,6 +31,7 @@ export function ConsentConsole({
     try {
       const res = await fetch("/api/consent-purpose", {
         method: "POST",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, required }),
       });
@@ -51,6 +52,7 @@ export function ConsentConsole({
     try {
       const res = await fetch("/api/consent-purpose", {
         method: "PATCH",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, active }),
       });
@@ -68,6 +70,7 @@ export function ConsentConsole({
     try {
       const res = await fetch("/api/consent-share", {
         method: "POST",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled: !enabled }),
       });
@@ -256,6 +259,7 @@ function NoticeEditor({ purpose }: { purpose: PurposeOverview }) {
     try {
       const res = await fetch("/api/consent-purpose", {
         method: "PATCH",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: purpose.id, ...payload }),
       });

@@ -72,6 +72,7 @@ export function IsoAwarenessConsole({
     setError(null);
     const res = await fetch("/api/iso/awareness", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         topic,

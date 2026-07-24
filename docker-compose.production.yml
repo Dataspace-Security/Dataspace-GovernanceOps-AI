@@ -115,7 +115,7 @@ services:
       ## Email
       ##########################################################
 
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      ZEPTOMAIL_API_KEY: ${ZEPTOMAIL_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-noreply@dataspacesecurity.com}
 
       ##########################################################

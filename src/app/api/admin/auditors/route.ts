@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { requireAdminApi } from "@/lib/admin";
 import { generateTempPassword } from "@/lib/group/franchise-admin";
 import { AUDITABLE_FRAMEWORK_KEYS } from "@/lib/auditor/frameworks";
 import { writeAudit } from "@/lib/audit";
+import { emailEnabled, sendEmail, invitationEmail } from "@/lib/mail";
 
 const schema = z.object({
   email: z.string().trim().toLowerCase().email(),
@@ -94,7 +96,20 @@ export async function POST(req: Request) {
     created: !existing,
   });
 
+  // Send an invitation email to the auditor with their temp password (if new).
   const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const loginUrl = `${base}/login`;
+  if (emailEnabled) {
+    const { subject, html } = invitationEmail(
+      name ?? email.split("@")[0],
+      "your auditor workspace",
+      loginUrl,
+    );
+    await sendEmail({ to: email, subject, html }).catch((e) =>
+      console.error("[admin/auditors] invitation email failed", e),
+    );
+  }
+
   return NextResponse.json(
     {
       ok: true,

@@ -47,6 +47,7 @@ export function AccountForm({ user }: Props) {
   async function patch(body: Record<string, unknown>) {
     const res = await fetch("/api/account/profile", {
       method: "PATCH",
+        credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
@@ -208,6 +209,7 @@ function PasswordCard({ hasPassword }: { hasPassword: boolean }) {
     setSaving(true);
     const res = await fetch("/api/account/password", {
       method: "POST",
+        credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ currentPassword: current, newPassword: next }),
     });

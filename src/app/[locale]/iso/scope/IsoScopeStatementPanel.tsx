@@ -33,6 +33,7 @@ export function IsoScopeStatementPanel({
     setAiNote(null);
     const res = await fetch("/api/iso/scope-statement", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ action: "generate" }),
     });
@@ -52,6 +53,7 @@ export function IsoScopeStatementPanel({
     setBusy(true);
     const res = await fetch("/api/iso/scope-statement", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         content,
@@ -69,6 +71,7 @@ export function IsoScopeStatementPanel({
     setBusy(true);
     const res = await fetch("/api/iso/scope-statement", {
       method: "PATCH",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ status }),
     });

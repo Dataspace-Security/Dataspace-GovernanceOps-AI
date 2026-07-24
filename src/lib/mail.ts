@@ -1,13 +1,15 @@
-// Thin email helper. Uses Resend when RESEND_API_KEY is set; otherwise logs
-// the message to the server console so flows are testable in development.
-import { Resend } from "resend";
-import { escapeHtml } from "@/lib/utils";
+// Thin email helper. Uses ZeptoMail when ZEPTOMAIL_API_KEY is set; otherwise
+// logs the message to the server console so flows are testable in development.
+// Replaces the previous Resend-based implementation.
 
-const apiKey = process.env.RESEND_API_KEY;
-const from =
-  process.env.EMAIL_FROM ?? "Dataspace GovernanceOps AI <noreply@example.com>";
+const ZEPTOMAIL_API_KEY = process.env.ZEPTOMAIL_API_KEY;
+const EMAIL_FROM = process.env.EMAIL_FROM ?? "Dataspace GovernanceOps AI <noreply@example.com>";
+const ZEPTOMAIL_BASE =
+  process.env.ZEPTOMAIL_URL ??
+  "https://apiv2.zeptomail.in/zoho/zeptomail/1.0.0";
+const SEND_ENDPOINT = `${ZEPTOMAIL_BASE}/email/send`;
 
-export const emailEnabled = Boolean(apiKey);
+export const emailEnabled = Boolean(ZEPTOMAIL_API_KEY);
 
 type EmailAttachment = { filename: string; content: Buffer };
 type SendArgs = {
@@ -17,8 +19,61 @@ type SendArgs = {
   attachments?: EmailAttachment[];
 };
 
+async function zeptoMailSend(
+  to: string | string[],
+  subject: string,
+  html: string,
+  attachments?: EmailAttachment[],
+): Promise<{ dev?: boolean }> {
+  const recipients = Array.isArray(to)
+    ? to.map((addr) => ({ email_address: { address: addr } }))
+    : [{ email_address: { address: to } }];
+
+  // Parse the from address to extract name + email for ZeptoMail's format.
+  const fromMatch = EMAIL_FROM.match(/^(.+?)\s*<(.+?)>$/) || [null, EMAIL_FROM, ""];
+  const fromName = fromMatch[1]?.trim() ?? "Dataspace GovernanceOps AI";
+  const fromAddress = fromMatch[2]?.trim() ?? "noreply@example.com";
+
+  const body: Record<string, unknown> = {
+    from: { address: fromAddress, name: fromName },
+    to: recipients,
+    subject,
+    htmlbody: html,
+  };
+
+  if (attachments?.length) {
+    body.attachments = attachments.map((a) => ({
+      name: a.filename,
+      content: a.content.toString("base64"),
+    }));
+  }
+
+  const res = await fetch(SEND_ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Zoho-enczapikey ${ZEPTOMAIL_API_KEY}`,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(
+      `ZeptoMail send failed (${res.status}): ${text.slice(0, 300)}`,
+    );
+  }
+
+  const result = (await res.json()) as { error?: string };
+  if (result.error) {
+    throw new Error(`ZeptoMail error: ${result.error}`);
+  }
+
+  return {};
+}
+
 export async function sendEmail({ to, subject, html, attachments }: SendArgs) {
-  if (!apiKey) {
+  if (!ZEPTOMAIL_API_KEY) {
     const recipients = Array.isArray(to) ? to.join(", ") : to;
     const files = attachments?.length
       ? ` [+${attachments.length} attachment(s): ${attachments.map((a) => a.filename).join(", ")}]`
@@ -28,28 +83,14 @@ export async function sendEmail({ to, subject, html, attachments }: SendArgs) {
     );
     return { dev: true };
   }
-  const resend = new Resend(apiKey);
-  const result = await resend.emails.send({
-    from,
-    to,
-    subject,
-    html,
-    attachments,
-  });
-  // Resend reports failures in-band — surface them so callers can react
-  // instead of silently dead-ending flows that depend on the email arriving.
-  if (result.error) {
-    throw new Error(
-      `Email send failed: ${result.error.name}: ${result.error.message}`,
-    );
-  }
-  return result;
+
+  return zeptoMailSend(to, subject, html, attachments);
 }
+
+// ── Email templates ──────────────────────────────────────────────
 
 /** Email body for a scheduled / on-demand Audit Pack delivery. */
 export function auditPackEmail(orgName: string, summaryLine: string) {
-  // orgName is user-controlled (org display name) — escape it before it enters
-  // the HTML email body to prevent stored markup / phishing-link injection.
   const safeOrg = escapeHtml(orgName);
   return {
     subject: `DPDP Audit Pack — ${orgName}`,
@@ -77,4 +118,95 @@ export function verificationEmail(link: string) {
 <p><a href="${link}">Verify my email</a></p>
 <p>If you did not create an account, you can ignore this message.</p>`,
   };
+}
+
+/** Sent when an admin invites a new team member. */
+export function invitationEmail(
+  name: string,
+  orgName: string,
+  signupLink: string,
+) {
+  return {
+    subject: `You've been invited to ${orgName} on Dataspace GovernanceOps AI`,
+    html: `<p>Hi ${escapeHtml(name)},</p>
+<p>You have been added to <strong>${escapeHtml(orgName)}</strong> on Dataspace GovernanceOps AI.</p>
+<p>Use the link below to set up your account:</p>
+<p><a href="${signupLink}">Accept invitation</a></p>
+<p>This link expires in 7 days. If you were not expecting this invitation, you can safely ignore this email.</p>`,
+  };
+}
+
+/** Payment receipt for a subscription plan purchase. */
+export function paymentReceiptEmail(
+  planName: string,
+  amountInr: number,
+  orderId: string,
+  billingCycle: string,
+) {
+  return {
+    subject: `Payment receipt — ${planName} subscription`,
+    html: `<p>Thank you for subscribing to <strong>${escapeHtml(planName)}</strong>.</p>
+<table style="border-collapse:collapse;margin:16px 0">
+  <tr><td style="padding:4px 12px;border:1px solid #e5e7eb">Plan</td><td style="padding:4px 12px;border:1px solid #e5e7eb">${escapeHtml(planName)}</td></tr>
+  <tr><td style="padding:4px 12px;border:1px solid #e5e7eb">Cycle</td><td style="padding:4px 12px;border:1px solid #e5e7eb">${escapeHtml(billingCycle)}</td></tr>
+  <tr><td style="padding:4px 12px;border:1px solid #e5e7eb">Amount</td><td style="padding:4px 12px;border:1px solid #e5e7eb">₹${amountInr.toLocaleString("en-IN")}</td></tr>
+  <tr><td style="padding:4px 12px;border:1px solid #e5e7eb">Order ID</td><td style="padding:4px 12px;border:1px solid #e5e7eb">${escapeHtml(orderId)}</td></tr>
+</table>
+<p>This is an automated receipt — compliance tooling, not legal advice.</p>`,
+  };
+}
+
+/** Payment receipt for a framework add-on purchase. */
+export function paymentReceiptEmailFramework(
+  frameworkName: string,
+  amountInr: number,
+  orderId: string,
+) {
+  return {
+    subject: `Payment receipt — ${frameworkName} framework`,
+    html: `<p>Thank you for purchasing <strong>${escapeHtml(frameworkName)}</strong>.</p>
+<table style="border-collapse:collapse;margin:16px 0">
+  <tr><td style="padding:4px 12px;border:1px solid #e5e7eb">Framework</td><td style="padding:4px 12px;border:1px solid #e5e7eb">${escapeHtml(frameworkName)}</td></tr>
+  <tr><td style="padding:4px 12px;border:1px solid #e5e7eb">Amount</td><td style="padding:4px 12px;border:1px solid #e5e7eb">₹${amountInr.toLocaleString("en-IN")}</td></tr>
+  <tr><td style="padding:4px 12px;border:1px solid #e5e7eb">Order ID</td><td style="padding:4px 12px;border:1px solid #e5e7eb">${escapeHtml(orderId)}</td></tr>
+</table>
+<p>Your entitlement has been activated. This is an automated receipt — compliance tooling, not legal advice.</p>`,
+  };
+}
+
+/** Welcome email sent after email verification. */
+export function welcomeEmail(name: string) {
+  return {
+    subject: "Welcome to Dataspace GovernanceOps AI",
+    html: `<p>Hi ${escapeHtml(name)},</p>
+<p>Your email has been verified. You're all set.</p>
+<p>From here you can:</p>
+<ul>
+  <li>Set up your compliance frameworks (DPDP Act, SEBI CSCRF, ISO 27001)</li>
+  <li>Run assessments and track controls</li>
+  <li>Manage data principal requests</li>
+  <li>Generate audit packs and reports</li>
+</ul>
+<p>Questions? Reply to this email and we'll help.</p>`,
+  };
+}
+
+/** Reminder for pending team invitations. */
+export function teamInviteReminder(name: string, orgName: string, signupLink: string) {
+  return {
+    subject: `Reminder: Join ${orgName} on Dataspace GovernanceOps AI`,
+    html: `<p>Hi ${escapeHtml(name)},</p>
+<p>This is a reminder that you've been invited to <strong>${escapeHtml(orgName)}</strong> on Dataspace GovernanceOps AI.</p>
+<p><a href="${signupLink}">Accept invitation</a></p>
+<p>The link expires in 7 days. If you no longer need access, you can ignore this message.</p>`,
+  };
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }

@@ -27,6 +27,7 @@ export function OnboardingGate() {
     try {
       const res = await fetch("/api/auth/onboarding", {
         method: "POST",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           orgName: orgName.trim(),

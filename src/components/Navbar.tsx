@@ -16,6 +16,15 @@ import {
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { cn, hasRole } from "@/lib/utils";
 
+type ActiveUser = {
+  id: string;
+  name?: string | null;
+  email: string;
+  role: string;
+  orgId: string | null;
+  locale: string;
+} | null;
+
 export function Navbar() {
   const t = useTranslations("Nav");
   const pathname = usePathname();
@@ -25,19 +34,75 @@ export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [q, setQ] = useState("");
   const { data: session, status } = useSession();
-  const user = session?.user;
-  const isAdmin = user ? hasRole(user.role, "ADMIN") : false;
-  const isConsultant =
-    user?.role === "CONSULTANT" || user?.role === "SUPER_ADMIN";
+  const rawUser = session?.user;
+
+  // Always start with no user — the useEffect sync below fetches the
+  // server-fresh session. Initialising from rawUser causes the navbar to
+  // briefly flash the logged-in state after logout (NextAuth's client cache
+  // still holds the old session during a hard navigation).
+  const [user, setUser] = useState<ActiveUser>(null);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 4);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    let cancelled = false;
+    // Keep client-side session in sync with the server (handles signout).
+    const sync = async () => {
+      try {
+        const res = await fetch("/api/auth/session", {
+          cache: "no-store",
+          headers: { "Cache-Control": "no-cache" },
+        });
+        if (cancelled) return;
+        const data = await res.json();
+        const u = data.user ?? null;
+        setUser(
+          u
+            ? {
+                id: String(u.id ?? ""),
+                name: u.name ?? null,
+                email: String(u.email ?? ""),
+                role: String(u.role ?? "MEMBER"),
+                orgId: (u.orgId as string | null | undefined) ?? null,
+                locale: String(u.locale ?? "en"),
+              }
+            : null,
+        );
+      } catch {
+        // offline — keep last known state
+      }
+    };
+    sync();
+    const onVis = () => {
+      if (document.visibilityState === "visible") sync();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, []);
 
-  const links: { href: string; label: string; free?: boolean }[] = user
+  // Use server-fresh user for navigation decisions
+  const activeUser = user;
+  const isAuthed = activeUser !== null;
+
+  // Once the server confirms the user is logged out, clear NextAuth's
+  // stale client-side status so the navbar instantly reflects reality.
+  useEffect(() => {
+    if (!activeUser && status === "authenticated") {
+      // Trigger a NextAuth session refresh to reconcile the client cache.
+      // This is a no-op if NextAuth already cleared its cache, but
+      // ensures the dropdown doesn't re-appear on fast navigations.
+      void sync();
+    }
+    // activeUser is intentionally the only dep — we re-sync whenever
+    // the server-fetched session changes so the UI is always correct.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeUser]);
+  const isAdmin = activeUser ? hasRole(activeUser.role, "ADMIN") : false;
+  const isConsultant =
+    activeUser?.role === "CONSULTANT" || activeUser?.role === "SUPER_ADMIN";
+
+  const links: { href: string; label: string; free?: boolean }[] = activeUser
     ? [
         { href: "/dashboard", label: t("dashboard") },
         { href: "/compliance", label: t("compliance") },
@@ -52,9 +117,7 @@ export function Navbar() {
             ]
           : []),
       ]
-    : // Logged-out (marketing / login): the header carries only the framework
-      // navigation — each links to its product section on the home page.
-      [
+    : [
         { href: "/#dpdp", label: "DPDP Act 2023" },
         { href: "/#sebi", label: "SEBI CSCRF" },
       ];
@@ -64,7 +127,7 @@ export function Navbar() {
     router.push("/pricing");
   }
 
-  const initials = (user?.name ?? user?.email ?? "U")
+  const initials = (activeUser?.name ?? activeUser?.email ?? "U")
     .split(/[\s@.]+/)
     .filter(Boolean)
     .slice(0, 2)
@@ -145,7 +208,7 @@ export function Navbar() {
 
         {/* Auth area (desktop) */}
         <div className="ml-auto hidden items-center gap-2 md:flex">
-          {status === "loading" ? null : user ? (
+          {isAuthed && activeUser ? (
             <div className="relative">
               <button
                 type="button"
@@ -170,10 +233,10 @@ export function Navbar() {
                   <div className="rounded-card border-border bg-card shadow-lift absolute right-0 z-20 mt-2 w-56 overflow-hidden border">
                     <div className="border-border border-b px-4 py-3">
                       <p className="truncate text-sm font-semibold">
-                        {user.name ?? user.email}
+                        {activeUser.name ?? activeUser.email}
                       </p>
                       <p className="text-muted-foreground truncate text-xs">
-                        {user.email}
+                        {activeUser.email}
                       </p>
                     </div>
                     <MenuItem
@@ -192,7 +255,14 @@ export function Navbar() {
                     </MenuItem>
                     <button
                       type="button"
-                      onClick={() => signOut({ callbackUrl: "/login" })}
+                      onClick={async () => {
+                        setMenu(false);
+                        // Use NextAuth signOut (handles CSRF + cookie clearing)
+                        // followed by a hard redirect to drop any client-cached
+                        // session state from next-auth/react.
+                        await signOut({ redirect: false });
+                        window.location.replace("/login");
+                      }}
                       className="border-border text-foreground hover:bg-surface-muted flex w-full items-center gap-2.5 border-t px-4 py-2.5 text-left text-sm transition"
                     >
                       <LogOut className="text-muted-foreground h-4 w-4" />
@@ -267,7 +337,7 @@ export function Navbar() {
               </Link>
             ))}
             <div className="border-border mt-2 flex gap-2 border-t pt-3">
-              {user ? (
+              {isAuthed && activeUser ? (
                 <>
                   <Link
                     href="/account"
@@ -278,9 +348,9 @@ export function Navbar() {
                   </Link>
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       setOpen(false);
-                      signOut({ callbackUrl: "/" });
+                      await signOut({ callbackUrl: "/" });
                     }}
                     className="rounded-btn bg-primary text-primary-foreground flex-1 px-3 py-2.5 text-sm font-semibold"
                   >

@@ -56,6 +56,7 @@ export function IsoChangesConsole({ changes }: { changes: Change[] }) {
     setError(null);
     const res = await fetch("/api/iso/changes", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         title,

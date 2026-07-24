@@ -57,6 +57,7 @@ export function CciWorkbook({
     try {
       const res = await fetch("/api/sebi/cci-workbook", {
         method: "POST",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ measureId, measuredPercent }),
       });

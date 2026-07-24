@@ -400,14 +400,21 @@ enum AssignmentKind {
 
 // ── Billing ──────────────────────────────────────────────────
 model Plan {
-  id            String         @id @default(cuid())
-  key           PlanKey        @unique
-  name          String
-  priceMonthly  Int            @default(0) // paise
-  priceAnnual   Int            @default(0)
-  currency      String         @default("INR")
-  seatLimit     Int            @default(1)
-  features      Json // feature flags: { ai:true, governance:true, frameworks:[...], ... }
+  id           String  @id @default(cuid())
+  key          PlanKey @unique
+  name         String
+  priceMonthly Int     @default(0) // paise
+  priceAnnual  Int     @default(0)
+  currency     String  @default("INR")
+  seatLimit    Int     @default(1)
+  features     Json // feature flags: { ai:true, governance:true, frameworks:[...], ... }
+  // Razorpay plan ids — set in the Razorpay dashboard after creating the plan
+  // product. Leave null to fall back to one-time orders via /api/billing/subscribe
+  // (the cheaper integration path). When set, subscriptions route through
+  // razorpay.subscriptions.create which enables auto-renewal.
+  razorpayPlanIdMonthly String?
+  razorpayPlanIdAnnual  String?
+
   subscriptions Subscription[]
 }
 
@@ -428,6 +435,18 @@ model Subscription {
   compExpiresAt          DateTime?
   razorpaySubscriptionId String?            @unique
   createdAt              DateTime           @default(now())
+}
+
+// Payment webhook idempotency — records every payment.captured so replays
+// (Razorpay retries, duplicate events) are harmless.
+model PaymentEvent {
+  id         String   @id @default(cuid())
+  order_id   String
+  payment_id String   @unique
+  event      String
+  amount     Int
+  notes      Json?
+  createdAt  DateTime @default(now())
 }
 
 // ── Universal Control Library + Framework Engine ─────────────

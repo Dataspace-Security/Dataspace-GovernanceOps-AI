@@ -31,6 +31,7 @@ export function InterviewChat({ onUseForm }: { onUseForm: () => void }) {
     try {
       const res = await fetch("/api/ai/interview", {
         method: "POST",
+          credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ messages: history }),
       });
@@ -78,6 +79,7 @@ export function InterviewChat({ onUseForm }: { onUseForm: () => void }) {
       }
       const profileRes = await fetch("/api/compliance/profile", {
         method: "POST",
+          credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(p),
       });
@@ -86,6 +88,7 @@ export function InterviewChat({ onUseForm }: { onUseForm: () => void }) {
       const s = scope.current;
       const aRes = await fetch("/api/compliance/assessment", {
         method: "POST",
+          credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           profileId,

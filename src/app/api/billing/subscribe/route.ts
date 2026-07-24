@@ -1,38 +1,27 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireRole, ForbiddenError } from "@/lib/session";
+import { requireRole } from "@/lib/session";
 import { paymentsEnabled } from "@/lib/razorpay";
+import { createOrder } from "@/lib/razorpay";
 import { activateSubscription } from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
 
 const schema = z.object({
-  planKey: z.enum([
-    "free",
-    "starter",
-    "professional",
-    "enterprise",
-    "consultant",
-  ]),
+  planKey: z.enum(["free", "starter", "professional", "enterprise"]),
   billingCycle: z.enum(["monthly", "annual"]).default("monthly"),
 });
 
 /**
- * Subscribe the org to a plan. With Razorpay keys + a configured Razorpay plan
- * id this would create a hosted subscription and return its short URL; without
- * them (this environment) it activates immediately ("dev activation"), mirroring
- * the codebase's works-without-keys philosophy.
+ * POST /api/billing/subscribe
+ *
+ * Flow:
+ * 1. When payments are enabled + plan price > 0 → create a Razorpay order,
+ *    return order id + public key so the client can open Checkout.
+ * 2. Otherwise (no keys, or plan is free) → dev-activate immediately.
  */
 export async function POST(req: Request) {
-  let user;
-  try {
-    user = await requireRole("ADMIN");
-  } catch (e) {
-    if (e instanceof ForbiddenError) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-    throw e;
-  }
+  const user = await requireRole("ADMIN");
   if (!user.orgId) {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });
   }
@@ -47,27 +36,42 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unknown plan" }, { status: 404 });
   }
 
-  const price =
-    billingCycle === "annual" ? plan.priceAnnual : plan.priceMonthly;
+  const price = billingCycle === "annual" ? plan.priceAnnual : plan.priceMonthly;
 
-  // Paid plan with a price + live Razorpay → would create a hosted subscription.
-  // That requires a Razorpay-side plan id (created in the dashboard); since none
-  // is configured here, we record intent and fall through to dev activation.
-  const useRazorpay = paymentsEnabled && price > 0;
+  // When Razorpay is configured and the plan is paid, create an order for
+  // the Checkout widget to consume.
+  if (paymentsEnabled && price > 0) {
+    const receipt = `sub_${planKey}_${billingCycle}_${Date.now()}`;
+    const order = await createOrder({
+      amount: price,
+      receipt,
+      notes: {
+        orgId: user.orgId,
+        planKey,
+        billingCycle,
+      },
+    });
+    await writeAudit(user.id, "billing.order_created", user.orgId, {
+      planKey,
+      billingCycle,
+      orderId: order.id,
+    });
+    return NextResponse.json({
+      orderId: order.id,
+      amount: order.amount,
+      currency: order.currency,
+      key: order.keyId,
+      planKey,
+      billingCycle,
+      devActivated: false,
+    });
+  }
 
-  const sub = await activateSubscription(user.orgId, planKey, billingCycle);
-  await writeAudit(user.id, "billing.subscribe", user.orgId, {
+  // Dev path: no payment keys → activate immediately without payment.
+  await activateSubscription(user.orgId, planKey, billingCycle);
+  await writeAudit(user.id, "billing.dev_activated", user.orgId, {
     planKey,
     billingCycle,
-    mode: useRazorpay ? "razorpay-pending" : "dev",
   });
-
-  return NextResponse.json({
-    subscriptionId: sub.id,
-    planKey,
-    status: sub.status,
-    devActivated: !useRazorpay,
-    // shortUrl would be the Razorpay hosted page when fully wired.
-    shortUrl: null,
-  });
+  return NextResponse.json({ planKey, billingCycle, devActivated: true });
 }

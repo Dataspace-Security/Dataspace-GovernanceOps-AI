@@ -65,6 +65,7 @@ export function IsoSupplierConsole({ suppliers }: { suppliers: Supplier[] }) {
     setError(null);
     const res = await fetch("/api/iso/suppliers", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         name,

@@ -69,6 +69,7 @@ export function IsoRiskExplorer({ risks }: { risks: Risk[] }) {
     try {
       const res = await fetch("/api/iso/risks/ai-suggest", {
         method: "POST",
+          credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           title,
@@ -100,6 +101,7 @@ export function IsoRiskExplorer({ risks }: { risks: Risk[] }) {
     setError(null);
     const res = await fetch("/api/iso/risks", {
       method: "POST",
+        credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         title,

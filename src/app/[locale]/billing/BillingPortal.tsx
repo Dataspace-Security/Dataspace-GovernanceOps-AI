@@ -64,19 +64,56 @@ export function BillingPortal({
     try {
       const res = await fetch("/api/billing/subscribe", {
         method: "POST",
+        credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ planKey, billingCycle: cycle }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? "Failed");
+      }
       const data = await res.json();
-      toast.success(
-        data.devActivated
-          ? `Activated ${planKey} (dev mode)`
-          : "Subscription started",
-      );
-      router.refresh();
-    } catch {
-      toast.error("Could not change plan.");
+
+      if (data.devActivated || !data.orderId) {
+        toast.success(`Activated ${planKey} (dev mode)`);
+        router.refresh();
+        return;
+      }
+
+      // Load the Razorpay Checkout SDK if not already present, then open.
+      await new Promise<void>((resolve) => {
+        if (typeof window === "undefined") return resolve();
+        const existing = document.getElementById("razorpay-sdk");
+        if (existing) return resolve();
+        const script = document.createElement("script");
+        script.id = "razorpay-sdk";
+        script.src = "https://checkout.razorpay.com/v1/checkout.js";
+        script.async = true;
+        script.onload = () => resolve();
+        script.onerror = () => resolve();
+        document.body.appendChild(script);
+      });
+
+      // @ts-expect-error — Razorpay is injected by the SDK script.
+      const rzp = new window.Razorpay({
+        key: data.key,
+        amount: data.amount,
+        currency: data.currency ?? "INR",
+        name: "DPDP Academy",
+        description: `${data.planKey} · ${data.billingCycle}`,
+        order_id: data.orderId,
+        theme: { color: "#0f172a" },
+        handler: () => {
+          toast.success("Payment successful — activating plan…");
+          router.refresh();
+        },
+      });
+      rzp.on("payment.failed", () => {
+        toast.error("Payment failed or was cancelled.");
+      });
+      rzp.open();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not change plan.");
     } finally {
       setBusy(null);
     }

@@ -36,6 +36,7 @@ export function SebiIncidentReport() {
     try {
       const res = await fetch("/api/incident", {
         method: "POST",
+          credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title,
