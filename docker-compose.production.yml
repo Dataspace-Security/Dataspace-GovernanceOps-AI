@@ -29,6 +29,7 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       # Privileged connection: superuser with DDL rights for migrate + db push + GRANT.
       MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-${DATABASE_URL}}
+      DIRECT_URL: ${DIRECT_URL:-${DATABASE_URL}}
 
     # Attach to the Coolify shared network so this container can reach
     # postgres-main (which lives in the "Shared Services" project).

@@ -12,24 +12,17 @@
  *   3. GRANT privileges       — ensure the restricted app user has DML access
  *                               on every table/sequence (including newly created
  *                               ones owned by the superuser)
- *
- * Why step 2 is safe:
- *   `db push` without --accept-data-loss will EXIT NON-ZERO if any destructive
- *   change (DROP TABLE, DROP COLUMN, etc.) would be required. That aborts the
- *   deploy before the app container starts, which is exactly what we want.
- *   Only additive changes (ADD COLUMN IF NOT EXISTS, CREATE TABLE, CREATE INDEX)
- *   proceed silently.
- *
- * Required environment variables (set in docker-compose.production.yml):
- *   MIGRATION_DATABASE_URL  — postgres superuser (DDL + GRANT rights)
- *   DATABASE_URL            — restricted app user (used to parse the username)
  */
 
 import { execFileSync } from 'node:child_process';
-import { writeFileSync, unlinkSync } from 'node:fs';
+import { writeFileSync, unlinkSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-const PRISMA = ['node_modules/prisma/build/index.js'];
+let PRISMA = ['node_modules/prisma/build/index.js'];
+if (!existsSync(PRISMA[0]) && existsSync('node_modules/.bin/prisma')) {
+  PRISMA = ['node_modules/.bin/prisma'];
+}
+
 const SCHEMA = ['--schema', 'prisma/schema.prisma'];
 
 // Privileged connection for all DDL operations
@@ -38,40 +31,53 @@ const privilegedUrl =
 
 // Restricted app user connection — username parsed to issue GRANTs
 const appUrl = process.env.DATABASE_URL;
+const directUrl = process.env.DIRECT_URL || privilegedUrl;
+
+if (!privilegedUrl) {
+  console.error('[migrate] ❌ Neither MIGRATION_DATABASE_URL nor DATABASE_URL is defined in environment.');
+  process.exit(1);
+}
 
 function run(args, env = {}) {
-  execFileSync(process.execPath, [...PRISMA, ...args], {
-    stdio: 'inherit',
-    env: { ...process.env, ...env },
-  });
+  try {
+    execFileSync(process.execPath, [...PRISMA, ...args], {
+      stdio: 'inherit',
+      env: { ...process.env, ...env },
+    });
+  } catch (err) {
+    if (err.stdout) console.error(err.stdout.toString());
+    if (err.stderr) console.error(err.stderr.toString());
+    throw err;
+  }
 }
+
+const commonEnv = {
+  DATABASE_URL: privilegedUrl,
+  DIRECT_URL: directUrl,
+};
 
 // ── Step 1: Apply committed migration files ──────────────────────────────────
 console.log('\n[migrate] ▶ Step 1/3 — prisma migrate deploy');
 try {
-  run(['migrate', 'deploy'], { DATABASE_URL: privilegedUrl });
+  run(['migrate', 'deploy', ...SCHEMA], commonEnv);
   console.log('[migrate] ✅ Committed migrations applied.\n');
 } catch (err) {
-  console.error('[migrate] ❌ migrate deploy failed — aborting deploy.');
+  console.error('[migrate] ❌ migrate deploy failed — aborting deploy.', err.message || err);
   process.exit(1);
 }
 
 // ── Step 2: Sync any remaining schema drift (additive-only) ─────────────────
-// db push without --accept-data-loss fails if destructive changes are needed.
-// That aborts the deploy safely before the app container ever starts.
 console.log('[migrate] ▶ Step 2/3 — prisma db push (schema drift sync)');
 try {
-  run(
-    ['db', 'push', '--skip-generate', ...SCHEMA],
-    { DATABASE_URL: privilegedUrl, DIRECT_URL: privilegedUrl }
-  );
+  run(['db', 'push', '--skip-generate', ...SCHEMA], commonEnv);
   console.log('[migrate] ✅ Schema is fully in sync.\n');
 } catch (err) {
   console.error(
     '[migrate] ❌ db push failed.\n' +
     '  This usually means a DESTRUCTIVE schema change (DROP TABLE / DROP COLUMN)\n' +
     '  was detected. Write an explicit migration in prisma/migrations/ to handle\n' +
-    '  it safely, then redeploy.'
+    '  it safely, then redeploy.',
+    err.message || err
   );
   process.exit(1);
 }
@@ -79,16 +85,18 @@ try {
 // ── Step 3: GRANT app user access on all tables ──────────────────────────────
 console.log('[migrate] ▶ Step 3/3 — granting app user access');
 
-let appUser;
-try {
-  appUser = new URL(appUrl).username;
-} catch {
-  console.warn('[migrate] ⚠️  Could not parse app username from DATABASE_URL — skipping grants.');
-  process.exit(0);
+let appUser = null;
+if (appUrl) {
+  try {
+    appUser = new URL(appUrl).username;
+  } catch (err) {
+    console.warn(`[migrate] ⚠️  Could not parse app username from DATABASE_URL (${err.message}) — skipping grants.`);
+    process.exit(0);
+  }
 }
 
 if (!appUser) {
-  console.warn('[migrate] ⚠️  Empty username in DATABASE_URL — skipping grants.');
+  console.warn('[migrate] ⚠️  Empty or unparseable username in DATABASE_URL — skipping grants.');
   process.exit(0);
 }
 
@@ -102,16 +110,18 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "${appUser}"
 `.trim();
 
 const tmpSql = join('/tmp', `grant-${Date.now()}.sql`);
-writeFileSync(tmpSql, grantSql);
+try {
+  writeFileSync(tmpSql, grantSql);
+} catch (err) {
+  console.warn(`[migrate] ⚠️  Could not write grant SQL to /tmp (${err.message}) — skipping grants.`);
+  process.exit(0);
+}
 
 try {
-  run(
-    ['db', 'execute', '--file', tmpSql, ...SCHEMA],
-    { DATABASE_URL: privilegedUrl, DIRECT_URL: privilegedUrl }
-  );
+  run(['db', 'execute', '--file', tmpSql, ...SCHEMA], commonEnv);
   console.log(`[migrate] ✅ App user '${appUser}' has full DML access on all tables.\n`);
 } catch (err) {
-  console.error('[migrate] ❌ GRANT failed — app user may lack access to new tables.');
+  console.error('[migrate] ❌ GRANT failed — app user may lack access to new tables.', err.message || err);
   process.exit(1);
 } finally {
   try { unlinkSync(tmpSql); } catch {}
