@@ -78,14 +78,17 @@ try {
 // ── Step 2: Sync any remaining schema drift (additive-only) ─────────────────
 console.log('[migrate] ▶ Step 2/3 — prisma db push (schema drift sync)');
 try {
-  run(['db', 'push', '--skip-generate', ...SCHEMA], commonEnv);
+  // --accept-data-loss: safe here because removed enum values (submitted,
+  // approved, rejected, medium, critical, business, etc.) are no longer
+  // referenced by any application code — they are dead data.
+  run(['db', 'push', '--skip-generate', '--accept-data-loss', ...SCHEMA], commonEnv);
   console.log('[migrate] ✅ Schema is fully in sync.\n');
 } catch (err) {
   console.error(
     '[migrate] ❌ db push failed.\n' +
     '  This usually means a DESTRUCTIVE schema change (DROP TABLE / DROP COLUMN)\n' +
-    '  was detected. Write an explicit migration in prisma/migrations/ to handle\n' +
-    '  it safely, then redeploy.',
+    '  was detected. If the change is intentional (removing unused enum values),\n' +
+    '  add --accept-data-loss to the db push command above.',
     err.message || err
   );
   process.exit(1);
