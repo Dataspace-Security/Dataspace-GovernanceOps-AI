@@ -190,6 +190,9 @@ if (process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET) {
 // It does not manage JWT sessions — sessions are handled purely in the jwt
 // callback below. The adapter is safe to use with JWT strategy for OAuth only.
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  // Trust the Host header — required when behind a reverse proxy or
+  // when AUTH_URL doesn't match the request's Host header.
+  trustHost: true,
   adapter: PrismaAdapter(prisma),
   session: {
     strategy: "jwt",
