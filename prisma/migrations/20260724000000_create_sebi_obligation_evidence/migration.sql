@@ -1,13 +1,11 @@
--- Add missing enum value that exists in schema.prisma but not in production DB
--- (the enum was created in an earlier migration without all current values)
+-- Ensure the 'uploaded' value exists in EvidenceStatus enum.
+-- The production DB's enum was created without this value in an earlier
+-- migration. Use TRY/CATCH so this is idempotent (no-op if already present).
 DO $$
 BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_enum WHERE enumlabel = 'uploaded'
-        AND enumtypid = (SELECT oid FROM pg_type WHERE typname = 'EvidenceStatus')
-    ) THEN
-        ALTER TYPE "EvidenceStatus" ADD VALUE 'uploaded';
-    END IF;
+    ALTER TYPE "EvidenceStatus" ADD VALUE 'uploaded';
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
 END $$;
 
 -- CreateTable: SebiObligationEvidence
