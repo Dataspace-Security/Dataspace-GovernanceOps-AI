@@ -1,17 +1,5 @@
--- Ensure the 'uploaded' value exists in EvidenceStatus enum.
--- The production DB's enum was created without this value in an earlier
--- migration. Use TRY/CATCH so this is idempotent (no-op if already present).
-DO $$
-BEGIN
-    ALTER TYPE "EvidenceStatus" ADD VALUE 'uploaded';
-EXCEPTION
-    WHEN duplicate_object THEN NULL;
-END $$;
-
 -- CreateTable: SebiObligationEvidence
--- Re-creates the SEBI obligation evidence table that was defined in schema.prisma
--- before a corresponding migration was committed. Required for plan-mode, evidence
--- uploads and SLA tracking on the SEBI obligation register.
+-- The 'uploaded' enum value is added in a prior migration.
 CREATE TABLE IF NOT EXISTS "SebiObligationEvidence" (
     "id" TEXT NOT NULL,
     "recordId" TEXT NOT NULL,
