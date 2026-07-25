@@ -64,7 +64,7 @@ const enumSql = join(tmpdir(), `enum-bootstrap-${Date.now()}.sql`);
 try {
   writeFileSync(
     enumSql,
-    'ALTER TYPE IF EXISTS "EvidenceStatus" ADD VALUE IF NOT EXISTS \'uploaded\';\n'
+    'ALTER TYPE "EvidenceStatus" ADD VALUE IF NOT EXISTS \'uploaded\';\n'
   );
   run(['db', 'execute', '--file', enumSql, ...SCHEMA], commonEnv);
   console.log('[migrate] Enum values ensured.\n');
@@ -78,6 +78,18 @@ try {
 
 // Step 1: Apply committed migration files.
 console.log('\n[migrate] Step 1/3 - prisma migrate deploy');
+
+// Resolve the known failed migration before deploy so Prisma can resume.
+try {
+  run(
+    ['migrate', 'resolve', '--rolled-back', '20260724000000_add_evidence_status_uploaded', ...SCHEMA],
+    commonEnv
+  );
+  console.log('[migrate] Existing failed migration marked rolled back.\n');
+} catch {
+  console.log('[migrate] No failed migration resolution needed. Continuing...\n');
+}
+
 try {
   run(['migrate', 'deploy', ...SCHEMA], commonEnv);
   console.log('[migrate] Committed migrations applied.\n');
@@ -132,3 +144,6 @@ try {
 }
 
 console.log('[migrate] All done - app container may now start.');
+
+
+
