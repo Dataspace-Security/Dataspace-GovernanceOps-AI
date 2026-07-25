@@ -133,29 +133,38 @@ runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "razorpaySubscriptio
 // Payment: add paymentEventId if missing
 runSql('ALTER TABLE "Payment" ADD COLUMN IF NOT EXISTS "paymentEventId" TEXT;', 'col: Payment.paymentEventId');
 
-// ConsultantLicense: add createdAt if missing
-runSql('ALTER TABLE "ConsultantLicense" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP NOT NULL DEFAULT now();', 'col: ConsultantLicense.createdAt');
+// ConsultantLicense: add createdAt if missing (table may have been created by db push with wrong shape)
+runSql('ALTER TABLE "ConsultantLicense" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP NOT NULL DEFAULT current_timestamp;', 'col: ConsultantLicense.createdAt');
 
 // ── Step 4: Create missing tables ───────────────────────────────────
 console.log('\n[migrate] Step 4/6 - creating missing tables');
 
-// ConsultantLicense table
+// ConsultantLicense table (drop + recreate to ensure correct shape)
+runSql('DROP TABLE IF EXISTS "ConsultantLicense" CASCADE;', 'drop: ConsultantLicense (recreate)');
 runSql(`
-CREATE TABLE IF NOT EXISTS "ConsultantLicense" (
+CREATE TABLE "ConsultantLicense" (
   "id" TEXT NOT NULL DEFAULT gen_random_uuid()::text,
   "consultantUserId" TEXT NOT NULL,
   "frameworkKey" TEXT NOT NULL,
   "seatsTotal" INTEGER NOT NULL DEFAULT 1,
+  "createdAt" TIMESTAMP NOT NULL DEFAULT current_timestamp,
   CONSTRAINT "ConsultantLicense_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX IF NOT EXISTS "ConsultantLicense_consultant_fw_key"
+CREATE UNIQUE INDEX "ConsultantLicense_consultant_fw_key"
   ON "ConsultantLicense"("consultantUserId", "frameworkKey");
 `, 'table: ConsultantLicense');
 
-// TaskAssignment table
+// TaskAssignment table (recreate if exists with wrong shape)
 runSql(`
-CREATE TYPE IF NOT EXISTS "AssignmentKind" AS ENUM ('assessment', 'task');
-CREATE TABLE IF NOT EXISTS "TaskAssignment" (
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'AssignmentKind') THEN
+    CREATE TYPE "AssignmentKind" AS ENUM ('assessment', 'task');
+  END IF;
+END $$;
+`, 'ensure enum: AssignmentKind');
+runSql('DROP TABLE IF EXISTS "TaskAssignment" CASCADE;', 'drop: TaskAssignment (recreate)');
+runSql(`
+CREATE TABLE "TaskAssignment" (
   id TEXT NOT NULL DEFAULT gen_random_uuid()::text,
   "orgId" TEXT NOT NULL,
   "userId" TEXT NOT NULL,
@@ -163,28 +172,29 @@ CREATE TABLE IF NOT EXISTS "TaskAssignment" (
   "refId" TEXT NOT NULL,
   "assignedBy" TEXT,
   "dueDate" TIMESTAMP,
-  "createdAt" TIMESTAMP NOT NULL DEFAULT now(),
+  "createdAt" TIMESTAMP NOT NULL DEFAULT current_timestamp,
   CONSTRAINT "TaskAssignment_pkey" PRIMARY KEY ("id")
 );
-CREATE INDEX IF NOT EXISTS "idx_taskassignment_user" ON "TaskAssignment"("userId");
-CREATE INDEX IF NOT EXISTS "idx_taskassignment_org" ON "TaskAssignment"("orgId");
+CREATE INDEX "idx_taskassignment_user" ON "TaskAssignment"("userId");
+CREATE INDEX "idx_taskassignment_org" ON "TaskAssignment"("orgId");
 `, 'table: TaskAssignment');
 
 // PaymentEvent table
+runSql('DROP TABLE IF EXISTS "PaymentEvent" CASCADE;', 'drop: PaymentEvent (recreate)');
 runSql(`
-CREATE TABLE IF NOT EXISTS "PaymentEvent" (
+CREATE TABLE "PaymentEvent" (
   id TEXT NOT NULL DEFAULT gen_random_uuid()::text,
   "paymentId" TEXT NOT NULL,
   "razorpayEventId" TEXT NOT NULL,
   type TEXT NOT NULL,
   data JSONB NOT NULL,
-  "receivedAt" TIMESTAMP NOT NULL DEFAULT now(),
+  "receivedAt" TIMESTAMP NOT NULL DEFAULT current_timestamp,
   processed BOOLEAN NOT NULL DEFAULT false,
   CONSTRAINT "PaymentEvent_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX IF NOT EXISTS "PaymentEvent_razorpayEventId_key"
+CREATE UNIQUE INDEX "PaymentEvent_razorpayEventId_key"
   ON "PaymentEvent"("razorpayEventId");
-CREATE INDEX IF NOT EXISTS "idx_paymentevent_payment" ON "PaymentEvent"("paymentId");
+CREATE INDEX "idx_paymentevent_payment" ON "PaymentEvent"("paymentId");
 `, 'table: PaymentEvent');
 
 // ── Step 5: Add foreign keys ────────────────────────────────────────
