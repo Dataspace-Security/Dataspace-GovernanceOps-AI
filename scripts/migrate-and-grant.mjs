@@ -5,11 +5,9 @@
  * Safe, fully-automated migration runner for every Docker deploy.
  *
  * What it does (in order):
- *   1. prisma migrate deploy  — apply any committed migration files
- *   2. prisma db push         — sync any remaining schema drift that isn't in
- *                               a migration file yet (additive-only; fails safe
- *                               if a destructive change would be needed)
- *   3. GRANT privileges       — ensure the restricted app user has DML access
+ *   1. prisma db push         — sync schema drift
+ *                               (fails safe if a destructive change would be needed)
+ *   2. GRANT privileges       — ensure the restricted app user has DML access
  *                               on every table/sequence (including newly created
  *                               ones owned by the superuser)
  */
@@ -60,7 +58,7 @@ const commonEnv = {
 // Prisma migrate deploy wraps migrations in transactions, but Postgres forbids
 // ALTER TYPE ADD VALUE inside a transaction. Use `prisma db execute --command`
 // which sends raw SQL as a single autocommit statement (no transaction wrapper).
-console.log('\n[migrate] ▶ Step 0/4 — ensuring enum values exist');
+console.log('\n[migrate] ▶ Step 0/2 — ensuring enum values exist');
 try {
   // No DO block — raw ALTER TYPE ADD VALUE as a standalone statement.
   // Prisma's db execute runs this via $queryRaw (autocommit), NOT inside a txn.
@@ -72,36 +70,9 @@ try {
   console.log('[migrate] ℹ️  Enum values already present or not needed. Continuing...\n');
 }
 
-// ── Step 1: Resolve any failed migration(s) ─────────────────────────────
-console.log('\n[migrate] ▶ Step 1/4 — resolving failed migration(s)');
-let resolveTmpSql = '';
-try {
-  const resolveSql = `
-    DELETE FROM "_prisma_migrations"
-    WHERE "finished_at" IS NULL;
-  `.trim();
-  const tmpFile = join('/tmp', `resolve-failed-${Date.now()}.sql`);
-  writeFileSync(tmpFile, resolveSql);
-  run(['db', 'execute', '--file', tmpFile, ...SCHEMA], commonEnv);
-  console.log('[migrate] ✅ Failed migration(s) resolved.\n');
-} catch (err) {
-  console.log('[migrate] ℹ️  No failed migrations to resolve, or already resolved. Continuing...\n');
-} finally {
-  try { if (resolveTmpSql) unlinkSync(resolveTmpSql); } catch {}
-}
 
-// ── Step 1: Apply committed migration files ──────────────────────────────────
-console.log('\n[migrate] ▶ Step 1/3 — prisma migrate deploy');
-try {
-  run(['migrate', 'deploy', ...SCHEMA], commonEnv);
-  console.log('[migrate] ✅ Committed migrations applied.\n');
-} catch (err) {
-  console.error('[migrate] ❌ migrate deploy failed — aborting deploy.', err.message || err);
-  process.exit(1);
-}
-
-// ── Step 2: Sync any remaining schema drift (additive-only) ─────────────────
-console.log('[migrate] ▶ Step 2/3 — prisma db push (schema drift sync)');
+// ── Step 1: Sync schema drift ───────────────────────────────────────────────
+console.log('\n[migrate] ▶ Step 1/2 — prisma db push (schema drift sync)');
 try {
   // --accept-data-loss: safe here because removed enum values (submitted,
   // approved, rejected, medium, critical, business, etc.) are no longer
@@ -119,8 +90,8 @@ try {
   process.exit(1);
 }
 
-// ── Step 3: GRANT app user access on all tables ──────────────────────────────
-console.log('[migrate] ▶ Step 3/3 — granting app user access');
+// ── Step 2: GRANT app user access on all tables ──────────────────────────────
+console.log('\n[migrate] ▶ Step 2/2 — granting app user access');
 
 let appUser = null;
 if (appUrl) {
