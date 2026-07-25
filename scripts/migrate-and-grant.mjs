@@ -75,6 +75,27 @@ runSql("ALTER TYPE \"BillingCycle\" ADD VALUE IF NOT EXISTS 'monthly';", 'enum: 
 runSql("ALTER TYPE \"BillingCycle\" ADD VALUE IF NOT EXISTS 'annual';", 'enum: BillingCycle.annual');
 runSql("ALTER TYPE \"SubscriptionStatus\" ADD VALUE IF NOT EXISTS 'trialing';", 'enum: SubscriptionStatus.trialing');
 
+// Rename RemediationStatus: DB has 'done', schema expects 'closed'.
+// 1. Add 'closed' to the enum
+// 2. Migrate existing data
+// 3. Drop old value (requires recreating the enum in PG < 14)
+runSql("ALTER TYPE \"RemediationStatus\" ADD VALUE IF NOT EXISTS 'closed';", 'enum: RemediationStatus.closed');
+// Migrate data from old value to new
+runSql('UPDATE "RemediationTask" SET status = \'closed\' WHERE status = \'done\';', 'data: RemediationTask.done → closed');
+// Drop old enum value 'done' (requires recreating the enum type in Postgres)
+runSql(`
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'done' AND enumty = 'RemediationStatus'::regtype)
+     AND NOT EXISTS (SELECT 1 FROM "RemediationTask" WHERE status = 'done') THEN
+    EXECUTE 'CREATE TYPE "RemediationStatus_new" AS ENUM (''open'', ''in_progress'', ''blocked'', ''closed'')';
+    EXECUTE 'ALTER TABLE "RemediationTask" ALTER COLUMN status TYPE "RemediationStatus_new" USING status::text::"RemediationStatus_new"';
+    EXECUTE 'DROP TYPE "RemediationStatus"';
+    EXECUTE 'ALTER TYPE "RemediationStatus_new" RENAME TO "RemediationStatus"';
+  END IF;
+END $$;
+`, 'enum: RemediationStatus drop old value "done"');
+
 // ── Step 1: Apply committed migration files ─────────────────────────
 console.log('\n[migrate] Step 1/6 - prisma migrate deploy');
 try {
