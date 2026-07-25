@@ -1,3 +1,15 @@
+-- Add missing enum value that exists in schema.prisma but not in production DB
+-- (the enum was created in an earlier migration without all current values)
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_enum WHERE enumlabel = 'uploaded'
+        AND enumtypid = (SELECT oid FROM pg_type WHERE typname = 'EvidenceStatus')
+    ) THEN
+        ALTER TYPE "EvidenceStatus" ADD VALUE 'uploaded';
+    END IF;
+END $$;
+
 -- CreateTable: SebiObligationEvidence
 -- Re-creates the SEBI obligation evidence table that was defined in schema.prisma
 -- before a corresponding migration was committed. Required for plan-mode, evidence
