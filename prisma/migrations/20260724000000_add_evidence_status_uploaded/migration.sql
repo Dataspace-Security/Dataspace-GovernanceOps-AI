@@ -1,5 +1,6 @@
 -- CreateTable: SebiObligationEvidence
--- The 'uploaded' enum value is added in a prior migration.
+-- The 'uploaded' enum value is added by the deploy script (Step 0) before this
+-- migration runs, because ALTER TYPE ADD VALUE cannot run inside a transaction.
 CREATE TABLE IF NOT EXISTS "SebiObligationEvidence" (
     "id" TEXT NOT NULL,
     "recordId" TEXT NOT NULL,

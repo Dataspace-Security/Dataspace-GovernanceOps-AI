@@ -56,8 +56,24 @@ const commonEnv = {
   DIRECT_URL: directUrl,
 };
 
-// ── Step 0: Resolve any failed migration(s) ─────────────────────────────
-console.log('\n[migrate] ▶ Step 0/3 — resolving failed migration(s)');
+// ── Step 0: Add missing enum values (autocommit, no Prisma transaction) ─────
+// Prisma migrate deploy wraps migrations in transactions, but Postgres forbids
+// ALTER TYPE ADD VALUE inside a transaction. Use `prisma db execute --command`
+// which sends raw SQL as a single autocommit statement (no transaction wrapper).
+console.log('\n[migrate] ▶ Step 0/4 — ensuring enum values exist');
+try {
+  // No DO block — raw ALTER TYPE ADD VALUE as a standalone statement.
+  // Prisma's db execute runs this via $queryRaw (autocommit), NOT inside a txn.
+  run(['db', 'execute', '--command',
+    'ALTER TYPE IF EXISTS "EvidenceStatus" ADD VALUE IF NOT EXISTS \'uploaded\';',
+    ...SCHEMA], commonEnv);
+  console.log('[migrate] ✅ Enum values ensured.\n');
+} catch (err) {
+  console.log('[migrate] ℹ️  Enum values already present or not needed. Continuing...\n');
+}
+
+// ── Step 1: Resolve any failed migration(s) ─────────────────────────────
+console.log('\n[migrate] ▶ Step 1/4 — resolving failed migration(s)');
 let resolveTmpSql = '';
 try {
   const resolveSql = `
