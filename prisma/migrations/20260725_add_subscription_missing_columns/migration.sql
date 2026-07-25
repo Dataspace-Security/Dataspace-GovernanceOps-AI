@@ -1,8 +1,6 @@
 -- Fix missing columns and tables on production database.
--- The initial migration created Subscription with 'seats' instead of 'seatsUsed'.
--- The schema_sync migration used CREATE TABLE IF NOT EXISTS which does NOT
--- alter existing tables, so columns added after the initial deploy were
--- silently skipped. Additionally, the TaskAssignment table was never created.
+-- Uses DO blocks so each operation is independently safe — a pre-existing
+-- column or table won't block the remaining statements.
 
 -- Step 1: Rename 'seats' → 'seatsUsed' on Subscription (idempotent).
 DO $$
@@ -33,7 +31,6 @@ CREATE TABLE IF NOT EXISTS "TaskAssignment" (
   "assignedBy" TEXT,
   "dueDate"   TIMESTAMP,
   "createdAt" TIMESTAMP NOT NULL DEFAULT now(),
-
   CONSTRAINT "TaskAssignment_pkey" PRIMARY KEY ("id")
 );
 
