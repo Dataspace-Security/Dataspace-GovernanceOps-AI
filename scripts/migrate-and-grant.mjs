@@ -56,13 +56,22 @@ const commonEnv = {
   DIRECT_URL: directUrl,
 };
 
-// ── Step 0: Resolve failed migration ──────────────────────────────────
-console.log('\n[migrate] ▶ Step 0/3 — resolving failed migration');
+// ── Step 0: Resolve any failed migration(s) ─────────────────────────────
+console.log('\n[migrate] ▶ Step 0/3 — resolving failed migration(s)');
+let tmpSql = '';
 try {
-  run(['migrate', 'resolve', '--rolled-back', '20260720_add_user_image', ...SCHEMA], commonEnv);
-  console.log('[migrate] ✅ Failed migration resolved.\n');
+  const resolveSql = `
+    DELETE FROM "_prisma_migrations"
+    WHERE "finished_at" IS NULL;
+  `.trim();
+  tmpSql = join('/tmp', `resolve-failed-${Date.now()}.sql`);
+  writeFileSync(tmpSql, resolveSql);
+  run(['db', 'execute', '--file', tmpSql, ...SCHEMA], commonEnv);
+  console.log('[migrate] ✅ Failed migration(s) resolved.\n');
 } catch (err) {
-  console.log('[migrate] ℹ️  Failed migration already resolved or not found. Continuing...\n');
+  console.log('[migrate] ℹ️  No failed migrations to resolve, or already resolved. Continuing...\n');
+} finally {
+  try { if (tmpSql) unlinkSync(tmpSql); } catch {}
 }
 
 // ── Step 1: Apply committed migration files ──────────────────────────────────
