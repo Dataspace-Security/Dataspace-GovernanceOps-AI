@@ -1,4 +1,4 @@
-﻿-- RevokeToken: DB-backed JWT revocation blocklist.
+-- RevokeToken: DB-backed JWT revocation blocklist.
 -- Replaces the in-memory Map with a persistent table so revocations survive
 -- restarts and work across multiple app instances (no Redis required).
 
@@ -13,3 +13,4 @@ CREATE TABLE IF NOT EXISTS "RevokedToken" (
 
 CREATE INDEX IF NOT EXISTS "RevokedToken_jti_key" ON "RevokedToken"(jti);
 CREATE INDEX IF NOT EXISTS "RevokedToken_expiresAt_idx" ON "RevokedToken"(expiresAt);
+

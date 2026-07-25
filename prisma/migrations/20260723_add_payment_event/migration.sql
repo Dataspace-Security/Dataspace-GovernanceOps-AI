@@ -1,4 +1,4 @@
-﻿-- Create PaymentEvent table for payment webhook idempotency.
+-- Create PaymentEvent table for payment webhook idempotency.
 -- Already created in initial apply; this is a no-op idempotent replay.
 CREATE TABLE IF NOT EXISTS "PaymentEvent" (
   id         TEXT    NOT NULL DEFAULT gen_random_uuid()::text,
@@ -10,3 +10,4 @@ CREATE TABLE IF NOT EXISTS "PaymentEvent" (
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
   CONSTRAINT "PaymentEvent_pkey" PRIMARY KEY ("id")
 );
+

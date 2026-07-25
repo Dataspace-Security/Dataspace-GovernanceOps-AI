@@ -1,4 +1,4 @@
-﻿-- Sync missing schema additions.
+-- Sync missing schema additions.
 -- Requires a privileged connection (e.g. postgres superuser). The application
 -- user only has DML on existing tables, so MIGRATION_DATABASE_URL must point
 -- at the privileged role for this to apply cleanly.
@@ -53,3 +53,4 @@ CREATE TABLE IF NOT EXISTS "ConsentPurpose" (
     CONSTRAINT "ConsentPurpose_pkey" PRIMARY KEY ("id")
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "ConsentPurpose_key_key" ON "ConsentPurpose"("key");
+

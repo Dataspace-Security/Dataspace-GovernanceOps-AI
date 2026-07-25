@@ -1,4 +1,4 @@
-﻿-- CreateTable: SebiObligationEvidence
+-- CreateTable: SebiObligationEvidence
 -- The 'uploaded' enum value is added by the deploy script (Step 0) before this
 -- migration runs, because ALTER TYPE ADD VALUE cannot run inside a transaction.
 CREATE TABLE IF NOT EXISTS "SebiObligationEvidence" (
@@ -29,3 +29,4 @@ BEGIN
         FOREIGN KEY ("recordId") REFERENCES "SebiObligationRecord"("id") ON DELETE CASCADE ON UPDATE CASCADE;
     END IF;
 END $$;
+
