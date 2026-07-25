@@ -426,7 +426,7 @@ model Subscription {
   plan                   Plan               @relation(fields: [planKey], references: [key])
   status                 SubscriptionStatus @default(trialing)
   billingCycle           BillingCycle       @default(monthly)
-  seatsUsed              Int                @default(1)
+  seats               Int                @default(1)
   currentPeriodEnd       DateTime?
   // Optional expiry for a manual Super-Admin comp grant: when set and past, the
   // org's paid entitlement auto-lapses to Free. null = perpetual (the default,

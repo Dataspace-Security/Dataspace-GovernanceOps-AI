@@ -22,7 +22,7 @@ type CurrentVM = {
   status: string;
   billingCycle: string | null;
   seatLimit: number;
-  seatsUsed: number;
+  seats: number;
   currentPeriodEnd: string | null;
   features: PlanFeatures;
 };
@@ -136,7 +136,7 @@ export function BillingPortal({
                 {current.currentPeriodEnd
                   ? ` · renews ${current.currentPeriodEnd}`
                   : ""}{" "}
-                · seats {current.seatsUsed}/{current.seatLimit}
+                · seats {current.seats}/{current.seatLimit}
               </p>
             </div>
             <ul className="grid gap-1 text-sm sm:grid-cols-2">

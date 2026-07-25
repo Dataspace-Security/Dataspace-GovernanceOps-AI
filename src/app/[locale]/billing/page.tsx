@@ -30,7 +30,7 @@ export default async function BillingPage() {
                 status: current.status,
                 billingCycle: current.billingCycle,
                 seatLimit: current.seatLimit,
-                seatsUsed: current.seatsUsed,
+                seats: current.seats,
                 currentPeriodEnd: current.currentPeriodEnd
                   ? current.currentPeriodEnd.toISOString().slice(0, 10)
                   : null,
