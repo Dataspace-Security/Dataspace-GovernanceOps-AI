@@ -1,22 +1,55 @@
--- Fix missing columns on Subscription table.
--- The initial migration created Subscription with an older shape.
--- The schema_sync migration used CREATE TABLE IF NOT EXISTS which does
--- NOT alter an existing table, so columns added after the initial deploy
--- were silently skipped. Add them now.
+-- Fix missing columns and tables on production database.
+-- The initial migration created Subscription with 'seats' instead of 'seatsUsed'.
+-- The schema_sync migration used CREATE TABLE IF NOT EXISTS which does NOT
+-- alter existing tables, so columns added after the initial deploy were
+-- silently skipped. Additionally, the TaskAssignment table was never created.
 
--- billingCycle: required by billing.ts line 71 (sub.billingCycle).
-ALTER TABLE "Subscription"
-  ADD COLUMN IF NOT EXISTS "billingCycle" TEXT NOT NULL DEFAULT 'monthly';
+-- Step 1: Rename 'seats' → 'seatsUsed' on Subscription (idempotent).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name = 'Subscription' AND column_name = 'seats')
+     AND NOT EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name = 'Subscription' AND column_name = 'seatsUsed') THEN
+    ALTER TABLE "Subscription" RENAME COLUMN "seats" TO "seatsUsed";
+  END IF;
+END $$;
 
--- compExpiresAt: required by billing-status.ts for time-boxed comp grants.
-ALTER TABLE "Subscription"
-  ADD COLUMN IF NOT EXISTS "compExpiresAt" TIMESTAMP;
+-- Step 2: Ensure AssignmentKind enum exists.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'AssignmentKind') THEN
+    CREATE TYPE "AssignmentKind" AS ENUM ('assessment', 'task');
+  END IF;
+END $$;
 
--- razorpaySubscriptionId: required by the Subscription model unique constraint.
-ALTER TABLE "Subscription"
-  ADD COLUMN IF NOT EXISTS "razorpaySubscriptionId" TEXT;
+-- Step 3: Create TaskAssignment table (idempotent).
+CREATE TABLE IF NOT EXISTS "TaskAssignment" (
+  id          TEXT    NOT NULL DEFAULT gen_random_uuid()::text,
+  "orgId"     TEXT    NOT NULL,
+  "userId"    TEXT    NOT NULL,
+  kind        "AssignmentKind" NOT NULL,
+  "refId"     TEXT    NOT NULL,
+  "assignedBy" TEXT,
+  "dueDate"   TIMESTAMP,
+  "createdAt" TIMESTAMP NOT NULL DEFAULT now(),
 
--- Partial unique index (ignores nulls — only one active Razorpay sub per org).
-CREATE UNIQUE INDEX IF NOT EXISTS "Subscription_razorpaySubscriptionId_key"
-  ON "Subscription"("razorpaySubscriptionId")
-  WHERE "razorpaySubscriptionId" IS NOT NULL;
+  CONSTRAINT "TaskAssignment_pkey" PRIMARY KEY ("id")
+);
+
+CREATE INDEX IF NOT EXISTS "idx_taskassignment_user" ON "TaskAssignment"("userId");
+CREATE INDEX IF NOT EXISTS "idx_taskassignment_org" ON "TaskAssignment"("orgId");
+
+-- Step 4: Add FK from TaskAssignment.userId → User.id (idempotent).
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.table_constraints
+    WHERE constraint_name = 'TaskAssignment_userId_fkey'
+      AND table_name = 'TaskAssignment'
+  ) THEN
+    ALTER TABLE "TaskAssignment"
+      ADD CONSTRAINT "TaskAssignment_userId_fkey"
+      FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE;
+  END IF;
+END $$;
