@@ -120,7 +120,7 @@ export function envSummary(): Record<string, unknown> {
     ANTHROPIC_API_KEY: mask("ANTHROPIC_API_KEY"),
     RAZORPAY_KEY_ID_SET: !!process.env.RAZORPAY_KEY_ID,
     RAZORPAY_WEBHOOK_SECRET: mask("RAZORPAY_WEBHOOK_SECRET"),
-    RESEND_API_KEY: mask("RESEND_API_KEY"),
+
     GOOGLE_OAUTH_SET: !!(
       process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
     ),
@@ -143,3 +143,4 @@ export function debugLogEnv(): void {
   // Touch readFileSync to satisfy linter about file reads
   void readFileSync;
 }
+

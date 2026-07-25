@@ -15,12 +15,13 @@ const REQUIRED_IN_PROD = [
   "AUTH_SECRET",
   "APP_ENCRYPTION_KEY",
   "DATABASE_URL",
+  "AUTH_URL",
   "NEXT_PUBLIC_APP_URL",
 ] as const;
 
 const WARN_IN_PROD = [
   "OPENAI_API_KEY",
-  "RESEND_API_KEY",
+
   "RAZORPAY_KEY_ID",
   "RAZORPAY_KEY_SECRET",
   "RAZORPAY_WEBHOOK_SECRET",
@@ -88,3 +89,5 @@ function checkAll(envLabel: string): void {
   // eslint-disable-next-line no-console
   console.log("[STARTUP] Environment validation passed");
 }
+
+
