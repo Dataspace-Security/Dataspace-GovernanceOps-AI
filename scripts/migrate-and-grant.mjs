@@ -52,6 +52,8 @@ function runSql(sql, label) {
       DATABASE_URL: MIGRATION_URL,
     });
     console.log(`[migrate] OK: ${label}`);
+  } catch (err) {
+    console.warn(`[migrate] WARN: ${label} — ${err.message || err}`);
   } finally {
     try {
       unlinkSync(tmp);
