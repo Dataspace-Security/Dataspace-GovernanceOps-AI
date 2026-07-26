@@ -218,6 +218,23 @@ CREATE UNIQUE INDEX "PaymentEvent_razorpayEventId_key"
 CREATE INDEX "idx_paymentevent_payment" ON "PaymentEvent"("paymentId");
 `, 'table: PaymentEvent');
 
+// FrameworkEntitlement table
+runSql(`
+CREATE TABLE IF NOT EXISTS "FrameworkEntitlement" (
+  id TEXT NOT NULL DEFAULT gen_random_uuid()::text,
+  "orgId" TEXT NOT NULL,
+  "frameworkKey" TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'purchase',
+  status TEXT NOT NULL DEFAULT 'active',
+  "expiresAt" TIMESTAMP,
+  "createdAt" TIMESTAMP NOT NULL DEFAULT current_timestamp,
+  CONSTRAINT "FrameworkEntitlement_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX "FrameworkEntitlement_org_fw_key"
+  ON "FrameworkEntitlement"("orgId", "frameworkKey");
+CREATE INDEX "idx_frameworkentitlement_org" ON "FrameworkEntitlement"("orgId");
+`, 'table: FrameworkEntitlement');
+
 // ── Step 5: Add foreign keys ────────────────────────────────────────
 console.log('\n[migrate] Step 5/6 - adding foreign keys');
 
