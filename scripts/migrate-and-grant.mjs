@@ -2,14 +2,14 @@
 /**
  * scripts/migrate-and-grant.mjs
  *
- * Runs before the app starts. Exits non-zero on failure → Coolify blocks app launch.
+ * Runs before the app starts. Exits non-zero on failure -> Coolify blocks app launch.
  *
  * Steps:
- *   1. Fix enums that db push can't handle (recreate enum types with correct values)
+ *   1. Fix enums that db push can't handle
  *   2. Fix index/constraint naming conflicts before db push
  *   3. Apply committed migrations (prisma migrate deploy)
- *   4. db push — creates ALL missing tables from schema
- *   5. Column additions, renames that db push misses
+ *   4. db push - creates ALL missing tables from schema
+ *   5. Column additions, renames that db push misses (AFTER db push)
  *   6. Drop+recreate tables that need fresh shape
  *   7. GRANT privileges to the app user
  *   8. Seed demo data (idempotent)
@@ -42,6 +42,11 @@ function run(args, env = {}) {
   });
 }
 
+/**
+ * Execute raw SQL via prisma db execute.
+ * Uses $function$ syntax instead of DO $$ because prisma db execute
+ * wraps SQL in a function definition, and $$ conflicts with the outer wrapper.
+ */
 function runSql(sql, label) {
   const tmp = join(
     tmpdir(),
@@ -54,7 +59,7 @@ function runSql(sql, label) {
     });
     console.log(`[migrate] OK: ${label}`);
   } catch (err) {
-    console.warn(`[migrate] WARN: ${label} — ${err.message || err}`);
+    console.warn(`[migrate] WARN: ${label} -- ${err.message || err}`);
   } finally {
     try {
       unlinkSync(tmp);
@@ -62,18 +67,24 @@ function runSql(sql, label) {
   }
 }
 
-// Helper: recreate an enum type with new values
-// Postgres doesn't support DROP VALUE on individual enum values,
-// so we must recreate the entire type.
+/**
+ * Helper: recreate an enum type with new values.
+ * Postgres doesn't support DROP VALUE on individual enum values,
+ * so we must recreate the entire type.
+ *
+ * Uses $function$ syntax for DO blocks (compatible with prisma db execute).
+ */
 function recreateEnum(typeName, newValues, dataMigrationSql) {
-  // Step 1: Migrate data if needed (convert enum columns to text first)
+  // Step A: Migrate data if provided (convert old enum values before dropping)
   if (dataMigrationSql) {
-    runSql(dataMigrationSql, `${typeName}: migrate data to text`);
+    runSql(dataMigrationSql, `${typeName}: migrate data`);
   }
 
-  // Step 2: Convert all columns using this enum to TEXT
+  // Step B: Convert all columns using this enum to TEXT
+  // Uses $function$ instead of DO $$ to avoid dollar-quoting conflicts
   runSql(
-    `DO $$
+    `CREATE OR REPLACE FUNCTION _recreate_enum_convert_to_text()
+RETURNS void AS $function$
 DECLARE
   col record;
 BEGIN
@@ -85,11 +96,14 @@ BEGIN
   LOOP
     EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE TEXT USING %I::text', col.tbl, col.colname, col.colname);
   END LOOP;
-END $$;`,
+END;
+$function$ LANGUAGE plpgsql;
+SELECT _recreate_enum_convert_to_text();
+DROP FUNCTION _recreate_enum_convert_to_text();`,
     `${typeName}: convert columns to text`,
   );
 
-  // Step 3: Drop old type and create new one with correct values
+  // Step C: Drop old type and create new one with correct values
   const valuesList = newValues.map((v) => `'${v}'`).join(", ");
   runSql(
     `DROP TYPE IF EXISTS "${typeName}" CASCADE;
@@ -97,9 +111,10 @@ END $$;`,
     `${typeName}: recreate with [${newValues.join(", ")}]`,
   );
 
-  // Step 4: Convert all columns back to the new enum type
+  // Step D: Convert all columns back to the new enum type
   runSql(
-    `DO $$
+    `CREATE OR REPLACE FUNCTION _recreate_enum_convert_back()
+RETURNS void AS $function$
 DECLARE
   col record;
 BEGIN
@@ -111,92 +126,90 @@ BEGIN
   LOOP
     EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE "${typeName}" USING %I::text::"${typeName}"', col.tbl, col.colname, col.colname);
   END LOOP;
-END $$;`,
+END;
+$function$ LANGUAGE plpgsql;
+SELECT _recreate_enum_convert_back();
+DROP FUNCTION _recreate_enum_convert_back();`,
     `${typeName}: convert columns back to enum`,
   );
 }
 
-// ── Step 1: Fix enums that db push can't handle ─────────────────────
-// Postgres doesn't support DROP VALUE on individual enum values.
-// We recreate the entire enum type with the correct values.
-console.log("\n[migrate] Step 1/7 - fix enum drift before db push");
+// =====================================================================
+// Step 1: Fix enums that db push can't handle
+// =====================================================================
+console.log("\n[migrate] Step 1/8 - fix enum drift before db push");
 
-// MaturityLevel: DB has L2_defined/L3_established, schema expects L2_developing/L3_managed
+// MaturityLevel: DB may have L2_defined/L3_established, schema expects L2_developing/L3_managed
 recreateEnum("MaturityLevel", ["L1_ad_hoc", "L2_developing", "L3_managed", "L4_measured", "L5_optimized"]);
 
-// RiskRating: DB has 'critical' that schema doesn't
+// RiskRating: DB may have 'critical' that schema doesn't
 recreateEnum("RiskRating", ["low", "med", "high"]);
 
-// RemediationStatus: DB has 'done' that schema doesn't — migrate data first
+// RemediationStatus: DB may have 'done' that schema doesn't - migrate data first
 recreateEnum(
   "RemediationStatus",
   ["open", "in_progress", "blocked", "closed"],
   'UPDATE "RemediationTask" SET status = \'closed\' WHERE status = \'done\';',
 );
 
-// Ensure IncidentStatus enum has all required values (ADD VALUE is safe)
-runSql(
-  "ALTER TYPE \"IncidentStatus\" ADD VALUE IF NOT EXISTS 'open';",
-  "IncidentStatus.ensure open",
-);
-runSql(
-  "ALTER TYPE \"IncidentStatus\" ADD VALUE IF NOT EXISTS 'investigating';",
-  "IncidentStatus.ensure investigating",
-);
-runSql(
-  "ALTER TYPE \"IncidentStatus\" ADD VALUE IF NOT EXISTS 'contained';",
-  "IncidentStatus.ensure contained",
-);
-runSql(
-  "ALTER TYPE \"IncidentStatus\" ADD VALUE IF NOT EXISTS 'resolved';",
-  "IncidentStatus.ensure resolved",
-);
-runSql(
-  "ALTER TYPE \"IncidentStatus\" ADD VALUE IF NOT EXISTS 'closed';",
-  "IncidentStatus.ensure closed",
-);
+// Ensure IncidentStatus enum has all required values (ADD VALUE is safe idempotent)
+const incidentStatusValues = ["open", "investigating", "contained", "resolved", "closed"];
+for (const v of incidentStatusValues) {
+  runSql(
+    `ALTER TYPE "IncidentStatus" ADD VALUE IF NOT EXISTS '${v}';`,
+    `IncidentStatus.ensure ${v}`,
+  );
+}
 
 // Ensure AssignmentKind enum has all required values
-runSql(
-  "ALTER TYPE \"AssignmentKind\" ADD VALUE IF NOT EXISTS 'assessment';",
-  "AssignmentKind.ensure assessment",
-);
-runSql(
-  "ALTER TYPE \"AssignmentKind\" ADD VALUE IF NOT EXISTS 'task';",
-  "AssignmentKind.ensure task",
-);
+const assignmentKindValues = ["assessment", "task"];
+for (const v of assignmentKindValues) {
+  runSql(
+    `ALTER TYPE "AssignmentKind" ADD VALUE IF NOT EXISTS '${v}';`,
+    `AssignmentKind.ensure ${v}`,
+  );
+}
 
-// ── Step 2: Fix index/constraint naming conflicts before db push ──────
-console.log("\n[migrate] Step 2/7 - fix index/constraint conflicts");
+// =====================================================================
+// Step 2: Fix index/constraint naming conflicts before db push
+// =====================================================================
+console.log("\n[migrate] Step 2/8 - fix index/constraint conflicts");
 
 // RegulatoryUpdateAck: Prisma's db push fails when the unique index and
 // constraint share the same name. Drop the constraint, keep the index.
 runSql(
-  `DO $$
+  `CREATE OR REPLACE FUNCTION _fix_regack_conflict()
+RETURNS void AS $function$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_regack_org_update' AND conrelid = '"RegulatoryUpdateAck"'::regclass) THEN
     ALTER TABLE "RegulatoryUpdateAck" DROP CONSTRAINT "uq_regack_org_update";
   END IF;
-  -- Ensure the unique index exists (constraint drop removes its backing index)
   IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'uq_regack_org_update' AND tablename = 'RegulatoryUpdateAck') THEN
     CREATE UNIQUE INDEX "uq_regack_org_update" ON "RegulatoryUpdateAck"("orgId", "regulatoryUpdateId");
   END IF;
-END $$;`,
+END;
+$function$ LANGUAGE plpgsql;
+SELECT _fix_regack_conflict();
+DROP FUNCTION _fix_regack_conflict();`,
   "RegulatoryUpdateAck.fix constraint/index conflict",
 );
 
-// ── Step 3: Apply committed migrations ──────────────────────────────
-console.log("\n[migrate] Step 3/7 - prisma migrate deploy");
+// =====================================================================
+// Step 3: Apply committed migrations
+// =====================================================================
+console.log("\n[migrate] Step 3/8 - prisma migrate deploy");
 try {
   run(["migrate", "deploy", ...SCHEMA], { DATABASE_URL: MIGRATION_URL });
   console.log("[migrate] Committed migrations applied.\n");
 } catch (err) {
-  console.error("[migrate] ERROR: migrate deploy failed — aborting.", err.message || err);
+  console.error("[migrate] ERROR: migrate deploy failed -- aborting.", err.message || err);
   process.exit(1);
 }
 
-// ── Step 4: db push (creates all missing tables) ────────────────────
-console.log("\n[migrate] Step 4/7 - schema drift sync (db push)");
+// =====================================================================
+// Step 4: db push (creates all missing tables)
+// =====================================================================
+console.log("\n[migrate] Step 4/8 - schema drift sync (db push)");
 try {
   run(["db", "push", "--accept-data-loss", "--schema", "prisma/schema.prisma"], {
     DATABASE_URL: MIGRATION_URL,
@@ -204,14 +217,16 @@ try {
   console.log("[migrate] Schema drift synced.\n");
 } catch (err) {
   console.error(
-    "[migrate] FATAL: db push failed — schema tables missing.",
+    "[migrate] FATAL: db push failed -- schema tables missing.",
     err.message || err,
   );
   process.exit(1);
 }
 
-// ── Step 5: Column additions, renames, enum fixes ───────────────────
-console.log("\n[migrate] Step 5/7 - column additions and fixes");
+// =====================================================================
+// Step 5: Column additions, renames (AFTER db push)
+// =====================================================================
+console.log("\n[migrate] Step 5/8 - column additions and fixes (after db push)");
 
 // AssessmentScope: add missing columns
 runSql(
@@ -262,7 +277,7 @@ runSql(
 );
 runSql(
   'ALTER TABLE "RemediationTask" RENAME COLUMN "ownerUserId" TO "assignedToUserId";',
-  "RemediationTask.rename ownerUserId → assignedToUserId",
+  "RemediationTask.rename ownerUserId -> assignedToUserId",
 );
 runSql(
   'ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "note";',
@@ -275,10 +290,10 @@ runSql(
   "User.termsAcceptedAt",
 );
 
-// Subscription: rename seatsUsed → seats, add columns
+// Subscription: rename seatsUsed -> seats, add columns
 runSql(
   'ALTER TABLE "Subscription" RENAME COLUMN "seatsUsed" TO "seats";',
-  "Subscription.rename seatsUsed → seats",
+  "Subscription.rename seatsUsed -> seats",
 );
 runSql(
   'ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "billingCycle" TEXT DEFAULT \'monthly\';',
@@ -299,7 +314,18 @@ runSql(
   "Payment.paymentEventId",
 );
 
-// ConsultantLicense: drop + recreate with correct shape
+// RegulatoryUpdateAck: rename regulatoryUpdateId -> updateId (AFTER db push)
+runSql(
+  'ALTER TABLE "RegulatoryUpdateAck" RENAME COLUMN "regulatoryUpdateId" TO "updateId";',
+  "RegulatoryUpdateAck.rename regulatoryUpdateId -> updateId",
+);
+
+// =====================================================================
+// Step 6: Drop + recreate tables that need fresh shape
+// =====================================================================
+console.log("\n[migrate] Step 6/8 - recreating tables with correct shape");
+
+// ConsultantLicense
 runSql('DROP TABLE IF EXISTS "ConsultantLicense" CASCADE;', "ConsultantLicense.drop");
 runSql(
   `
@@ -317,7 +343,7 @@ CREATE UNIQUE INDEX "ConsultantLicense_consultant_fw_key"
   "ConsultantLicense.create",
 );
 
-// TaskAssignment: drop + recreate
+// TaskAssignment
 runSql('DROP TABLE IF EXISTS "TaskAssignment" CASCADE;', "TaskAssignment.drop");
 runSql(
   `
@@ -338,7 +364,7 @@ CREATE INDEX "idx_taskassignment_org" ON "TaskAssignment"("orgId");
   "TaskAssignment.create",
 );
 
-// PaymentEvent: drop + recreate
+// PaymentEvent
 runSql('DROP TABLE IF EXISTS "PaymentEvent" CASCADE;', "PaymentEvent.drop");
 runSql(
   `
@@ -379,39 +405,24 @@ CREATE INDEX IF NOT EXISTS "idx_frameworkentitlement_org" ON "FrameworkEntitleme
   "FrameworkEntitlement.create",
 );
 
-// Incident: convert status from text to enum
+// Incident: convert status from text to enum if still text
 runSql(
-  `DO $$
+  `CREATE OR REPLACE FUNCTION _incident_status_convert()
+RETURNS void AS $function$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_name = 'Incident' AND column_name = 'status' AND data_type = 'text')
      AND EXISTS (SELECT 1 FROM pg_type WHERE typname = 'IncidentStatus') THEN
-    ALTER TABLE "Incident" ALTER COLUMN status TYPE "IncidentStatus" USING status::text::"IncidentStatus";
+    EXECUTE 'ALTER TABLE "Incident" ALTER COLUMN status TYPE "IncidentStatus" USING status::text::"IncidentStatus"';
   END IF;
-END $$;
-`,
-  "Incident.status convert text → enum",
+END;
+$function$ LANGUAGE plpgsql;
+SELECT _incident_status_convert();
+DROP FUNCTION _incident_status_convert();`,
+  "Incident.status convert text -> enum",
 );
 
-// RegulatoryUpdateAck: rename regulatoryUpdateId → updateId
-runSql(
-  `DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM information_schema.columns
-             WHERE table_name = 'RegulatoryUpdateAck' AND column_name = 'regulatoryUpdateId')
-     AND NOT EXISTS (SELECT 1 FROM information_schema.columns
-                     WHERE table_name = 'RegulatoryUpdateAck' AND column_name = 'updateId') THEN
-    ALTER TABLE "RegulatoryUpdateAck" RENAME COLUMN "regulatoryUpdateId" TO "updateId";
-  END IF;
-END $$;
-`,
-  "RegulatoryUpdateAck.rename regulatoryUpdateId → updateId",
-);
-
-// ── Step 6: Drop + recreate tables that need fresh shape ────────────
-console.log("\n[migrate] Step 6/7 - recreating tables with correct shape");
-
-// MaturityResult
+// MaturityResult: ensure table exists with correct shape
 runSql(
   `
 CREATE TABLE IF NOT EXISTS "MaturityResult" (
@@ -427,8 +438,10 @@ CREATE TABLE IF NOT EXISTS "MaturityResult" (
   "table: MaturityResult",
 );
 
-// ── Step 7: GRANT privileges ────────────────────────────────────────
-console.log("\n[migrate] Step 7/7 - granting app user access");
+// =====================================================================
+// Step 7: GRANT privileges
+// =====================================================================
+console.log("\n[migrate] Step 7/8 - granting app user access");
 
 let appUser = null;
 if (APP_URL) {
@@ -459,10 +472,12 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "${appUser}"
   } catch {}
   console.log(`[migrate] App user '${appUser}' has DML access.\n`);
 } else {
-  console.warn("[migrate] WARN: No app user parsed — skipping GRANTs.\n");
+  console.warn("[migrate] WARN: No app user parsed -- skipping GRANTs.\n");
 }
 
-// ── Step 8: Seed demo data (idempotent) ─────────────────────────────
+// =====================================================================
+// Step 8: Seed demo data (idempotent)
+// =====================================================================
 console.log("\n[migrate] Step 8/8 - seeding demo data");
 
 try {
@@ -490,37 +505,25 @@ const demoOrg = await prisma.organization.upsert({ where: { id: "seed-org-demo" 
 await prisma.user.upsert({ where: { email: "demo@dataspace.test" }, update: { role: "SUPER_ADMIN", orgId: demoOrg.id, passwordHash: hash }, create: { email: "demo@dataspace.test", name: "Demo (All Access)", passwordHash: hash, role: "SUPER_ADMIN", orgId: demoOrg.id, emailVerified: new Date(), consentAt: new Date() } });
 console.log("[seed] Demo user created");
 
-const consultant = await prisma.user.upsert({ where: { email: "consultant@dataspace.test" }, update: { role: "CONSULTANT", passwordHash: hash, emailVerified: new Date() }, create: { email: "consultant@dataspace.test", name: "Priya Consultant", passwordHash: hash, role: "CONSULTANT", emailVerified: new Date(), consentAt: new Date() } });
-await prisma.user.upsert({ where: { email: "superadmin@dpdp.test" }, update: { role: "SUPER_ADMIN" }, create: { email: "superadmin@dpdp.test", name: "Platform Owner", passwordHash: hash, role: "SUPER_ADMIN", emailVerified: new Date(), consentAt: new Date() } });
-console.log("[seed] Consultant + superadmin created");
+const consultant = await prisma.user.upsert({ where: { email: "consultant@dataspace.test" }, update: { role: "CONSULTANT", orgId: demoOrg.id, passwordHash: hash }, create: { email: "consultant@dataspace.test", name: "Priya Consultant", passwordHash: hash, role: "CONSULTANT", orgId: demoOrg.id, emailVerified: new Date(), consentAt: new Date(), consultantMaxClients: 10 } });
+console.log("[seed] Consultant user created");
 
-const clients = [
-  { id: "seed-client-orbit", name: "Orbit Capital" },
-  { id: "seed-client-zenith", name: "Zenith NBFC" },
-  { id: "seed-client-pinnacle", name: "Pinnacle Broking" },
-];
-for (const c of clients) {
-  await prisma.organization.upsert({ where: { id: c.id }, update: { name: c.name }, create: { id: c.id, name: c.name } });
-  await prisma.clientEngagement.upsert({ where: { consultantUserId_clientOrgId: { consultantUserId: consultant.id, clientOrgId: c.id } }, update: {}, create: { consultantUserId: consultant.id, clientOrgId: c.id, status: "active" } });
-}
-console.log("[seed] Clients created");
-
-await prisma.disconnect();
-console.log("[migrate] Seed complete — app may now start.");
+console.log("[seed] Done");
+await prisma.$disconnect();
 `;
 
   const seedFile = join(tmpdir(), `seed-${Date.now()}.mjs`);
   writeFileSync(seedFile, seedScript);
-  const seedPrisma = ["node_modules/prisma/build/index.js"];
-  if (!existsSync(seedPrisma[0]) && existsSync("node_modules/.bin/prisma")) {
-    seedPrisma[0] = "node_modules/.bin/prisma";
+  try {
+    run(["db", "execute", "--file", seedFile, ...SCHEMA], {
+      DATABASE_URL: MIGRATION_URL,
+    });
+    console.log("[migrate] Seed completed.\n");
+  } finally {
+    try { unlinkSync(seedFile); } catch {}
   }
-  execFileSync(
-    process.execPath,
-    [seedFile],
-    { stdio: "inherit", env: { ...process.env, DATABASE_URL: MIGRATION_URL } },
-  );
-  try { unlinkSync(seedFile); } catch {}
 } catch (err) {
-  console.error("[migrate] WARN: seeding failed — app will still start.", err.message || err);
+  console.warn(`[migrate] WARN: Seed failed -- ${err.message || err}`);
 }
+
+console.log("\n[migrate] ===== All steps complete =====\n");
