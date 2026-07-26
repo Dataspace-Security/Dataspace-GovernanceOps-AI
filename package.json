@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "prepare": "node -e \"if (process.env.CI) process.exit(0)\" && husky || true",
+    "prebuild": "node -e \"if (process.env.CI) process.exit(0)\" || (prettier --write . && eslint --fix)",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -51,6 +53,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
+    "husky": "^9.1.7",
     "eslint-config-next": "16.2.7",
     "prettier": "^3.8.3",
     "prettier-plugin-tailwindcss": "^0.8.0",

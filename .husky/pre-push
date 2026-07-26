@@ -1,0 +1,56 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+echo ""
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo "  🔧  Auto-fixing then verifying before push..."
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo ""
+
+# 1. Auto-format with Prettier (write, not just check)
+echo "▶  Auto-formatting with Prettier..."
+npx prettier --write . || {
+  echo "❌  Prettier failed to format. Check for syntax errors."
+  exit 1
+}
+
+# 2. Auto-fix linting issues with ESLint
+echo "▶  Auto-fixing lint issues..."
+npx eslint --fix || {
+  echo ""
+  echo "❌  ESLint has errors that cannot be auto-fixed."
+  echo "    Review the errors above and fix them manually."
+  exit 1
+}
+
+# 3. Stage any files that were auto-fixed/formatted
+CHANGED=$(git diff --name-only)
+if [ -n "$CHANGED" ]; then
+  echo ""
+  echo "ℹ️   The following files were auto-fixed and staged:"
+  echo "$CHANGED" | sed 's/^/    /'
+  git add -u
+  echo ""
+fi
+
+# 4. TypeScript type check (cannot be auto-fixed)
+echo "▶  Type check..."
+npx tsc --noEmit || {
+  echo ""
+  echo "❌  TypeScript errors found. Fix them before pushing."
+  exit 1
+}
+
+# 5. Unit tests (cannot be auto-fixed)
+echo "▶  Unit tests..."
+npx vitest run || {
+  echo ""
+  echo "❌  Unit tests failed. Fix them before pushing."
+  exit 1
+}
+
+echo ""
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo "  ✅  All checks passed — pushing to GitHub."
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo ""
