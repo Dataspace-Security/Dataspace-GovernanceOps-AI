@@ -164,6 +164,19 @@ try {
 
 // ── Step 3: db push (creates all missing tables) ────────────────────
 console.log("\n[migrate] Step 3/7 - schema drift sync (db push)");
+
+// Pre-fix: rename index that conflicts with constraint name
+// Prisma's db push gets confused when index and constraint share the same name
+runSql(
+  `DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'uq_regack_org_update')
+     AND EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_regack_org_update') THEN
+    ALTER INDEX "uq_regack_org_update" RENAME TO "uq_regack_org_update_idx";
+  END IF;
+END $$;`,
+  "RegulatoryUpdateAck.rename conflicting index",
+);
 try {
   run(["db", "push", "--accept-data-loss", "--schema", "prisma/schema.prisma"], {
     DATABASE_URL: MIGRATION_URL,
