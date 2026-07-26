@@ -90,6 +90,9 @@ BEGIN
       WHEN undefined_column THEN NULL;
     END;
 
+    -- Clean up leftover from previous aborted run
+    DROP TYPE IF EXISTS "MaturityLevel_new";
+
     -- Create new enum with exactly the schema values
     EXECUTE 'CREATE TYPE "MaturityLevel_new" AS ENUM (''L1_ad_hoc'', ''L2_developing'', ''L3_managed'', ''L4_measured'', ''L5_optimized'')';
 
@@ -113,8 +116,8 @@ END $$;
 );
 
 // RiskRating: DB has 'critical' that schema doesn't — db push tries to drop it but fails
-// because the column doesn't exist yet during the ALTER COLUMN step.
-// Recreate the enum type to match schema before db push.
+// because the column reference becomes stale. Fully recreate the enum to match schema.
+// DROP TYPE IF EXISTS on _new handles aborted previous runs.
 runSql(
   `DO $$
 DECLARE
@@ -130,6 +133,9 @@ BEGIN
       WHEN undefined_table THEN NULL;
       WHEN undefined_column THEN NULL;
     END;
+
+    -- Clean up leftover from previous aborted run
+    DROP TYPE IF EXISTS "RiskRating_new";
 
     -- Create new enum with exactly the schema values
     EXECUTE 'CREATE TYPE "RiskRating_new" AS ENUM (''low'', ''med'', ''high'')';
@@ -153,14 +159,45 @@ END $$;
   "RiskRating: recreate enum with correct values",
 );
 
-// RemediationStatus: add 'closed', migrate 'done' → 'closed'
+// RemediationStatus: schema has 'open'/'closed', DB has 'open'/'done'
+// db push can't drop 'done' when data references it, so we recreate the type.
 runSql(
-  "ALTER TYPE \"RemediationStatus\" ADD VALUE IF NOT EXISTS 'closed';",
-  "RemediationStatus.add closed",
-);
-runSql(
-  'UPDATE "RemediationTask" SET status = \'closed\' WHERE status = \'done\';',
-  "RemediationTask.data migrate done→closed",
+  `DO $$
+DECLARE
+  col record;
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'RemediationStatus') THEN
+    -- Migrate old data first (non-fatal if table/column doesn't exist)
+    BEGIN
+      UPDATE "RemediationTask" SET status = 'closed' WHERE status = 'done';
+    EXCEPTION
+      WHEN undefined_table THEN NULL;
+      WHEN undefined_column THEN NULL;
+    END;
+
+    -- Clean up leftover from previous aborted run
+    DROP TYPE IF EXISTS "RemediationStatus_new";
+
+    -- Create new enum matching the schema
+    EXECUTE 'CREATE TYPE "RemediationStatus_new" AS ENUM (''open'', ''closed'')';
+
+    -- Cast all columns using the old type
+    FOR col IN
+      SELECT a.attrelid::regclass::text AS tbl, a.attname AS colname
+      FROM pg_attribute a
+      JOIN pg_type t ON a.atttypid = t.oid
+      WHERE t.typname = 'RemediationStatus' AND a.attnum > 0 AND NOT a.attisdropped
+    LOOP
+      EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE "RemediationStatus_new" USING %I::text::"RemediationStatus_new"', col.tbl, col.colname, col.colname);
+    END LOOP;
+
+    -- Drop old type and rename
+    EXECUTE 'DROP TYPE "RemediationStatus"';
+    EXECUTE 'ALTER TYPE "RemediationStatus_new" RENAME TO "RemediationStatus"';
+  END IF;
+END $$;
+`,
+  "RemediationStatus: recreate enum with correct values",
 );
 
 // Ensure IncidentStatus enum exists
