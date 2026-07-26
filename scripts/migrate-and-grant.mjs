@@ -5,13 +5,14 @@
  * Runs before the app starts. Exits non-zero on failure → Coolify blocks app launch.
  *
  * Steps:
- *   1. Fix enums that db push can't handle (rename values, drop old)
- *   2. Apply committed migrations (prisma migrate deploy)
- *   3. db push — creates ALL missing tables from schema
- *   4. Column additions, renames that db push misses
- *   5. Drop+recreate tables that need fresh shape
- *   6. GRANT privileges to the app user
- *   7. Verify: count tables vs schema models
+ *   1. Fix enums that db push can't handle (recreate enum types with correct values)
+ *   2. Fix index/constraint naming conflicts before db push
+ *   3. Apply committed migrations (prisma migrate deploy)
+ *   4. db push — creates ALL missing tables from schema
+ *   5. Column additions, renames that db push misses
+ *   6. Drop+recreate tables that need fresh shape
+ *   7. GRANT privileges to the app user
+ *   8. Seed demo data (idempotent)
  */
 
 import { execFileSync } from "node:child_process";
@@ -61,66 +62,79 @@ function runSql(sql, label) {
   }
 }
 
-function countSchemaModels() {
-  const schema = join(process.cwd(), "prisma", "schema.prisma");
-  const content = readFileSync(schema, "utf-8");
-  const matches = content.match(/^model\s+\w+/gm);
-  return matches ? matches.length : 0;
+// Helper: recreate an enum type with new values
+// Postgres doesn't support DROP VALUE on individual enum values,
+// so we must recreate the entire type.
+function recreateEnum(typeName, newValues, dataMigrationSql) {
+  // Step 1: Migrate data if needed (convert enum columns to text first)
+  if (dataMigrationSql) {
+    runSql(dataMigrationSql, `${typeName}: migrate data to text`);
+  }
+
+  // Step 2: Convert all columns using this enum to TEXT
+  runSql(
+    `DO $$
+DECLARE
+  col record;
+BEGIN
+  FOR col IN
+    SELECT a.attrelid::regclass::text AS tbl, a.attname AS colname
+    FROM pg_attribute a
+    JOIN pg_type t ON a.atttypid = t.oid
+    WHERE t.typname = '${typeName}' AND a.attnum > 0 AND NOT a.attisdropped
+  LOOP
+    EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE TEXT USING %I::text', col.tbl, col.colname, col.colname);
+  END LOOP;
+END $$;`,
+    `${typeName}: convert columns to text`,
+  );
+
+  // Step 3: Drop old type and create new one with correct values
+  const valuesList = newValues.map((v) => `'${v}'`).join(", ");
+  runSql(
+    `DROP TYPE IF EXISTS "${typeName}" CASCADE;
+     CREATE TYPE "${typeName}" AS ENUM (${valuesList});`,
+    `${typeName}: recreate with [${newValues.join(", ")}]`,
+  );
+
+  // Step 4: Convert all columns back to the new enum type
+  runSql(
+    `DO $$
+DECLARE
+  col record;
+BEGIN
+  FOR col IN
+    SELECT a.attrelid::regclass::text AS tbl, a.attname AS colname
+    FROM pg_attribute a
+    JOIN pg_type t ON a.atttypid = t.oid
+    WHERE t.typname = '${typeName}' AND a.attnum > 0 AND NOT a.attisdropped
+  LOOP
+    EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE "${typeName}" USING %I::text::"${typeName}"', col.tbl, col.colname, col.colname);
+  END LOOP;
+END $$;`,
+    `${typeName}: convert columns back to enum`,
+  );
 }
 
 // ── Step 1: Fix enums that db push can't handle ─────────────────────
-// Prisma's db push can't drop enum values that have data or default constraints.
-// We handle them here directly so db push (Step 3) sees a clean schema.
+// Postgres doesn't support DROP VALUE on individual enum values.
+// We recreate the entire enum type with the correct values.
 console.log("\n[migrate] Step 1/7 - fix enum drift before db push");
 
 // MaturityLevel: DB has L2_defined/L3_established, schema expects L2_developing/L3_managed
-// Use DO $$ blocks for safe conditional execution across all Postgres versions
-runSql(
-  `DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'L2_defined' AND enumtypid = (SELECT oid FROM pg_type WHERE typname = 'MaturityLevel')) THEN
-    ALTER TYPE "MaturityLevel" DROP VALUE 'L2_defined';
-  END IF;
-END $$;`,
-  "MaturityLevel.drop L2_defined",
-);
-runSql(
-  `DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'L3_established' AND enumtypid = (SELECT oid FROM pg_type WHERE typname = 'MaturityLevel')) THEN
-    ALTER TYPE "MaturityLevel" DROP VALUE 'L3_established';
-  END IF;
-END $$;`,
-  "MaturityLevel.drop L3_established",
-);
+recreateEnum("MaturityLevel", ["L1_ad_hoc", "L2_developing", "L3_managed", "L4_measured", "L5_optimized"]);
 
-// RiskRating: DB has 'critical' that schema doesn't — db push chokes trying to drop it
-runSql(
-  `DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'critical' AND enumtypid = (SELECT oid FROM pg_type WHERE typname = 'RiskRating')) THEN
-    ALTER TYPE "RiskRating" DROP VALUE 'critical';
-  END IF;
-END $$;`,
-  "RiskRating.drop critical",
-);
+// RiskRating: DB has 'critical' that schema doesn't
+recreateEnum("RiskRating", ["low", "med", "high"]);
 
-// RemediationStatus: DB has 'done' that schema doesn't — migrate data then drop
-runSql(
+// RemediationStatus: DB has 'done' that schema doesn't — migrate data first
+recreateEnum(
+  "RemediationStatus",
+  ["open", "in_progress", "blocked", "closed"],
   'UPDATE "RemediationTask" SET status = \'closed\' WHERE status = \'done\';',
-  "RemediationTask.data migrate done→closed",
-);
-runSql(
-  `DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'done' AND enumtypid = (SELECT oid FROM pg_type WHERE typname = 'RemediationStatus')) THEN
-    ALTER TYPE "RemediationStatus" DROP VALUE 'done';
-  END IF;
-END $$;`,
-  "RemediationStatus.drop done",
 );
 
-// Ensure IncidentStatus enum has all required values (safe ADD VALUE IF NOT EXISTS)
+// Ensure IncidentStatus enum has all required values (ADD VALUE is safe)
 runSql(
   "ALTER TYPE \"IncidentStatus\" ADD VALUE IF NOT EXISTS 'open';",
   "IncidentStatus.ensure open",
@@ -152,8 +166,27 @@ runSql(
   "AssignmentKind.ensure task",
 );
 
-// ── Step 2: Apply committed migrations ──────────────────────────────
-console.log("\n[migrate] Step 2/7 - prisma migrate deploy");
+// ── Step 2: Fix index/constraint naming conflicts before db push ──────
+console.log("\n[migrate] Step 2/7 - fix index/constraint conflicts");
+
+// RegulatoryUpdateAck: Prisma's db push fails when the unique index and
+// constraint share the same name. Drop the constraint, keep the index.
+runSql(
+  `DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_regack_org_update' AND conrelid = '"RegulatoryUpdateAck"'::regclass) THEN
+    ALTER TABLE "RegulatoryUpdateAck" DROP CONSTRAINT "uq_regack_org_update";
+  END IF;
+  -- Ensure the unique index exists (constraint drop removes its backing index)
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'uq_regack_org_update' AND tablename = 'RegulatoryUpdateAck') THEN
+    CREATE UNIQUE INDEX "uq_regack_org_update" ON "RegulatoryUpdateAck"("orgId", "regulatoryUpdateId");
+  END IF;
+END $$;`,
+  "RegulatoryUpdateAck.fix constraint/index conflict",
+);
+
+// ── Step 3: Apply committed migrations ──────────────────────────────
+console.log("\n[migrate] Step 3/7 - prisma migrate deploy");
 try {
   run(["migrate", "deploy", ...SCHEMA], { DATABASE_URL: MIGRATION_URL });
   console.log("[migrate] Committed migrations applied.\n");
@@ -162,21 +195,8 @@ try {
   process.exit(1);
 }
 
-// ── Step 3: db push (creates all missing tables) ────────────────────
-console.log("\n[migrate] Step 3/7 - schema drift sync (db push)");
-
-// Pre-fix: rename index that conflicts with constraint name
-// Prisma's db push gets confused when index and constraint share the same name
-runSql(
-  `DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'uq_regack_org_update')
-     AND EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_regack_org_update') THEN
-    ALTER INDEX "uq_regack_org_update" RENAME TO "uq_regack_org_update_idx";
-  END IF;
-END $$;`,
-  "RegulatoryUpdateAck.rename conflicting index",
-);
+// ── Step 4: db push (creates all missing tables) ────────────────────
+console.log("\n[migrate] Step 4/7 - schema drift sync (db push)");
 try {
   run(["db", "push", "--accept-data-loss", "--schema", "prisma/schema.prisma"], {
     DATABASE_URL: MIGRATION_URL,
@@ -190,8 +210,8 @@ try {
   process.exit(1);
 }
 
-// ── Step 4: Column additions, renames, enum fixes ───────────────────
-console.log("\n[migrate] Step 4/7 - column additions and fixes");
+// ── Step 5: Column additions, renames, enum fixes ───────────────────
+console.log("\n[migrate] Step 5/7 - column additions and fixes");
 
 // AssessmentScope: add missing columns
 runSql(
@@ -388,10 +408,10 @@ END $$;
   "RegulatoryUpdateAck.rename regulatoryUpdateId → updateId",
 );
 
-// ── Step 5: Drop + recreate tables that need fresh shape ────────────
-console.log("\n[migrate] Step 5/7 - recreating tables with correct shape");
+// ── Step 6: Drop + recreate tables that need fresh shape ────────────
+console.log("\n[migrate] Step 6/7 - recreating tables with correct shape");
 
-// MaturityResult (depends on MaturityLevel enum which was fixed in Step 1)
+// MaturityResult
 runSql(
   `
 CREATE TABLE IF NOT EXISTS "MaturityResult" (
@@ -407,24 +427,8 @@ CREATE TABLE IF NOT EXISTS "MaturityResult" (
   "table: MaturityResult",
 );
 
-// Migrate MaturityResult data now that the table exists
-runSql(
-  'UPDATE "MaturityResult" SET "maturityLevel" = \'L2_developing\' WHERE "maturityLevel" = \'L2_defined\';',
-  "MaturityResult.data migrate L2_defined → L2_developing",
-);
-runSql(
-  'UPDATE "MaturityResult" SET "maturityLevel" = \'L3_managed\' WHERE "maturityLevel" = \'L3_established\';',
-  "MaturityResult.data migrate L3_established → L3_managed",
-);
-
-// Migrate RemediationTask data
-runSql(
-  'UPDATE "RemediationTask" SET status = \'closed\' WHERE status = \'done\';',
-  "RemediationTask.data migrate done→closed",
-);
-
-// ── Step 6: GRANT privileges ────────────────────────────────────────
-console.log("\n[migrate] Step 6/7 - granting app user access");
+// ── Step 7: GRANT privileges ────────────────────────────────────────
+console.log("\n[migrate] Step 7/7 - granting app user access");
 
 let appUser = null;
 if (APP_URL) {
@@ -458,8 +462,8 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "${appUser}"
   console.warn("[migrate] WARN: No app user parsed — skipping GRANTs.\n");
 }
 
-// ── Step 7: Seed demo data (idempotent) ─────────────────────────────
-console.log("\n[migrate] Step 7/7 - seeding demo data");
+// ── Step 8: Seed demo data (idempotent) ─────────────────────────────
+console.log("\n[migrate] Step 8/8 - seeding demo data");
 
 try {
   const seedScript = `
