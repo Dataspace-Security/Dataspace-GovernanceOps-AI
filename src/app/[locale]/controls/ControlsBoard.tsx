@@ -170,7 +170,7 @@ export function ControlsBoard({
         </div>
         {/* Export the full control library (server-scoped to this framework —
             not the client-side filters), matching the register CSV exports. */}
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- CSV download */}
+        {}
         <a
           href={`/api/controls-export?framework=${encodeURIComponent(framework)}`}
           className="border-border hover:bg-surface-muted ml-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold"

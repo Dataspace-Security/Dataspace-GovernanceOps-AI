@@ -33,7 +33,7 @@ export function ConsultantOnboard({
     try {
       const res = await fetch("/api/consultant/clients", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ name }),
       });

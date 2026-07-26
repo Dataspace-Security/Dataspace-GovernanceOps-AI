@@ -62,9 +62,9 @@ export async function setConsent(
  * Seed a user's initial consent records (called at signup).
  * Returns { ok: true } on success, or { ok: false; reason } on failure.
  */
-export async function recordInitialConsent(userId: string): Promise<
-  { ok: true } | { ok: false; reason: string }
-> {
+export async function recordInitialConsent(
+  userId: string,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
   const purposes = await prisma.consentPurpose.findMany({
     where: { required: true },
   });

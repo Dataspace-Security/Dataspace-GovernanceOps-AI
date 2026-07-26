@@ -97,12 +97,7 @@ export function Button({
 
 /* ── Badge / pill ───────────────────────────────────── */
 type BadgeVariant =
-  | "default"
-  | "popular"
-  | "neutral"
-  | "success"
-  | "warning"
-  | "danger";
+  "default" | "popular" | "neutral" | "success" | "warning" | "danger";
 
 const badgeVariants: Record<BadgeVariant, string> = {
   default: "bg-accent text-accent-foreground",

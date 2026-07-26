@@ -59,7 +59,7 @@ export function IsoSoaSnapshotsConsole({
     setBusy(true);
     const res = await fetch("/api/iso/soa/snapshots", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ label: label || null }),
     });

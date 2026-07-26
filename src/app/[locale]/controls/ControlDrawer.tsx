@@ -65,7 +65,7 @@ export function ControlDrawer({
     try {
       const r = await fetch("/api/controls/ownership", {
         method: "PATCH",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           controlId: card.controlId,

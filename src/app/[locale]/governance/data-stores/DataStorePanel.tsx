@@ -71,7 +71,7 @@ export function DataStorePanel({ stores }: { stores: Store[] }) {
     try {
       const res = await fetch("/api/data-stores", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: form.name,

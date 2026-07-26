@@ -72,10 +72,7 @@ export function suggestReportingAuthority(reType: string): ReportingAuthority {
 
 /** Display state of a submission, including derived "overdue". */
 export type SubmissionState =
-  | "pending"
-  | "submitted"
-  | "acknowledged"
-  | "overdue";
+  "pending" | "submitted" | "acknowledged" | "overdue";
 
 export function submissionState(
   s: { status: SubmissionStatus; dueAt: Date | null },

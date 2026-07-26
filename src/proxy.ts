@@ -104,16 +104,13 @@ export default async function proxy(req: NextRequest) {
     const ip = clientIp(req);
     const rl = apiRateLimit(ip);
     if (!rl.ok) {
-      return new NextResponse(
-        JSON.stringify({ error: "Too many requests" }),
-        {
-          status: 429,
-          headers: {
-            "Content-Type": "application/json",
-            "Retry-After": String(rl.retryAfter),
-          },
+      return new NextResponse(JSON.stringify({ error: "Too many requests" }), {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+          "Retry-After": String(rl.retryAfter),
         },
-      );
+      });
     }
   }
 
@@ -122,9 +119,7 @@ export default async function proxy(req: NextRequest) {
   // csrf) are exempt — NextAuth handles its own CSRF for those routes.
   // All other API routes require the double-submit X-CSRF-Token header.
   if (isApi) {
-    const authPrefix = pathname
-      .replace(/^\/api\/auth\//, "")
-      .split("/")[0];
+    const authPrefix = pathname.replace(/^\/api\/auth\//, "").split("/")[0];
     if (!AUTH_ROUTE_PREFIXES.has(authPrefix)) {
       const csrfError = await validateApiCsrf(req);
       if (csrfError) return csrfError;

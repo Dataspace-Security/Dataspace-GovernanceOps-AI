@@ -20,10 +20,7 @@ export { cciBand } from "./cci";
 export type CciFilingMethod = "third_party" | "self";
 
 export type CciFilingStatus =
-  | "planned"
-  | "assessed"
-  | "it_committee_approved"
-  | "submitted";
+  "planned" | "assessed" | "it_committee_approved" | "submitted";
 
 export const CCI_FILING_STATUS_ORDER: CciFilingStatus[] = [
   "planned",

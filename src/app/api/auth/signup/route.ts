@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { signupSchema, validateOrgName, isPasswordBreached } from "@/lib/validation";
+import {
+  signupSchema,
+  validateOrgName,
+  isPasswordBreached,
+} from "@/lib/validation";
 import { emailEnabled, sendEmail, verificationEmail } from "@/lib/mail";
 import { recordInitialConsent } from "@/lib/consent";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
@@ -40,7 +44,10 @@ export async function POST(req: Request) {
   const orgNameError = validateOrgName(data.orgName);
   if (orgNameError) {
     return NextResponse.json(
-      { error: "Validation failed", issues: { fieldErrors: { orgName: [orgNameError] } } },
+      {
+        error: "Validation failed",
+        issues: { fieldErrors: { orgName: [orgNameError] } },
+      },
       { status: 422 },
     );
   }
@@ -129,9 +136,11 @@ export async function POST(req: Request) {
   // Issue a CSRF cookie so subsequent state-changing requests (assessments,
   // org settings, etc.) can participate in the double-submit pattern without
   // depending on the Proxy to inject one.
-  const csrfResponse = NextResponse.json(
-    { ok: true, verified: autoVerify, role: user.role },
-  );
+  const csrfResponse = NextResponse.json({
+    ok: true,
+    verified: autoVerify,
+    role: user.role,
+  });
   setCsrfCookie(csrfResponse, generateCsrfToken());
   return csrfResponse;
 }

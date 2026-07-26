@@ -37,7 +37,7 @@ function ConfigCard({ summary }: { summary: ConsentManagerSummary }) {
     try {
       const res = await fetch("/api/governance/consent-manager", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider,
@@ -65,7 +65,7 @@ function ConfigCard({ summary }: { summary: ConsentManagerSummary }) {
     try {
       const res = await fetch("/api/governance/consent-manager", {
         method: "DELETE",
-          credentials: "include",
+        credentials: "include",
       });
       if (!res.ok) throw new Error("Failed");
       toast.success("Secret cleared");

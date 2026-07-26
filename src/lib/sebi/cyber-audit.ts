@@ -92,9 +92,7 @@ export function cyberAuditPeriodicity(
 
 /** Table 23 reporting authority. */
 export type ReportingAuthority =
-  | "stock_exchanges_depositories"
-  | "basl"
-  | "sebi";
+  "stock_exchanges_depositories" | "basl" | "sebi";
 
 export const REPORTING_AUTHORITY_LABEL: Record<ReportingAuthority, string> = {
   stock_exchanges_depositories: "Stock Exchanges / Depositories",

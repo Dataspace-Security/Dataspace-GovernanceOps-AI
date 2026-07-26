@@ -35,9 +35,7 @@ export function rateLimit(
 }
 
 /** Global API rate limit (called from middleware). */
-export function apiRateLimit(
-  ip: string,
-): { ok: boolean; retryAfter: number } {
+export function apiRateLimit(ip: string): { ok: boolean; retryAfter: number } {
   return bump(apiBuckets, ip, API_LIMIT, API_WINDOW_MS);
 }
 

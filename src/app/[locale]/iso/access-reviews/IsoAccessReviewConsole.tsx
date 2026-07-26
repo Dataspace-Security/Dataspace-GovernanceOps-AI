@@ -69,7 +69,7 @@ export function IsoAccessReviewConsole({
     setError(null);
     const res = await fetch("/api/iso/access-reviews", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         name,

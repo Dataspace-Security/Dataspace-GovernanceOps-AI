@@ -33,7 +33,7 @@ export function TrustShareControl({
     try {
       const res = await fetch("/api/trust-share", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled: nextEnabled, sections: nextSections }),
       });

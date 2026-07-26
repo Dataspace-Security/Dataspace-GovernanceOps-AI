@@ -214,7 +214,7 @@ export function AssessmentView({
     mutate(() =>
       fetch("/api/compliance/item", {
         method: "PATCH",
-          credentials: "include",
+        credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ itemId, status }),
       }),

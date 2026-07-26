@@ -50,7 +50,7 @@ export function AuditPackShareManager({
     try {
       const res = await fetch("/api/audit-pack-share", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           label: label.trim() || "Audit pack",
@@ -73,7 +73,7 @@ export function AuditPackShareManager({
     try {
       const res = await fetch("/api/audit-pack-share", {
         method: "PATCH",
-          credentials: "include",
+        credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ id, action }),
       });

@@ -52,8 +52,7 @@ export async function POST(req: Request) {
   }
   const { reType, reCategory, notes, override } = parsed.data;
   const thresholds = parsed.data.thresholds as
-    | Prisma.InputJsonValue
-    | undefined;
+    Prisma.InputJsonValue | undefined;
 
   // Only admins may stamp an override; everyone else self-declares.
   const isAdmin = hasRole(user.role, "ADMIN");

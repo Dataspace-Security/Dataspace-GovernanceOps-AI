@@ -156,7 +156,7 @@ export function NewAssessmentWizard({
     try {
       const profileRes = await fetch("/api/compliance/profile", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           name,
@@ -175,7 +175,7 @@ export function NewAssessmentWizard({
 
       const aRes = await fetch("/api/compliance/assessment", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           profileId,

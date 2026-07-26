@@ -40,7 +40,11 @@ async function isTokenRevoked(jti: string | undefined): Promise<boolean> {
   return row.expiresAt > new Date();
 }
 
-async function revokeToken(jti: string, userId: string, expiresAtMs: number): Promise<void> {
+async function revokeToken(
+  jti: string,
+  userId: string,
+  expiresAtMs: number,
+): Promise<void> {
   await prisma.revokedToken
     .upsert({
       where: { jti },

@@ -101,4 +101,3 @@ function timingSafeEqual(a: string, b: string) {
   if (ba.length !== bb.length) return false;
   return crypto.timingSafeEqual(ba, bb);
 }
-

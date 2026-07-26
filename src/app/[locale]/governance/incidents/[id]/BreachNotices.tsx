@@ -37,7 +37,7 @@ export function BreachNotices({
     try {
       const res = await fetch("/api/governance/breach", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ incidentId, kind }),
       });

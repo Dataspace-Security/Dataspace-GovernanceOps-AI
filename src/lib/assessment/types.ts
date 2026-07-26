@@ -15,11 +15,7 @@ export type RiskRating = "high" | "med" | "low";
 export type Priority = "critical" | "high" | "med" | "low";
 export type EffortLevel = "low" | "med" | "high";
 export type MaturityLevel =
-  | "L1_ad_hoc"
-  | "L2_developing"
-  | "L3_managed"
-  | "L4_measured"
-  | "L5_optimized";
+  "L1_ad_hoc" | "L2_developing" | "L3_managed" | "L4_measured" | "L5_optimized";
 
 /** Normalised flags the rule engine evaluates (derived from CompanyProfile). */
 export type ProfileFlags = {
@@ -39,8 +35,7 @@ export type ProfileFlags = {
 };
 
 export type ApplicabilityRule =
-  | { always: true }
-  | { when: Record<string, boolean> };
+  { always: true } | { when: Record<string, boolean> };
 
 /** A control as the engine needs it (framework-generic). */
 export type EngineControl = {

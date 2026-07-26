@@ -65,7 +65,7 @@ export function ExceptionRegister({ rows }: { rows: ExceptionRow[] }) {
     try {
       const res = await fetch("/api/sebi/exceptions", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: title.trim(),

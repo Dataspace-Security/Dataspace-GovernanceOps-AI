@@ -68,9 +68,7 @@ export function corsPreflight(origin: string): NextResponse {
     status: 204,
     headers: {
       ...headers,
-      ...(isExplicit
-        ? { "Access-Control-Allow-Credentials": "true" }
-        : {}),
+      ...(isExplicit ? { "Access-Control-Allow-Credentials": "true" } : {}),
     },
   });
 }

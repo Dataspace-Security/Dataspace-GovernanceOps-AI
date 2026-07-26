@@ -61,20 +61,14 @@ export async function requireRole(min: Role) {
  */
 export function withApiAuth<T extends unknown[]>(
   min: Role,
-  handler: (
-    req: Request,
-    ...rest: T
-  ) => Promise<Response> | Response,
+  handler: (req: Request, ...rest: T) => Promise<Response> | Response,
   opts: { allowNoOrg?: boolean } = {},
 ) {
   return async (req: Request, ...rest: T) => {
     try {
       const user = await requireRole(min);
       if (!opts.allowNoOrg && !user.orgId && min !== "VISITOR") {
-        return NextResponse.json(
-          { error: "No organisation" },
-          { status: 400 },
-        );
+        return NextResponse.json({ error: "No organisation" }, { status: 400 });
       }
       return await handler(req, ...rest);
     } catch (e) {

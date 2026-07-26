@@ -26,10 +26,11 @@ export function WorkspaceHubTabs() {
       .filter(
         (tab) => pathname === tab.href || pathname.startsWith(tab.href + "/"),
       )
-      .reduce<
-        string | null
-      >((best, tab) => (!best || tab.href.length > best.length ? tab.href : best), null) ??
-    null;
+      .reduce<string | null>(
+        (best, tab) =>
+          !best || tab.href.length > best.length ? tab.href : best,
+        null,
+      ) ?? null;
 
   return (
     <nav

@@ -67,7 +67,9 @@ function checkAll(envLabel: string): void {
 
   const errors: string[] = [];
   if (missing.length > 0) {
-    errors.push(`Missing required env vars in ${envLabel}: ${missing.join(", ")}`);
+    errors.push(
+      `Missing required env vars in ${envLabel}: ${missing.join(", ")}`,
+    );
   }
   if (placeholder.length > 0) {
     errors.push(
@@ -86,8 +88,6 @@ function checkAll(envLabel: string): void {
   }
 
   // Safe: envSummary() masks secrets.
-  // eslint-disable-next-line no-console
+
   console.log("[STARTUP] Environment validation passed");
 }
-
-

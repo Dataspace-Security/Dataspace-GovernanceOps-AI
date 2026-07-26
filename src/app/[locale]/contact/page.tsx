@@ -29,7 +29,7 @@ export default function ContactPage() {
     setLoading(true);
     const res = await fetch("/api/contact", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(form),
     });

@@ -45,7 +45,7 @@ export function AuditorManager({ auditors }: { auditors: Auditor[] }) {
     setCred(null);
     const res = await fetch("/api/admin/auditors", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email, name: name || undefined, frameworks }),
     });

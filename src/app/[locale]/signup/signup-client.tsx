@@ -40,7 +40,7 @@ export function SignupClient() {
     setLoading(true);
     const res = await fetch("/api/auth/signup", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(form),
     });
@@ -51,8 +51,7 @@ export function SignupClient() {
       // Surface the first field-level validation message (breached password,
       // reserved org name, etc.) when the API returns structured issues.
       const fieldErrors = data.issues?.fieldErrors as
-        | Record<string, string[]>
-        | undefined;
+        Record<string, string[]> | undefined;
       const firstFieldError = fieldErrors
         ? Object.values(fieldErrors).flat()[0]
         : undefined;

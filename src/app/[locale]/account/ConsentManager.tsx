@@ -16,7 +16,7 @@ export function ConsentManager({ initial }: { initial: ConsentState[] }) {
     setPending(key);
     const res = await fetch("/api/account/consent", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ purposeKey: key, granted }),
     });

@@ -92,7 +92,10 @@ export async function POST(req: Request) {
 
   // Resolve org name for the email.
   const org = orgId
-    ? await prisma.organization.findUnique({ where: { id: orgId }, select: { name: true } })
+    ? await prisma.organization.findUnique({
+        where: { id: orgId },
+        select: { name: true },
+      })
     : null;
 
   // Send the team invitation email (best-effort — user is already created).

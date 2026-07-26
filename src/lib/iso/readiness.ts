@@ -2,10 +2,7 @@
 // implementation and SoA completeness into Stage 1 / Stage 2 readiness bands.
 
 export type ReadinessBand =
-  | "not_ready"
-  | "developing"
-  | "nearly_ready"
-  | "ready";
+  "not_ready" | "developing" | "nearly_ready" | "ready";
 
 /** Human labels for the readiness bands (shared by the dashboard + report). */
 export const BAND_LABEL: Record<ReadinessBand, string> = {

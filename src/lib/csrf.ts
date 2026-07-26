@@ -82,9 +82,10 @@ export function getCsrfToken(request: Request): string | null {
 }
 
 /** Validate that the request carries a valid CSRF token. */
-export function validateCsrf(
-  request: Request,
-): { ok: boolean; error?: string } {
+export function validateCsrf(request: Request): {
+  ok: boolean;
+  error?: string;
+} {
   if (isSafeMethod(request.method)) {
     return { ok: true };
   }

@@ -24,7 +24,7 @@ export function IsoMrPackDraft() {
     try {
       const res = await fetch("/api/iso/management-review/ai-draft", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
       });
       const b = await res.json().catch(() => null);
       if (!res.ok) {

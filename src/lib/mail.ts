@@ -3,7 +3,8 @@
 // Replaces the previous Resend-based implementation.
 
 const ZEPTOMAIL_API_KEY = process.env.ZEPTOMAIL_API_KEY;
-const EMAIL_FROM = process.env.EMAIL_FROM ?? "Dataspace GovernanceOps AI <noreply@example.com>";
+const EMAIL_FROM =
+  process.env.EMAIL_FROM ?? "Dataspace GovernanceOps AI <noreply@example.com>";
 const ZEPTOMAIL_BASE =
   process.env.ZEPTOMAIL_URL ??
   "https://apiv2.zeptomail.in/zoho/zeptomail/1.0.0";
@@ -30,7 +31,11 @@ async function zeptoMailSend(
     : [{ email_address: { address: to } }];
 
   // Parse the from address to extract name + email for ZeptoMail's format.
-  const fromMatch = EMAIL_FROM.match(/^(.+?)\s*<(.+?)>$/) || [null, EMAIL_FROM, ""];
+  const fromMatch = EMAIL_FROM.match(/^(.+?)\s*<(.+?)>$/) || [
+    null,
+    EMAIL_FROM,
+    "",
+  ];
   const fromName = fromMatch[1]?.trim() ?? "Dataspace GovernanceOps AI";
   const fromAddress = fromMatch[2]?.trim() ?? "noreply@example.com";
 
@@ -192,7 +197,11 @@ export function welcomeEmail(name: string) {
 }
 
 /** Reminder for pending team invitations. */
-export function teamInviteReminder(name: string, orgName: string, signupLink: string) {
+export function teamInviteReminder(
+  name: string,
+  orgName: string,
+  signupLink: string,
+) {
   return {
     subject: `Reminder: Join ${orgName} on Dataspace GovernanceOps AI`,
     html: `<p>Hi ${escapeHtml(name)},</p>

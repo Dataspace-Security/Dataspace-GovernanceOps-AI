@@ -27,7 +27,7 @@ export function UsersTable({
     setPending(userId);
     const res = await fetch("/api/admin/users", {
       method: "PATCH",
-        credentials: "include",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ userId, role }),
     });

@@ -6,11 +6,7 @@
  */
 
 export type GuardianVerifyMethod =
-  | "self_declared"
-  | "id_document"
-  | "digital_locker"
-  | "payment_card"
-  | "other";
+  "self_declared" | "id_document" | "digital_locker" | "payment_card" | "other";
 
 export type GuardianConsentStatus = "pending" | "verified" | "withdrawn";
 

@@ -88,7 +88,7 @@ function ContactCard({
     try {
       const res = await fetch("/api/governance/contact", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           role,
@@ -255,7 +255,7 @@ function NomineeRegister({ nominees }: { nominees: NomineeRow[] }) {
     try {
       const res = await fetch("/api/governance/nominee", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           principalRef: principalRef.trim(),

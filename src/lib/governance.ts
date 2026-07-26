@@ -3,11 +3,7 @@
 
 export type RiskRating = "high" | "med" | "low";
 export type MaturityLevel =
-  | "L1_ad_hoc"
-  | "L2_developing"
-  | "L3_managed"
-  | "L4_measured"
-  | "L5_optimized";
+  "L1_ad_hoc" | "L2_developing" | "L3_managed" | "L4_measured" | "L5_optimized";
 
 // ── Vendor risk ──────────────────────────────────────────────
 export type VendorFacts = {

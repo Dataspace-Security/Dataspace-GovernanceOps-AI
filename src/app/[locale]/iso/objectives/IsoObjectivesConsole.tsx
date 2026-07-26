@@ -63,7 +63,7 @@ export function IsoObjectivesConsole({
     setError(null);
     const res = await fetch("/api/iso/objectives", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         title,

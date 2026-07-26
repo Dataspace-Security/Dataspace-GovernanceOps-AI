@@ -124,7 +124,7 @@ function ConfigCard({ config }: { config: ChildrenConfigRow | null }) {
     try {
       const res = await fetch("/api/governance/children", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ageVerificationMethod: method,
@@ -264,7 +264,7 @@ function GuardianRegister({
     try {
       const res = await fetch("/api/governance/children/guardian", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });

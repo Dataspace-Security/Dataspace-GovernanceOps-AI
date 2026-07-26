@@ -108,7 +108,7 @@ export function IsoScopeForm({ initial }: { initial: Scope }) {
     setError(null);
     const res = await fetch("/api/iso/profile", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(v),
     });

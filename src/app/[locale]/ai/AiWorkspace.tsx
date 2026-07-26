@@ -106,7 +106,7 @@ function Policies({
     try {
       const res = await fetch("/api/ai/policy", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ type, framework }),
       });
@@ -272,7 +272,7 @@ function Copilot({
     try {
       const res = await fetch("/api/ai/copilot", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ message: text, framework }),
       });

@@ -59,7 +59,7 @@ export function DprConsole({
     try {
       const res = await fetch("/api/dpr-share", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled: !enabled }),
       });

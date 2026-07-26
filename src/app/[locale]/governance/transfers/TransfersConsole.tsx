@@ -104,7 +104,7 @@ function RestrictedCountries({
     try {
       const res = await fetch("/api/governance/cross-border/country", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ country, note }),
       });
@@ -214,7 +214,7 @@ function IndiaRegions({
     try {
       const res = await fetch("/api/governance/cross-border/india-region", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code, note }),
       });
@@ -363,7 +363,7 @@ function TransferRegister({
     try {
       const res = await fetch("/api/governance/cross-border/transfer", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           destination: form.destination,

@@ -66,7 +66,7 @@ export function IsoReviewConsole({ reviews }: { reviews: Review[] }) {
     setError(null);
     const res = await fetch("/api/iso/reviews", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         heldOn,

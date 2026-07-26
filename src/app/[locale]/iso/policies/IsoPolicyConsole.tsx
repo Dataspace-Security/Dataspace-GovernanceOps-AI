@@ -62,7 +62,7 @@ export function IsoPolicyConsole({ items }: { items: Row[] }) {
     setBusyKey(key);
     const res = await fetch("/api/iso/policies", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ key }),
     });

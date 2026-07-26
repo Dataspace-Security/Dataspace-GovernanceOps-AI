@@ -190,7 +190,7 @@ function ConfigCard({ summary }: { summary: SdfSummary }) {
     try {
       const res = await fetch("/api/governance/sdf", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           classified,
@@ -288,7 +288,7 @@ function AuditRegister({ audits }: { audits: DataAuditRow[] }) {
     try {
       const res = await fetch("/api/governance/sdf/audit", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           auditor: form.auditor,

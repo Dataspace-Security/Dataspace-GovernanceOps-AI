@@ -64,11 +64,16 @@ export async function POST(req: Request) {
         mode,
       },
     });
-    await writeAudit(user.id, "framework.order_created", `${user.orgId}:${frameworkKey}`, {
-      frameworkKey,
-      mode,
-      orderId: order.id,
-    });
+    await writeAudit(
+      user.id,
+      "framework.order_created",
+      `${user.orgId}:${frameworkKey}`,
+      {
+        frameworkKey,
+        mode,
+        orderId: order.id,
+      },
+    );
     return NextResponse.json({
       orderId: order.id,
       amount: order.amount,
@@ -84,10 +89,21 @@ export async function POST(req: Request) {
   const expiresAt = new Date(Date.now() + (isTrial ? 14 : 365) * 86_400_000);
   const source = isTrial ? "trial" : "purchase";
   const status = isTrial ? "trialing" : "active";
-  await grantFrameworkEntitlement(user.orgId, frameworkKey, source, expiresAt, status);
-  await writeAudit(user.id, "framework.dev_activated", `${user.orgId}:${frameworkKey}`, {
+  await grantFrameworkEntitlement(
+    user.orgId,
     frameworkKey,
-    mode: source,
-  });
+    source,
+    expiresAt,
+    status,
+  );
+  await writeAudit(
+    user.id,
+    "framework.dev_activated",
+    `${user.orgId}:${frameworkKey}`,
+    {
+      frameworkKey,
+      mode: source,
+    },
+  );
   return NextResponse.json({ frameworkKey, mode: source, devActivated: true });
 }

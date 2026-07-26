@@ -54,7 +54,7 @@ export function SocEfficacyRegister({ rows }: { rows: SocReviewRow[] }) {
     try {
       const res = await fetch("/api/sebi/soc-efficacy", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ periodLabel: period.trim(), socType }),
       });

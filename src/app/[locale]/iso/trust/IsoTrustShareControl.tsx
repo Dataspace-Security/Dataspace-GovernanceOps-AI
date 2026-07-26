@@ -31,7 +31,7 @@ export function IsoTrustShareControl({
     setBusy(true);
     const res = await fetch("/api/iso/trust-share", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ enabled: next }),
     });

@@ -40,7 +40,7 @@ export function GroupOnboard({
     try {
       const res = await fetch("/api/group/entities", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           name,

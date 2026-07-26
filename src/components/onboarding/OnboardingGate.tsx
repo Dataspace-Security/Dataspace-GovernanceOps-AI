@@ -17,7 +17,10 @@ export function OnboardingGate() {
   const [nameEdited, setNameEdited] = useState(false);
 
   const show =
-    !dismissed && status === "authenticated" && !!session?.user && !session.user.orgId;
+    !dismissed &&
+    status === "authenticated" &&
+    !!session?.user &&
+    !session.user.orgId;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -27,11 +30,15 @@ export function OnboardingGate() {
     try {
       const res = await fetch("/api/auth/onboarding", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           orgName: orgName.trim(),
-          name: (nameEdited ? displayName : session?.user.name ?? displayName).trim() || undefined,
+          name:
+            (nameEdited
+              ? displayName
+              : (session?.user.name ?? displayName)
+            ).trim() || undefined,
         }),
       });
 
@@ -64,10 +71,7 @@ export function OnboardingGate() {
       aria-labelledby="onboarding-title"
     >
       <Card className="w-full max-w-md">
-        <h2
-          id="onboarding-title"
-          className="text-xl font-bold"
-        >
+        <h2 id="onboarding-title" className="text-xl font-bold">
           Create your workspace
         </h2>
         <p className="text-muted-foreground mt-1 text-sm">
@@ -87,25 +91,30 @@ export function OnboardingGate() {
               value={orgName}
               onChange={(e) => setOrgName(e.target.value)}
               className={cn(
-                "focus-visible:ring-ring w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2"
+                "focus-visible:ring-ring bg-background w-full rounded-md border px-3 py-2 text-sm outline-none focus-visible:ring-2",
               )}
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="displayName">
+            <label
+              className="mb-1 block text-sm font-medium"
+              htmlFor="displayName"
+            >
               Your name
             </label>
             <input
               id="displayName"
               placeholder="e.g. Aadesh Bhujbal"
-              value={nameEdited ? displayName : session?.user.name ?? displayName}
+              value={
+                nameEdited ? displayName : (session?.user.name ?? displayName)
+              }
               onChange={(e) => {
                 setNameEdited(true);
                 setDisplayName(e.target.value);
               }}
               className={cn(
-                "focus-visible:ring-ring w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2"
+                "focus-visible:ring-ring bg-background w-full rounded-md border px-3 py-2 text-sm outline-none focus-visible:ring-2",
               )}
             />
             <p className="text-muted-foreground mt-1 text-xs">
@@ -113,7 +122,11 @@ export function OnboardingGate() {
             </p>
           </div>
 
-          <Button type="submit" disabled={loading || !orgName.trim()} className="w-full">
+          <Button
+            type="submit"
+            disabled={loading || !orgName.trim()}
+            className="w-full"
+          >
             {loading ? "Creating…" : "Create workspace"}
           </Button>
         </form>

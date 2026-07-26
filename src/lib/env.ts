@@ -107,8 +107,7 @@ export function getEnvBool(key: string, fallback: boolean): boolean {
  * Useful for verifying the config loaded correctly.
  */
 export function envSummary(): Record<string, unknown> {
-  const mask = (k: string) =>
-    process.env[k] ? "***" : "<missing>";
+  const mask = (k: string) => (process.env[k] ? "***" : "<missing>");
   return {
     NODE_ENV: currentEnv(),
     APP_URL: process.env.NEXT_PUBLIC_APP_URL,
@@ -137,10 +136,9 @@ export function envSummary(): Record<string, unknown> {
 export function debugLogEnv(): void {
   if (getEnvBool("DEBUG", false) || process.env.DEBUG_ENV === "1") {
     // Safe to log: envSummary() masks secrets.
-    // eslint-disable-next-line no-console
+
     console.log("[env]", JSON.stringify(envSummary(), null, 2));
   }
   // Touch readFileSync to satisfy linter about file reads
   void readFileSync;
 }
-

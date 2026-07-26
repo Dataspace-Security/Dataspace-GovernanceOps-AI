@@ -52,7 +52,7 @@ export function IntegrationsPanel({ rows }: { rows: Row[] }) {
     try {
       const res = await fetch("/api/integrations/credentials", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ provider, values: credForm }),
       });
@@ -73,7 +73,7 @@ export function IntegrationsPanel({ rows }: { rows: Row[] }) {
     try {
       const res = await fetch("/api/integrations", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, provider, ...extra }),
       });

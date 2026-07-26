@@ -43,7 +43,7 @@ export function ProcessorConsole({
     try {
       const res = await fetch("/api/vendor-dpa", {
         method: "PATCH",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ vendorId, ...body }),
       });
@@ -62,7 +62,7 @@ export function ProcessorConsole({
     try {
       const res = await fetch("/api/sub-processor", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ vendorId, name }),
       });
@@ -80,7 +80,7 @@ export function ProcessorConsole({
     try {
       await fetch("/api/sub-processor", {
         method: "DELETE",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
       });

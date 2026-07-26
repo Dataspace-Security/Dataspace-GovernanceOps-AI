@@ -28,7 +28,10 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   const row = await prisma.domainAssessment.findUnique({
     where: {
-      assessmentId_domain: { assessmentId: id, domain: domain as AssessmentDomain },
+      assessmentId_domain: {
+        assessmentId: id,
+        domain: domain as AssessmentDomain,
+      },
     },
   });
   return NextResponse.json({
@@ -59,7 +62,10 @@ export async function PUT(
   const score = domainScore(parsed.data.responses);
   const row = await prisma.domainAssessment.upsert({
     where: {
-      assessmentId_domain: { assessmentId: id, domain: domain as AssessmentDomain },
+      assessmentId_domain: {
+        assessmentId: id,
+        domain: domain as AssessmentDomain,
+      },
     },
     update: { responses: parsed.data.responses, maturityScore: score },
     create: {

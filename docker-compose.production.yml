@@ -7,7 +7,6 @@ x-logging: &default-logging
     max-file: "3"
 
 services:
-
   migrate:
     build:
       context: .
@@ -44,7 +43,6 @@ services:
     logging: *default-logging
 
   app:
-
     build:
       context: .
       dockerfile: Dockerfile
@@ -71,7 +69,6 @@ services:
       - "3000"
 
     environment:
-
       ##########################################################
       ## Database
       ##########################################################
@@ -152,7 +149,8 @@ services:
       - no-new-privileges:true
 
     healthcheck:
-      test: [ "CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1" ]
+      test:
+        ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 5

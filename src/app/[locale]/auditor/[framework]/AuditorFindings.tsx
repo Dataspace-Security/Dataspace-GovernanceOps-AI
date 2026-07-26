@@ -56,7 +56,7 @@ export function AuditorFindings({
     setError(null);
     const res = await fetch("/api/auditor/findings", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         framework,

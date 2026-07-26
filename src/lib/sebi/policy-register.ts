@@ -91,10 +91,7 @@ export async function draftPolicyContent(
 }
 
 export type PolicyDocStatusValue =
-  | "draft"
-  | "in_review"
-  | "approved"
-  | "needs_update";
+  "draft" | "in_review" | "approved" | "needs_update";
 
 export type PolicyRegisterDoc = {
   id: string;

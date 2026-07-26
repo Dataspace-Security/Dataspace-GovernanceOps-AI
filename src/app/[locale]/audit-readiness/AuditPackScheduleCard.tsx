@@ -48,7 +48,7 @@ export function AuditPackScheduleCard({
     try {
       const res = await fetch("/api/audit-pack-schedule", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           enabled,
@@ -72,7 +72,7 @@ export function AuditPackScheduleCard({
     try {
       const res = await fetch("/api/audit-pack-schedule/send", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ recipients: parsedRecipients() }),
       });

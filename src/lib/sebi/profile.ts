@@ -23,11 +23,7 @@
 import type { SebiStandard } from "../../../prisma/seed-data/sebi-cscrf-catalog";
 
 export type SebiReCategory =
-  | "mii"
-  | "qualified"
-  | "mid_size"
-  | "small_size"
-  | "self_certification";
+  "mii" | "qualified" | "mid_size" | "small_size" | "self_certification";
 
 export type SebiCategorySource = "self_declared" | "admin_override";
 

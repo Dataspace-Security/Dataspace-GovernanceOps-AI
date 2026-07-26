@@ -70,11 +70,7 @@ export {
 export { sanitizeAiInput } from "./ai-guard";
 
 // ── Cryptography ─────────────────────────────────────────────
-export {
-  encryptSecret,
-  decryptSecret,
-  isEncrypted,
-} from "./crypto";
+export { encryptSecret, decryptSecret, isEncrypted } from "./crypto";
 
 // ── Audit Logging ────────────────────────────────────────────
 export { writeAudit } from "./audit";

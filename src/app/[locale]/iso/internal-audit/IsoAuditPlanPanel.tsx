@@ -64,7 +64,7 @@ export function IsoAuditPlanPanel() {
     try {
       const res = await fetch("/api/iso/audit-plan", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: "generate" }),
       });
@@ -101,7 +101,7 @@ export function IsoAuditPlanPanel() {
     setError(null);
     const res = await fetch("/api/iso/audit-plan", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         action: "accept",

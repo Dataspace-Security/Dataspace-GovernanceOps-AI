@@ -87,7 +87,9 @@ export function FrameworkCatalog({
 
       if (data.devActivated || !data.orderId) {
         toast.success(
-          mode === "trial" ? "Trial started" : "Framework added — access granted",
+          mode === "trial"
+            ? "Trial started"
+            : "Framework added — access granted",
         );
         router.refresh();
         return;

@@ -69,7 +69,7 @@ export function CyberAuditRegister({ rows }: { rows: CyberAuditRow[] }) {
     try {
       const res = await fetch("/api/sebi/cyber-audit", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: title.trim(),

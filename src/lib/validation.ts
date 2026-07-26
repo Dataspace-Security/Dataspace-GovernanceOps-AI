@@ -3,23 +3,76 @@ import crypto from "node:crypto";
 
 // ── Org-name reserved words (can't be registered as org names) ─────
 const RESERVED_ORG_NAMES = new Set([
-  "admin", "api", "app", "auth", "billing", "blog", "cdn", "chat",
-  "console", "dashboard", "docs", "download", "email", "help",
-  "home", "internal", "legal", "login", "mail", "manage", "marketing",
-  "mobile", "monitor", "ops", "platform", "portal", "root", "security",
-  "settings", "shop", "signin", "signup", "smtp", "static", "status",
-  "store", "support", "system", "test", "tmp", "tools", "upload",
-  "user", "users", "verify", "web", "www",
+  "admin",
+  "api",
+  "app",
+  "auth",
+  "billing",
+  "blog",
+  "cdn",
+  "chat",
+  "console",
+  "dashboard",
+  "docs",
+  "download",
+  "email",
+  "help",
+  "home",
+  "internal",
+  "legal",
+  "login",
+  "mail",
+  "manage",
+  "marketing",
+  "mobile",
+  "monitor",
+  "ops",
+  "platform",
+  "portal",
+  "root",
+  "security",
+  "settings",
+  "shop",
+  "signin",
+  "signup",
+  "smtp",
+  "static",
+  "status",
+  "store",
+  "support",
+  "system",
+  "test",
+  "tmp",
+  "tools",
+  "upload",
+  "user",
+  "users",
+  "verify",
+  "web",
+  "www",
   // Brand names that should not be registerable
-  "dataspace", "governanceops", "governance", "compliance", "sebi",
-  "dpdp", "frameworks",
+  "dataspace",
+  "governanceops",
+  "governance",
+  "compliance",
+  "sebi",
+  "dpdp",
+  "frameworks",
 ]);
 
 // Basic profanity filter — blocked words that should never be org names.
 // Keep list small and targeted; expand as needed.
 const BLOCKED_WORDS = new Set([
-  "fuck", "shit", "ass", "bitch", "cunt", "damn", "dick", "piss",
-  "slut", "whore",
+  "fuck",
+  "shit",
+  "ass",
+  "bitch",
+  "cunt",
+  "damn",
+  "dick",
+  "piss",
+  "slut",
+  "whore",
 ]);
 
 /**
@@ -52,19 +105,20 @@ export function validateOrgName(name: string): string | null {
  * external outage never blocks legitimate signups.
  */
 export async function isPasswordBreached(password: string): Promise<boolean> {
-  const hash = crypto.createHash("sha1").update(password).digest("hex").toUpperCase();
+  const hash = crypto
+    .createHash("sha1")
+    .update(password)
+    .digest("hex")
+    .toUpperCase();
   const prefix = hash.slice(0, 5);
   const suffix = hash.slice(5);
 
   try {
-    const res = await fetch(
-      `https://api.pwnedpasswords.com/range/${prefix}`,
-      {
-        headers: { "User-Agent": "Dataspace-GovernanceOps-AI-Signup" },
-        // Short timeout so we fail-open on slow networks
-        signal: AbortSignal.timeout(5_000),
-      },
-    );
+    const res = await fetch(`https://api.pwnedpasswords.com/range/${prefix}`, {
+      headers: { "User-Agent": "Dataspace-GovernanceOps-AI-Signup" },
+      // Short timeout so we fail-open on slow networks
+      signal: AbortSignal.timeout(5_000),
+    });
     if (!res.ok) return false;
     const text = await res.text();
     // Each line is "SUFFIX:COUNT"

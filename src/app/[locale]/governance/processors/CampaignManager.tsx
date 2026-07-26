@@ -57,7 +57,7 @@ export function CampaignManager({
         COHORTS.find((c) => c.key === cohort)?.dpaStates ?? null;
       const res = await fetch("/api/campaigns", {
         method: "POST",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim() || undefined, dpaStates }),
       });

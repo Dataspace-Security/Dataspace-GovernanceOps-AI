@@ -4,7 +4,8 @@ import { loginSchema, signupSchema, validateOrgName } from "./validation";
 describe("loginSchema", () => {
   it("accepts a valid login", () => {
     expect(
-      loginSchema.safeParse({ email: "a@b.com", password: "password1" }).success,
+      loginSchema.safeParse({ email: "a@b.com", password: "password1" })
+        .success,
     ).toBe(true);
   });
   it("rejects a malformed email", () => {

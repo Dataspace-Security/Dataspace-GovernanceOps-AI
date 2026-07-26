@@ -51,7 +51,7 @@ export function IsoCompetenceConsole({
     setError(null);
     const res = await fetch("/api/iso/competence", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         roleTitle,

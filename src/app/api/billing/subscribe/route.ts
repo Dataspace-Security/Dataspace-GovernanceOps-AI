@@ -36,7 +36,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unknown plan" }, { status: 404 });
   }
 
-  const price = billingCycle === "annual" ? plan.priceAnnual : plan.priceMonthly;
+  const price =
+    billingCycle === "annual" ? plan.priceAnnual : plan.priceMonthly;
 
   // When Razorpay is configured and the plan is paid, create an order for
   // the Checkout widget to consume.

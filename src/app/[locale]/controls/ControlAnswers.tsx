@@ -136,7 +136,7 @@ export function ControlAnswers({
     try {
       const r = await fetch("/api/compliance/item", {
         method: "PATCH",
-          credentials: "include",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ itemId, status }),
       });

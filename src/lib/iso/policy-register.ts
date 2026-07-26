@@ -91,10 +91,7 @@ export async function draftIsoPolicyContent(
 }
 
 export type PolicyStatusValue =
-  | "draft"
-  | "in_review"
-  | "approved"
-  | "needs_update";
+  "draft" | "in_review" | "approved" | "needs_update";
 
 export type IsoPolicyRegisterDoc = {
   id: string;

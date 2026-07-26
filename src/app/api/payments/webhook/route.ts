@@ -3,7 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { verifyWebhookSignature, getRazorpay } from "@/lib/razorpay";
 import { activateSubscription } from "@/lib/billing";
 import { grantFrameworkEntitlement } from "@/lib/entitlements";
-import { sendEmail, paymentReceiptEmail, paymentReceiptEmailFramework } from "@/lib/mail";
+import {
+  sendEmail,
+  paymentReceiptEmail,
+  paymentReceiptEmailFramework,
+} from "@/lib/mail";
 import { writeAudit } from "@/lib/audit";
 
 /**
@@ -89,8 +93,12 @@ export async function POST(req: Request) {
         planKey as Parameters<typeof activateSubscription>[1],
         cycle as "monthly" | "annual",
       );
-      const plan = await prisma.plan.findUnique({ where: { key: planKey as never } });
-      const org = await prisma.organization.findUnique({ where: { id: orgId } });
+      const plan = await prisma.plan.findUnique({
+        where: { key: planKey as never },
+      });
+      const org = await prisma.organization.findUnique({
+        where: { id: orgId },
+      });
       await writeAudit(null, "billing.payment.captured", orgId, {
         planKey,
         cycle,
@@ -130,13 +138,20 @@ export async function POST(req: Request) {
         expiresAt,
         mode === "trial" ? "trialing" : "active",
       );
-      const org = await prisma.organization.findUnique({ where: { id: orgId } });
-      await writeAudit(null, "framework.payment.captured", `${orgId}:${frameworkKey}`, {
-        mode,
-        paymentId: payment.id,
-        orderId: payment.order_id,
-        amountPaise: payment.amount,
+      const org = await prisma.organization.findUnique({
+        where: { id: orgId },
       });
+      await writeAudit(
+        null,
+        "framework.payment.captured",
+        `${orgId}:${frameworkKey}`,
+        {
+          mode,
+          paymentId: payment.id,
+          orderId: payment.order_id,
+          amountPaise: payment.amount,
+        },
+      );
       if (org?.billingEmail) {
         const amountInr = (payment.amount ?? 0) / 100;
         const { subject, html } = paymentReceiptEmailFramework(

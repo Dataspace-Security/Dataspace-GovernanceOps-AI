@@ -58,7 +58,7 @@ export function IsoObligationRegister({
     setError(null);
     const res = await fetch("/api/iso/obligations", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ type, title, ownerRole, dueDate, cadence }),
     });
@@ -79,7 +79,7 @@ export function IsoObligationRegister({
     setBusy(true);
     const res = await fetch("/api/iso/obligations", {
       method: "POST",
-        credentials: "include",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ action: "seed" }),
     });

@@ -1,13 +1,7 @@
 import toast from "react-hot-toast";
 
 type Entity =
-  | "course"
-  | "module"
-  | "lesson"
-  | "quiz"
-  | "question"
-  | "scenario"
-  | "term";
+  "course" | "module" | "lesson" | "quiz" | "question" | "scenario" | "term";
 
 async function handle(res: Response, okMsg?: string) {
   if (!res.ok) {

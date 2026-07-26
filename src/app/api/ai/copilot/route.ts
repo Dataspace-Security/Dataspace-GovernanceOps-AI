@@ -57,8 +57,7 @@ export async function POST(req: Request) {
       ? await getSebiAiContext(orgId)
       : await getOrgAiContext(orgId);
   let answer: string | null = null;
-  if (aiEnabled)
-    answer = await copilotAnswer(cleanedMessage, ctx, framework);
+  if (aiEnabled) answer = await copilotAnswer(cleanedMessage, ctx, framework);
 
   if (!answer) {
     const subject =

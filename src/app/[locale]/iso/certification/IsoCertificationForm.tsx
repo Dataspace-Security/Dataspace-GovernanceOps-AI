@@ -33,7 +33,7 @@ export function IsoCertificationForm({ initial }: { initial: Cert }) {
     setError(null);
     const res = await fetch("/api/iso/certification", {
       method: "PATCH",
-        credentials: "include",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         stage: v.stage,

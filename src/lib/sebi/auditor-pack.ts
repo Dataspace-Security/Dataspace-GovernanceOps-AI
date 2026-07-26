@@ -13,10 +13,7 @@ export const CYBER_AUDIT_SCOPE_NOTE =
   "Cyber audit covers 100% of critical systems and 25% of non-critical systems (sample basis) per CSCRF §4.4; conducted by a CERT-In empanelled IS auditing organisation.";
 
 export type AuditCoverageVerdict =
-  | "Compliant"
-  | "Partially compliant"
-  | "Open"
-  | "N/A";
+  "Compliant" | "Partially compliant" | "Open" | "N/A";
 
 /**
  * A per-function compliance verdict for the auditor's TOR coverage table.
