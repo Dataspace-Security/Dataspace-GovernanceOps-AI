@@ -2,19 +2,20 @@
 /**
  * scripts/migrate-and-grant.mjs
  *
- * Runs before the app starts. Must succeed for the app to launch.
+ * Runs before the app starts. Exits non-zero on failure → Coolify blocks app launch.
  *
- * 1. Apply committed migrations
- * 2. db push (CREATE TABLE IF NOT EXISTS — idempotent)
- * 3. Column additions, renames, enum fixes
- * 4. GRANT privileges to the app user
- *
- * All errors are FATAL — the container will exit non-zero and Coolify
- * will not start the app. No silent failures.
+ * Steps:
+ *   1. Migrate enums that db push can't handle (rename values, drop old)
+ *   2. Apply committed migrations (prisma migrate deploy)
+ *   3. db push — creates ALL missing tables from schema
+ *   4. Column additions, renames that db push misses
+ *   5. Drop+recreate tables that need fresh shape
+ *   6. GRANT privileges to the app user
+ *   7. Verify: count tables vs schema models
  */
 
 import { execFileSync } from "node:child_process";
-import { writeFileSync, unlinkSync, existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -29,9 +30,7 @@ const MIGRATION_URL =
 const APP_URL = process.env.DATABASE_URL;
 
 if (!MIGRATION_URL) {
-  console.error(
-    "[migrate] FATAL: No DATABASE_URL or MIGRATION_DATABASE_URL set.",
-  );
+  console.error("[migrate] FATAL: No DATABASE_URL or MIGRATION_DATABASE_URL set.");
   process.exit(1);
 }
 
@@ -60,22 +59,127 @@ function runSql(sql, label) {
   }
 }
 
-// ── Step 1: Apply committed migrations ──────────────────────────────
-console.log("[migrate] Step 1/4 - applying committed migrations");
-run(["migrate", "deploy", ...SCHEMA], { DATABASE_URL: MIGRATION_URL });
-console.log("[migrate] Committed migrations applied.\n");
+function countSchemaModels() {
+  const schema = join(process.cwd(), "prisma", "schema.prisma");
+  const content = readFileSync(schema, "utf-8");
+  const matches = content.match(/^model\s+\w+/gm);
+  return matches ? matches.length : 0;
+}
 
-// ── Step 2: db push (creates all missing tables) ────────────────────
-// This is the critical step. db push with --accept-data-loss creates
-// ALL missing tables from the schema. It uses the privileged connection.
-console.log("[migrate] Step 2/4 - syncing schema (db push)");
-run(["db", "push", "--accept-data-loss", "--schema", "prisma/schema.prisma"], {
-  DATABASE_URL: MIGRATION_URL,
-});
-console.log("[migrate] Schema synced.\n");
+// ── Step 1: Migrate enums that db push can't handle ─────────────────
+console.log("\n[migrate] Step 1/7 - migrating enums");
 
-// ── Step 3: Column additions, renames, enum fixes ───────────────────
-console.log("[migrate] Step 3/4 - column additions and fixes");
+// MaturityLevel: DB has L2_defined/L3_established, schema expects L2_developing/L3_managed
+runSql(
+  `DO $$
+DECLARE
+  old_vals text[] := array['L2_defined','L3_established'];
+  new_vals text[] := array['L2_developing','L3_managed'];
+  new_enum text[];
+BEGIN
+  SELECT array_agg(e.enumlabel ORDER BY e.enumsortorder) INTO new_enum
+    FROM pg_enum e WHERE e.enumty = 'MaturityLevel'::regtype;
+  IF new_enum IS NULL THEN RETURN; END IF;
+
+  -- Add new values if missing
+  FOR i IN 1..2 LOOP
+    IF NOT (new_vals[i] = ANY(new_enum)) THEN
+      EXECUTE format('ALTER TYPE "MaturityLevel" ADD VALUE %L', new_vals[i]);
+    END IF;
+  END LOOP;
+
+  -- Migrate data
+  UPDATE "MaturityResult" SET "maturityLevel" = 'L2_developing' WHERE "maturityLevel" = 'L2_defined';
+  UPDATE "MaturityResult" SET "maturityLevel" = 'L3_managed' WHERE "maturityLevel" = 'L3_established';
+
+  -- Drop old values (requires recreating the enum in Postgres)
+  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = ANY(old_vals) AND enumty = 'MaturityLevel'::regtype)
+     AND NOT EXISTS (SELECT 1 FROM "MaturityResult" WHERE "maturityLevel" = ANY(old_vals)) THEN
+    EXECUTE 'CREATE TYPE "MaturityLevel_new" AS ENUM (''L1_ad_hoc'', ''L2_developing'', ''L3_managed'', ''L4_measured'', ''L5_optimized'')';
+    EXECUTE 'ALTER TABLE "MaturityResult" ALTER COLUMN "maturityLevel" TYPE "MaturityLevel_new" USING "maturityLevel"::text::"MaturityLevel_new"';
+    EXECUTE 'DROP TYPE "MaturityLevel"';
+    EXECUTE 'ALTER TYPE "MaturityLevel_new" RENAME TO "MaturityLevel"';
+  END IF;
+END $$;
+`,
+  "MaturityLevel: rename L2_defined/L3_established → L2_developing/L3_managed",
+);
+
+// RemediationStatus: add 'closed', migrate 'done' → 'closed'
+runSql(
+  "ALTER TYPE \"RemediationStatus\" ADD VALUE IF NOT EXISTS 'closed';",
+  "RemediationStatus.add closed",
+);
+runSql(
+  'UPDATE "RemediationTask" SET status = \'closed\' WHERE status = \'done\';',
+  "RemediationTask.data migrate done→closed",
+);
+runSql(
+  `DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'done' AND enumty = 'RemediationStatus'::regtype)
+     AND NOT EXISTS (SELECT 1 FROM "RemediationTask" WHERE status = 'done') THEN
+    EXECUTE 'CREATE TYPE "RemediationStatus_new" AS ENUM (''open'', ''in_progress'', ''blocked'', ''closed'')';
+    EXECUTE 'ALTER TABLE "RemediationTask" ALTER COLUMN status TYPE "RemediationStatus_new" USING status::text::"RemediationStatus_new"';
+    EXECUTE 'DROP TYPE "RemediationStatus"';
+    EXECUTE 'ALTER TYPE "RemediationStatus_new" RENAME TO "RemediationStatus"';
+  END IF;
+END $$;
+`,
+  "RemediationStatus.drop done",
+);
+
+// Ensure IncidentStatus enum exists
+runSql(
+  `DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'IncidentStatus') THEN
+    CREATE TYPE "IncidentStatus" AS ENUM ('open', 'investigating', 'contained', 'resolved', 'closed');
+  END IF;
+END $$;
+`,
+  "IncidentStatus.ensure enum",
+);
+
+// Ensure AssignmentKind enum exists
+runSql(
+  `DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'AssignmentKind') THEN
+    CREATE TYPE "AssignmentKind" AS ENUM ('assessment', 'task');
+  END IF;
+END $$;
+`,
+  "AssignmentKind.ensure enum",
+);
+
+// ── Step 2: Apply committed migrations ──────────────────────────────
+console.log("\n[migrate] Step 2/7 - prisma migrate deploy");
+try {
+  run(["migrate", "deploy", ...SCHEMA], { DATABASE_URL: MIGRATION_URL });
+  console.log("[migrate] Committed migrations applied.\n");
+} catch (err) {
+  console.error("[migrate] ERROR: migrate deploy failed — aborting.", err.message || err);
+  process.exit(1);
+}
+
+// ── Step 3: db push (creates all missing tables) ────────────────────
+console.log("\n[migrate] Step 3/7 - schema drift sync (db push)");
+try {
+  run(["db", "push", "--accept-data-loss", "--schema", "prisma/schema.prisma"], {
+    DATABASE_URL: MIGRATION_URL,
+  });
+  console.log("[migrate] Schema drift synced.\n");
+} catch (err) {
+  console.error(
+    "[migrate] FATAL: db push failed — schema tables missing.",
+    err.message || err,
+  );
+  process.exit(1);
+}
+
+// ── Step 4: Column additions, renames, enum fixes ───────────────────
+console.log("\n[migrate] Step 4/7 - column additions and fixes");
 
 // AssessmentScope: add missing columns
 runSql(
@@ -164,10 +268,7 @@ runSql(
 );
 
 // ConsultantLicense: drop + recreate with correct shape
-runSql(
-  'DROP TABLE IF EXISTS "ConsultantLicense" CASCADE;',
-  "ConsultantLicense.drop",
-);
+runSql('DROP TABLE IF EXISTS "ConsultantLicense" CASCADE;', "ConsultantLicense.drop");
 runSql(
   `
 CREATE TABLE "ConsultantLicense" (
@@ -246,46 +347,9 @@ CREATE INDEX IF NOT EXISTS "idx_frameworkentitlement_org" ON "FrameworkEntitleme
   "FrameworkEntitlement.create",
 );
 
-// RemediationStatus enum: rename 'done' → 'closed'
+// Incident: convert status from text to enum
 runSql(
-  "ALTER TYPE \"RemediationStatus\" ADD VALUE IF NOT EXISTS 'closed';",
-  "RemediationStatus.add closed",
-);
-runSql(
-  "UPDATE \"RemediationTask\" SET status = 'closed' WHERE status = 'done';",
-  "RemediationTask.data migrate done→closed",
-);
-runSql(
-  `
-DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'done' AND enumty = 'RemediationStatus'::regtype)
-     AND NOT EXISTS (SELECT 1 FROM "RemediationTask" WHERE status = 'done') THEN
-    EXECUTE 'CREATE TYPE "RemediationStatus_new" AS ENUM (''open'', ''in_progress'', ''blocked'', ''closed'')';
-    EXECUTE 'ALTER TABLE "RemediationTask" ALTER COLUMN status TYPE "RemediationStatus_new" USING status::text::"RemediationStatus_new"';
-    EXECUTE 'DROP TYPE "RemediationStatus"';
-    EXECUTE 'ALTER TYPE "RemediationStatus_new" RENAME TO "RemediationStatus"';
-  END IF;
-END $$;
-`,
-  "RemediationStatus.drop done",
-);
-
-// IncidentStatus enum: ensure it exists and convert text column
-runSql(
-  `
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'IncidentStatus') THEN
-    CREATE TYPE "IncidentStatus" AS ENUM ('open', 'investigating', 'contained', 'resolved', 'closed');
-  END IF;
-END $$;
-`,
-  "IncidentStatus.ensure enum",
-);
-runSql(
-  `
-DO $$
+  `DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_name = 'Incident' AND column_name = 'status' AND data_type = 'text')
@@ -299,8 +363,7 @@ END $$;
 
 // RegulatoryUpdateAck: rename regulatoryUpdateId → updateId
 runSql(
-  `
-DO $$
+  `DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_name = 'RegulatoryUpdateAck' AND column_name = 'regulatoryUpdateId')
@@ -313,17 +376,34 @@ END $$;
   "RegulatoryUpdateAck.rename regulatoryUpdateId → updateId",
 );
 
-// ── Step 4: GRANT privileges ────────────────────────────────────────
-console.log("\n[migrate] Step 4/4 - granting app user access");
+// ── Step 5: Drop + recreate tables that need fresh shape ────────────
+console.log("\n[migrate] Step 5/7 - recreating tables with correct shape");
+
+// MaturityResult (depends on MaturityLevel enum which was fixed in Step 1)
+runSql(
+  `
+CREATE TABLE IF NOT EXISTS "MaturityResult" (
+  id TEXT NOT NULL DEFAULT gen_random_uuid()::text,
+  assessmentId TEXT NOT NULL UNIQUE,
+  currentLevel "MaturityLevel" NOT NULL,
+  targetLevel "MaturityLevel" NOT NULL,
+  byDimension JSONB NOT NULL,
+  "estimatedEffortMonths" INTEGER,
+  CONSTRAINT "MaturityResult_pkey" PRIMARY KEY ("id")
+);
+`,
+  "table: MaturityResult",
+);
+
+// ── Step 6: GRANT privileges ────────────────────────────────────────
+console.log("\n[migrate] Step 6/7 - granting app user access");
 
 let appUser = null;
 if (APP_URL) {
   try {
     appUser = new URL(APP_URL).username;
   } catch (err) {
-    console.warn(
-      `[migrate] WARN: Could not parse app username: ${err.message}`,
-    );
+    console.warn(`[migrate] WARN: Could not parse app username: ${err.message}`);
   }
 }
 
@@ -350,4 +430,37 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "${appUser}"
   console.warn("[migrate] WARN: No app user parsed — skipping GRANTs.\n");
 }
 
+// ── Step 7: Verify ──────────────────────────────────────────────────
+console.log("\n[migrate] Step 7/7 - verifying schema");
+
+const expectedModels = countSchemaModels();
+const verifySql = `
+SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE '_prisma%';
+`;
+
+const result = execFileSync(process.execPath, [
+    ...PRISMA,
+    "db",
+    "execute",
+    "--stdin",
+    ...SCHEMA,
+  ], {
+    input: verifySql,
+    encoding: "utf-8",
+    env: { ...process.env, DATABASE_URL: MIGRATION_URL },
+  });
+
+const tableCount = parseInt(result.trim()) || 0;
+const missing = expectedModels - tableCount;
+
+if (missing > 0) {
+  console.error(
+    `[migrate] FATAL: Schema incomplete — ${tableCount} tables found, ${expectedModels} expected (${missing} missing).`,
+  );
+  process.exit(1);
+}
+
+console.log(
+  `[migrate] VERIFIED: ${tableCount} tables present (matches ${expectedModels} schema models).`,
+);
 console.log("[migrate] All done — app container may now start.");
