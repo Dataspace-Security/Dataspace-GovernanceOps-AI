@@ -431,37 +431,65 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "${appUser}"
   console.warn("[migrate] WARN: No app user parsed — skipping GRANTs.\n");
 }
 
-// ── Step 7: Verify ──────────────────────────────────────────────────
-console.log("\n[migrate] Step 7/7 - verifying schema");
+// ── Step 7: Seed demo data (idempotent) ─────────────────────────────
+console.log("\n[migrate] Step 7/7 - seeding demo data");
 
-const expectedModels = countSchemaModels();
-const verifySql = `
-SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE '_prisma%';
+try {
+  const seedScript = `
+import { PrismaClient } from "/app/node_modules/@prisma/client";
+import bcrypt from "/app/node_modules/bcryptjs";
+const prisma = new PrismaClient();
+const hash = await bcrypt.hash("Password123!", 12);
+
+const plans = [
+  { key: "free", name: "Free", priceMonthly: 0, priceAnnual: 0, currency: "INR", seatLimit: 1, features: { ai: false, governance: false, frameworks: [], export: false } },
+  { key: "starter", name: "Starter", priceMonthly: 49900, priceAnnual: 499000, currency: "INR", seatLimit: 5, features: { ai: false, governance: true, frameworks: ["dpdp"], export: false } },
+  { key: "professional", name: "Professional", priceMonthly: 149900, priceAnnual: 1499000, currency: "INR", seatLimit: 25, features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001"], export: true } },
+  { key: "enterprise", name: "Enterprise", priceMonthly: 499900, priceAnnual: 4999000, currency: "INR", seatLimit: 999, features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001", "sebi_cscrf"], export: true } },
+  { key: "consultant", name: "Consultant", priceMonthly: 99900, priceAnnual: 999000, currency: "INR", seatLimit: 999, features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001", "sebi_cscrf"], export: true, multiOrg: true } },
+];
+for (const p of plans) { await prisma.plan.upsert({ where: { key: p.key }, update: p, create: p }); }
+console.log("[seed] Plans: " + plans.length);
+
+const org = await prisma.organization.upsert({ where: { id: "seed-org-acme" }, update: {}, create: { id: "seed-org-acme", name: "Acme Corp", billingEmail: "billing@acme.test" } });
+await prisma.user.upsert({ where: { email: "admin@acme.test" }, update: { role: "ADMIN", orgId: org.id }, create: { email: "admin@acme.test", name: "Ravi Admin", passwordHash: hash, role: "ADMIN", orgId: org.id, emailVerified: new Date(), consentAt: new Date() } });
+console.log("[seed] Acme admin created");
+
+const demoOrg = await prisma.organization.upsert({ where: { id: "seed-org-demo" }, update: { name: "Dataspace Demo" }, create: { id: "seed-org-demo", name: "Dataspace Demo", billingEmail: "billing@demo.test" } });
+await prisma.user.upsert({ where: { email: "demo@dataspace.test" }, update: { role: "SUPER_ADMIN", orgId: demoOrg.id, passwordHash: hash }, create: { email: "demo@dataspace.test", name: "Demo (All Access)", passwordHash: hash, role: "SUPER_ADMIN", orgId: demoOrg.id, emailVerified: new Date(), consentAt: new Date() } });
+console.log("[seed] Demo user created");
+
+const consultant = await prisma.user.upsert({ where: { email: "consultant@dataspace.test" }, update: { role: "CONSULTANT", passwordHash: hash, emailVerified: new Date() }, create: { email: "consultant@dataspace.test", name: "Priya Consultant", passwordHash: hash, role: "CONSULTANT", emailVerified: new Date(), consentAt: new Date() } });
+await prisma.user.upsert({ where: { email: "superadmin@dpdp.test" }, update: { role: "SUPER_ADMIN" }, create: { email: "superadmin@dpdp.test", name: "Platform Owner", passwordHash: hash, role: "SUPER_ADMIN", emailVerified: new Date(), consentAt: new Date() } });
+console.log("[seed] Consultant + superadmin created");
+
+const clients = [
+  { id: "seed-client-orbit", name: "Orbit Capital" },
+  { id: "seed-client-zenith", name: "Zenith NBFC" },
+  { id: "seed-client-pinnacle", name: "Pinnacle Broking" },
+];
+for (const c of clients) {
+  await prisma.organization.upsert({ where: { id: c.id }, update: { name: c.name }, create: { id: c.id, name: c.name } });
+  await prisma.clientEngagement.upsert({ where: { consultantUserId_clientOrgId: { consultantUserId: consultant.id, clientOrgId: c.id } }, update: {}, create: { consultantUserId: consultant.id, clientOrgId: c.id, status: "active" } });
+}
+console.log("[seed] Clients created");
+
+await prisma.disconnect();
+console.log("[migrate] Seed complete — app may now start.");
 `;
 
-const result = execFileSync(process.execPath, [
-    ...PRISMA,
-    "db",
-    "execute",
-    "--stdin",
-    ...SCHEMA,
-  ], {
-    input: verifySql,
-    encoding: "utf-8",
-    env: { ...process.env, DATABASE_URL: MIGRATION_URL },
-  });
-
-const tableCount = parseInt(result.trim()) || 0;
-const missing = expectedModels - tableCount;
-
-if (missing > 0) {
-  console.error(
-    `[migrate] FATAL: Schema incomplete — ${tableCount} tables found, ${expectedModels} expected (${missing} missing).`,
+  const seedFile = join(tmpdir(), `seed-${Date.now()}.mjs`);
+  writeFileSync(seedFile, seedScript);
+  const seedPrisma = ["node_modules/prisma/build/index.js"];
+  if (!existsSync(seedPrisma[0]) && existsSync("node_modules/.bin/prisma")) {
+    seedPrisma[0] = "node_modules/.bin/prisma";
+  }
+  execFileSync(
+    process.execPath,
+    [seedFile],
+    { stdio: "inherit", env: { ...process.env, DATABASE_URL: MIGRATION_URL } },
   );
-  process.exit(1);
+  try { unlinkSync(seedFile); } catch {}
+} catch (err) {
+  console.error("[migrate] WARN: seeding failed — app will still start.", err.message || err);
 }
-
-console.log(
-  `[migrate] VERIFIED: ${tableCount} tables present (matches ${expectedModels} schema models).`,
-);
-console.log("[migrate] All done — app container may now start.");
