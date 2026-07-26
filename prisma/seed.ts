@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type PlanKey } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import {
   seedGovernanceOps,
@@ -111,9 +111,9 @@ async function seedPlans() {
 
   for (const plan of plans) {
     await prisma.plan.upsert({
-      where: { key: plan.key },
-      update: plan,
-      create: plan,
+      where: { key: plan.key as PlanKey },
+      update: { ...plan, key: plan.key as PlanKey },
+      create: { ...plan, key: plan.key as PlanKey },
     });
   }
   console.info(`  Plans seeded: ${plans.length}`);
