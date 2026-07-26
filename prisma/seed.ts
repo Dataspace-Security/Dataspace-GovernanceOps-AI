@@ -60,6 +60,65 @@ async function seedConsentPurposes() {
   }
 }
 
+async function seedPlans() {
+  const plans = [
+    {
+      key: "free",
+      name: "Free",
+      priceMonthly: 0,
+      priceAnnual: 0,
+      currency: "INR",
+      seatLimit: 1,
+      features: { ai: false, governance: false, frameworks: [], export: false },
+    },
+    {
+      key: "starter",
+      name: "Starter",
+      priceMonthly: 49900,
+      priceAnnual: 499000,
+      currency: "INR",
+      seatLimit: 5,
+      features: { ai: false, governance: true, frameworks: ["dpdp"], export: false },
+    },
+    {
+      key: "professional",
+      name: "Professional",
+      priceMonthly: 149900,
+      priceAnnual: 1499000,
+      currency: "INR",
+      seatLimit: 25,
+      features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001"], export: true },
+    },
+    {
+      key: "enterprise",
+      name: "Enterprise",
+      priceMonthly: 499900,
+      priceAnnual: 4999000,
+      currency: "INR",
+      seatLimit: 999,
+      features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001", "sebi_cscrf"], export: true },
+    },
+    {
+      key: "consultant",
+      name: "Consultant",
+      priceMonthly: 99900,
+      priceAnnual: 999000,
+      currency: "INR",
+      seatLimit: 999,
+      features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001", "sebi_cscrf"], export: true, multiOrg: true },
+    },
+  ];
+
+  for (const plan of plans) {
+    await prisma.plan.upsert({
+      where: { key: plan.key },
+      update: plan,
+      create: plan,
+    });
+  }
+  console.info(`  Plans seeded: ${plans.length}`);
+}
+
 async function seedUsers() {
   const password = await bcrypt.hash("Password123!", 12);
 
@@ -281,6 +340,8 @@ async function seedDemoAllAccess(clientOrgIds: string[]) {
 async function main() {
   console.info("Seeding consent purposes…");
   await seedConsentPurposes();
+  console.info("Seeding plans…");
+  await seedPlans();
   console.info("Seeding demo users…");
   await seedUsers();
   console.info("Seeding GovernanceOps control library…");
