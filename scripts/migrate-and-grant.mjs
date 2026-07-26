@@ -5,7 +5,7 @@
  * Runs before the app starts. Exits non-zero on failure → Coolify blocks app launch.
  *
  * Steps:
- *   1. Migrate enums that db push can't handle (rename values, drop old)
+ *   1. Fix enums that db push can't handle (rename values, drop old)
  *   2. Apply committed migrations (prisma migrate deploy)
  *   3. db push — creates ALL missing tables from schema
  *   4. Column additions, renames that db push misses
@@ -70,22 +70,38 @@ function countSchemaModels() {
 
 // ── Step 1: Fix enums that db push can't handle ─────────────────────
 // Prisma's db push can't drop enum values that have data or default constraints.
-// We drop them here directly so db push (Step 3) sees a clean schema.
+// We handle them here directly so db push (Step 3) sees a clean schema.
 console.log("\n[migrate] Step 1/7 - fix enum drift before db push");
 
 // MaturityLevel: DB has L2_defined/L3_established, schema expects L2_developing/L3_managed
+// Use DO $$ blocks for safe conditional execution across all Postgres versions
 runSql(
-  "ALTER TYPE \"MaturityLevel\" DROP VALUE IF EXISTS 'L2_defined';",
+  `DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'L2_defined' AND enumtypid = (SELECT oid FROM pg_type WHERE typname = 'MaturityLevel')) THEN
+    ALTER TYPE "MaturityLevel" DROP VALUE 'L2_defined';
+  END IF;
+END $$;`,
   "MaturityLevel.drop L2_defined",
 );
 runSql(
-  "ALTER TYPE \"MaturityLevel\" DROP VALUE IF EXISTS 'L3_established';",
+  `DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'L3_established' AND enumtypid = (SELECT oid FROM pg_type WHERE typname = 'MaturityLevel')) THEN
+    ALTER TYPE "MaturityLevel" DROP VALUE 'L3_established';
+  END IF;
+END $$;`,
   "MaturityLevel.drop L3_established",
 );
 
 // RiskRating: DB has 'critical' that schema doesn't — db push chokes trying to drop it
 runSql(
-  "ALTER TYPE \"RiskRating\" DROP VALUE IF EXISTS 'critical';",
+  `DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'critical' AND enumtypid = (SELECT oid FROM pg_type WHERE typname = 'RiskRating')) THEN
+    ALTER TYPE "RiskRating" DROP VALUE 'critical';
+  END IF;
+END $$;`,
   "RiskRating.drop critical",
 );
 
@@ -95,11 +111,16 @@ runSql(
   "RemediationTask.data migrate done→closed",
 );
 runSql(
-  "ALTER TYPE \"RemediationStatus\" DROP VALUE IF EXISTS 'done';",
+  `DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'done' AND enumtypid = (SELECT oid FROM pg_type WHERE typname = 'RemediationStatus')) THEN
+    ALTER TYPE "RemediationStatus" DROP VALUE 'done';
+  END IF;
+END $$;`,
   "RemediationStatus.drop done",
 );
 
-// Ensure IncidentStatus enum has all required values
+// Ensure IncidentStatus enum has all required values (safe ADD VALUE IF NOT EXISTS)
 runSql(
   "ALTER TYPE \"IncidentStatus\" ADD VALUE IF NOT EXISTS 'open';",
   "IncidentStatus.ensure open",
@@ -309,7 +330,7 @@ CREATE INDEX "idx_paymentevent_payment" ON "PaymentEvent"("paymentId");
 runSql(
   `
 CREATE TABLE IF NOT EXISTS "FrameworkEntitlement" (
-  id TEXT NOT NULL DEFAULT gen_random_uuid()::text,
+  "id" TEXT NOT NULL DEFAULT gen_random_uuid()::text,
   "orgId" TEXT NOT NULL,
   "frameworkKey" TEXT NOT NULL,
   source TEXT NOT NULL DEFAULT 'purchase',
