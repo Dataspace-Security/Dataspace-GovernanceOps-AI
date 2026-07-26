@@ -2,14 +2,15 @@
 /**
  * scripts/migrate-and-grant.mjs
  *
- * Safe, fully-automated migration runner for every Docker deploy.
+ * Runs before the app starts. Must succeed for the app to launch.
  *
- * What it does in order:
- *   1. Ensure enum values exist (raw SQL, outside transactions)
- *   2. Apply committed migration files (prisma migrate deploy)
- *   3. Force-sync schema drift (prisma db push --accept-data-loss)
- *   4. Apply incremental column/table additions that db push can't handle
- *   5. GRANT privileges on new tables to the app user
+ * 1. Apply committed migrations
+ * 2. db push (CREATE TABLE IF NOT EXISTS — idempotent)
+ * 3. Column additions, renames, enum fixes
+ * 4. GRANT privileges to the app user
+ *
+ * All errors are FATAL — the container will exit non-zero and Coolify
+ * will not start the app. No silent failures.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -23,147 +24,78 @@ if (!existsSync(PRISMA[0]) && existsSync('node_modules/.bin/prisma')) {
 }
 
 const SCHEMA = ['--schema', 'prisma/schema.prisma'];
-
-// Privileged connection for DDL (superuser with CREATE TABLE rights).
 const MIGRATION_URL = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
 const APP_URL = process.env.DATABASE_URL;
-const DIRECT_URL = process.env.DIRECT_URL || MIGRATION_URL;
 
 if (!MIGRATION_URL) {
-  console.error('[migrate] ERROR: No DATABASE_URL or MIGRATION_DATABASE_URL set.');
+  console.error('[migrate] FATAL: No DATABASE_URL or MIGRATION_DATABASE_URL set.');
   process.exit(1);
 }
 
 function run(args, env = {}) {
-  try {
-    execFileSync(process.execPath, [...PRISMA, ...args], {
-      stdio: 'inherit',
-      env: { ...process.env, ...env },
-    });
-  } catch (err) {
-    if (err.stdout) console.error(err.stdout.toString());
-    if (err.stderr) console.error(err.stderr.toString());
-    throw err;
-  }
+  execFileSync(process.execPath, [...PRISMA, ...args], {
+    stdio: 'inherit',
+    env: { ...process.env, ...env },
+  });
 }
 
-// Execute a single SQL statement safely. Each call is independent — a
-// failure here won't abort the rest of the migration.
 function runSql(sql, label) {
   const tmp = join(tmpdir(), `migrate-${Date.now()}-${Math.random().toString(36).slice(2,8)}.sql`);
+  writeFileSync(tmp, sql);
   try {
-    writeFileSync(tmp, sql);
-    run(['db', 'execute', '--file', tmp, ...SCHEMA], { DATABASE_URL: MIGRATION_URL, DIRECT_URL });
+    run(['db', 'execute', '--file', tmp, ...SCHEMA], { DATABASE_URL: MIGRATION_URL });
     console.log(`[migrate] OK: ${label}`);
-  } catch {
-    console.warn(`[migrate] WARN: ${label} failed or already applied — continuing.`);
   } finally {
     try { unlinkSync(tmp); } catch {}
   }
 }
 
-// ── Step 0: Ensure enum values exist (outside transaction) ──────────
-console.log('\n[migrate] Step 0/6 - ensuring enum values exist');
-runSql("ALTER TYPE \"EvidenceStatus\" ADD VALUE IF NOT EXISTS 'uploaded';", 'enum: EvidenceStatus.uploaded');
-runSql("ALTER TYPE \"AssignmentKind\" ADD VALUE IF NOT EXISTS 'assessment';", 'enum: AssignmentKind.assessment');
-runSql("ALTER TYPE \"AssignmentKind\" ADD VALUE IF NOT EXISTS 'task';", 'enum: AssignmentKind.task');
-runSql("ALTER TYPE \"PlanKey\" ADD VALUE IF NOT EXISTS 'professional';", 'enum: PlanKey.professional');
-runSql("ALTER TYPE \"PlanKey\" ADD VALUE IF NOT EXISTS 'enterprise';", 'enum: PlanKey.enterprise');
-runSql("ALTER TYPE \"PlanKey\" ADD VALUE IF NOT EXISTS 'consultant';", 'enum: PlanKey.consultant');
-runSql("ALTER TYPE \"PlanKey\" ADD VALUE IF NOT EXISTS 'starter';", 'enum: PlanKey.starter');
-runSql("ALTER TYPE \"BillingCycle\" ADD VALUE IF NOT EXISTS 'monthly';", 'enum: BillingCycle.monthly');
-runSql("ALTER TYPE \"BillingCycle\" ADD VALUE IF NOT EXISTS 'annual';", 'enum: BillingCycle.annual');
-runSql("ALTER TYPE \"SubscriptionStatus\" ADD VALUE IF NOT EXISTS 'trialing';", 'enum: SubscriptionStatus.trialing');
+// ── Step 1: Apply committed migrations ──────────────────────────────
+console.log('[migrate] Step 1/4 - applying committed migrations');
+run(['migrate', 'deploy', ...SCHEMA], { DATABASE_URL: MIGRATION_URL });
+console.log('[migrate] Committed migrations applied.\n');
 
-// Rename RemediationStatus: DB has 'done', schema expects 'closed'.
-// 1. Add 'closed' to the enum
-// 2. Migrate existing data
-// 3. Drop old value (requires recreating the enum in PG < 14)
-runSql("ALTER TYPE \"RemediationStatus\" ADD VALUE IF NOT EXISTS 'closed';", 'enum: RemediationStatus.closed');
-// Migrate data from old value to new
-runSql('UPDATE "RemediationTask" SET status = \'closed\' WHERE status = \'done\';', 'data: RemediationTask.done → closed');
-// Drop old enum value 'done' (requires recreating the enum type in Postgres)
-runSql(`
-DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'done' AND enumty = 'RemediationStatus'::regtype)
-     AND NOT EXISTS (SELECT 1 FROM "RemediationTask" WHERE status = 'done') THEN
-    EXECUTE 'CREATE TYPE "RemediationStatus_new" AS ENUM (''open'', ''in_progress'', ''blocked'', ''closed'')';
-    EXECUTE 'ALTER TABLE "RemediationTask" ALTER COLUMN status TYPE "RemediationStatus_new" USING status::text::"RemediationStatus_new"';
-    EXECUTE 'DROP TYPE "RemediationStatus"';
-    EXECUTE 'ALTER TYPE "RemediationStatus_new" RENAME TO "RemediationStatus"';
-  END IF;
-END $$;
-`, 'enum: RemediationStatus drop old value "done"');
+// ── Step 2: db push (creates all missing tables) ────────────────────
+// This is the critical step. db push with --accept-data-loss creates
+// ALL missing tables from the schema. It uses the privileged connection.
+console.log('[migrate] Step 2/4 - syncing schema (db push)');
+run(['db', 'push', '--accept-data-loss', '--schema', 'prisma/schema.prisma'], { DATABASE_URL: MIGRATION_URL });
+console.log('[migrate] Schema synced.\n');
 
-// ── Step 1: Apply committed migration files ─────────────────────────
-console.log('\n[migrate] Step 1/6 - prisma migrate deploy');
-try {
-  run(['migrate', 'deploy', ...SCHEMA], { DATABASE_URL: MIGRATION_URL, DIRECT_URL });
-  console.log('[migrate] Committed migrations applied.\n');
-} catch (err) {
-  console.error('[migrate] ERROR: migrate deploy failed — aborting.', err.message || err);
-  process.exit(1);
-}
+// ── Step 3: Column additions, renames, enum fixes ───────────────────
+console.log('[migrate] Step 3/4 - column additions and fixes');
 
-// ── Step 2: Force-sync any remaining schema drift ───────────────────
-// db push creates missing tables but won't add columns to existing ones.
-// This catches tables the migrations entirely missed.
-console.log('\n[migrate] Step 2/6 - schema drift sync (db push)');
-try {
-  run(['db', 'push', '--accept-data-loss', '--schema', 'prisma/schema.prisma'], { DATABASE_URL: MIGRATION_URL, DIRECT_URL });
-  console.log('[migrate] Schema drift synced.\n');
-} catch (err) {
-  console.warn('[migrate] WARN: db push failed — continuing anyway.', err.message || err);
-}
+// AssessmentScope: add missing columns
+runSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "departments" TEXT[];', 'AssessmentScope.departments');
+runSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "dataCategories" TEXT[];', 'AssessmentScope.dataCategories');
+runSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "processingActivities" TEXT[];', 'AssessmentScope.processingActivities');
+runSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "thirdPartyTypes" TEXT[];', 'AssessmentScope.thirdPartyTypes');
 
-// ── Step 3: Add missing columns to existing tables ──────────────────
-// db push does NOT add columns to existing tables. These operations must
-// be run individually so a failure on one doesn't block the rest.
-console.log('\n[migrate] Step 3/6 - adding missing columns');
+// RemediationTask: add new columns
+runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "orgId" TEXT NOT NULL DEFAULT \'\';', 'RemediationTask.orgId');
+runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "title" TEXT NOT NULL DEFAULT \'Untitled\';', 'RemediationTask.title');
+runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "description" TEXT;', 'RemediationTask.description');
+runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "closedAt" TIMESTAMP;', 'RemediationTask.closedAt');
+runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "evidenceId" TEXT;', 'RemediationTask.evidenceId');
+runSql('ALTER TABLE "RemediationTask" ALTER COLUMN "orgId" DROP DEFAULT;', 'RemediationTask.orgId drop default');
+runSql('ALTER TABLE "RemediationTask" ALTER COLUMN "title" DROP DEFAULT;', 'RemediationTask.title drop default');
+runSql('ALTER TABLE "RemediationTask" RENAME COLUMN "ownerUserId" TO "assignedToUserId";', 'RemediationTask.rename ownerUserId → assignedToUserId');
+runSql('ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "note";', 'RemediationTask.drop note');
 
-// AssessmentScope: schema has departments, dataCategories, processingActivities, thirdPartyTypes
-runSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "departments" TEXT[];', 'col: AssessmentScope.departments');
-runSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "dataCategories" TEXT[];', 'col: AssessmentScope.dataCategories');
-runSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "processingActivities" TEXT[];', 'col: AssessmentScope.processingActivities');
-runSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "thirdPartyTypes" TEXT[];', 'col: AssessmentScope.thirdPartyTypes');
+// User
+runSql('ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "termsAcceptedAt" TIMESTAMP;', 'User.termsAcceptedAt');
 
-// RemediationTask: schema has orgId, assignedToUserId, title, description, closedAt, evidenceId
-// Old DB has: assessmentItemId, ownerUserId, priority, dueDate, status, note, createdAt, updatedAt
-runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "orgId" TEXT NOT NULL DEFAULT \'\';', 'col: RemediationTask.orgId');
-runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "title" TEXT NOT NULL DEFAULT \'Untitled\';', 'col: RemediationTask.title');
-runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "description" TEXT;', 'col: RemediationTask.description');
-runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "closedAt" TIMESTAMP;', 'col: RemediationTask.closedAt');
-runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "evidenceId" TEXT;', 'col: RemediationTask.evidenceId');
-// Remove defaults after adding
-runSql('ALTER TABLE "RemediationTask" ALTER COLUMN "orgId" DROP DEFAULT;', 'drop default: RemediationTask.orgId');
-runSql('ALTER TABLE "RemediationTask" ALTER COLUMN "title" DROP DEFAULT;', 'drop default: RemediationTask.title');
-// Rename ownerUserId → assignedToUserId
-runSql('ALTER TABLE "RemediationTask" RENAME COLUMN "ownerUserId" TO "assignedToUserId";', 'rename: RemediationTask.ownerUserId → assignedToUserId');
-// Drop old 'note' column
-runSql('ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "note";', 'drop: RemediationTask.note');
+// Subscription: rename seatsUsed → seats, add columns
+runSql('ALTER TABLE "Subscription" RENAME COLUMN "seatsUsed" TO "seats";', 'Subscription.rename seatsUsed → seats');
+runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "billingCycle" TEXT DEFAULT \'monthly\';', 'Subscription.billingCycle');
+runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "compExpiresAt" TIMESTAMP;', 'Subscription.compExpiresAt');
+runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "razorpaySubscriptionId" TEXT;', 'Subscription.razorpaySubscriptionId');
 
-// User: add termsAcceptedAt if missing
-runSql('ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "termsAcceptedAt" TIMESTAMP;', 'col: User.termsAcceptedAt');
+// Payment
+runSql('ALTER TABLE "Payment" ADD COLUMN IF NOT EXISTS "paymentEventId" TEXT;', 'Payment.paymentEventId');
 
-// Subscription: rename seatsUsed → seats (db push created wrong name)
-runSql('ALTER TABLE "Subscription" RENAME COLUMN "seatsUsed" TO "seats";', 'rename: Subscription.seatsUsed → seats');
-// Subscription: add missing columns (billingCycle, compExpiresAt, razorpaySubscriptionId)
-runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "billingCycle" TEXT DEFAULT \'monthly\';', 'col: Subscription.billingCycle');
-runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "compExpiresAt" TIMESTAMP;', 'col: Subscription.compExpiresAt');
-runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "razorpaySubscriptionId" TEXT;', 'col: Subscription.razorpaySubscriptionId');
-
-// Payment: add paymentEventId if missing
-runSql('ALTER TABLE "Payment" ADD COLUMN IF NOT EXISTS "paymentEventId" TEXT;', 'col: Payment.paymentEventId');
-
-// ConsultantLicense: add createdAt if missing (table may have been created by db push with wrong shape)
-runSql('ALTER TABLE "ConsultantLicense" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP NOT NULL DEFAULT current_timestamp;', 'col: ConsultantLicense.createdAt');
-
-// ── Step 4: Create missing tables ───────────────────────────────────
-console.log('\n[migrate] Step 4/6 - creating missing tables');
-
-// ConsultantLicense table (drop + recreate to ensure correct shape)
-runSql('DROP TABLE IF EXISTS "ConsultantLicense" CASCADE;', 'drop: ConsultantLicense (recreate)');
+// ConsultantLicense: drop + recreate with correct shape
+runSql('DROP TABLE IF EXISTS "ConsultantLicense" CASCADE;', 'ConsultantLicense.drop');
 runSql(`
 CREATE TABLE "ConsultantLicense" (
   "id" TEXT NOT NULL DEFAULT gen_random_uuid()::text,
@@ -175,17 +107,10 @@ CREATE TABLE "ConsultantLicense" (
 );
 CREATE UNIQUE INDEX "ConsultantLicense_consultant_fw_key"
   ON "ConsultantLicense"("consultantUserId", "frameworkKey");
-`, 'table: ConsultantLicense');
+`, 'ConsultantLicense.create');
 
-// TaskAssignment table (recreate if exists with wrong shape)
-runSql(`
-DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'AssignmentKind') THEN
-    CREATE TYPE "AssignmentKind" AS ENUM ('assessment', 'task');
-  END IF;
-END $$;
-`, 'ensure enum: AssignmentKind');
-runSql('DROP TABLE IF EXISTS "TaskAssignment" CASCADE;', 'drop: TaskAssignment (recreate)');
+// TaskAssignment: drop + recreate
+runSql('DROP TABLE IF EXISTS "TaskAssignment" CASCADE;', 'TaskAssignment.drop');
 runSql(`
 CREATE TABLE "TaskAssignment" (
   id TEXT NOT NULL DEFAULT gen_random_uuid()::text,
@@ -200,10 +125,10 @@ CREATE TABLE "TaskAssignment" (
 );
 CREATE INDEX "idx_taskassignment_user" ON "TaskAssignment"("userId");
 CREATE INDEX "idx_taskassignment_org" ON "TaskAssignment"("orgId");
-`, 'table: TaskAssignment');
+`, 'TaskAssignment.create');
 
-// PaymentEvent table
-runSql('DROP TABLE IF EXISTS "PaymentEvent" CASCADE;', 'drop: PaymentEvent (recreate)');
+// PaymentEvent: drop + recreate
+runSql('DROP TABLE IF EXISTS "PaymentEvent" CASCADE;', 'PaymentEvent.drop');
 runSql(`
 CREATE TABLE "PaymentEvent" (
   id TEXT NOT NULL DEFAULT gen_random_uuid()::text,
@@ -218,9 +143,9 @@ CREATE TABLE "PaymentEvent" (
 CREATE UNIQUE INDEX "PaymentEvent_razorpayEventId_key"
   ON "PaymentEvent"("razorpayEventId");
 CREATE INDEX "idx_paymentevent_payment" ON "PaymentEvent"("paymentId");
-`, 'table: PaymentEvent');
+`, 'PaymentEvent.create');
 
-// FrameworkEntitlement table
+// FrameworkEntitlement
 runSql(`
 CREATE TABLE IF NOT EXISTS "FrameworkEntitlement" (
   id TEXT NOT NULL DEFAULT gen_random_uuid()::text,
@@ -232,80 +157,62 @@ CREATE TABLE IF NOT EXISTS "FrameworkEntitlement" (
   "createdAt" TIMESTAMP NOT NULL DEFAULT current_timestamp,
   CONSTRAINT "FrameworkEntitlement_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX "FrameworkEntitlement_org_fw_key"
+CREATE UNIQUE INDEX IF NOT EXISTS "FrameworkEntitlement_org_fw_key"
   ON "FrameworkEntitlement"("orgId", "frameworkKey");
-CREATE INDEX "idx_frameworkentitlement_org" ON "FrameworkEntitlement"("orgId");
-`, 'table: FrameworkEntitlement');
+CREATE INDEX IF NOT EXISTS "idx_frameworkentitlement_org" ON "FrameworkEntitlement"("orgId");
+`, 'FrameworkEntitlement.create');
 
-// ── Step 5: Add foreign keys ────────────────────────────────────────
-console.log('\n[migrate] Step 5/6 - adding foreign keys');
-
-// ConsultantLicense → User
+// RemediationStatus enum: rename 'done' → 'closed'
+runSql("ALTER TYPE \"RemediationStatus\" ADD VALUE IF NOT EXISTS 'closed';", 'RemediationStatus.add closed');
+runSql('UPDATE "RemediationTask" SET status = \'closed\' WHERE status = \'done\';', 'RemediationTask.data migrate done→closed');
 runSql(`
 DO $$
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM information_schema.table_constraints
-    WHERE constraint_name = 'ConsultantLicense_consultantUserId_fkey'
-      AND table_name = 'ConsultantLicense'
-  ) THEN
-    ALTER TABLE "ConsultantLicense"
-      ADD CONSTRAINT "ConsultantLicense_consultantUserId_fkey"
-      FOREIGN KEY ("consultantUserId") REFERENCES "User"("id") ON DELETE CASCADE;
+  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'done' AND enumty = 'RemediationStatus'::regtype)
+     AND NOT EXISTS (SELECT 1 FROM "RemediationTask" WHERE status = 'done') THEN
+    EXECUTE 'CREATE TYPE "RemediationStatus_new" AS ENUM (''open'', ''in_progress'', ''blocked'', ''closed'')';
+    EXECUTE 'ALTER TABLE "RemediationTask" ALTER COLUMN status TYPE "RemediationStatus_new" USING status::text::"RemediationStatus_new"';
+    EXECUTE 'DROP TYPE "RemediationStatus"';
+    EXECUTE 'ALTER TYPE "RemediationStatus_new" RENAME TO "RemediationStatus"';
   END IF;
 END $$;
-`, 'fk: ConsultantLicense → User');
+`, 'RemediationStatus.drop done');
 
-// RemediationTask → User (assignedToUserId)
+// IncidentStatus enum: ensure it exists and convert text column
 runSql(`
 DO $$
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM information_schema.table_constraints
-    WHERE constraint_name = 'RemediationTask_assignedToUserId_fkey'
-      AND table_name = 'RemediationTask'
-  ) THEN
-    ALTER TABLE "RemediationTask"
-      ADD CONSTRAINT "RemediationTask_assignedToUserId_fkey"
-      FOREIGN KEY ("assignedToUserId") REFERENCES "User"("id") ON DELETE SET NULL;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'IncidentStatus') THEN
+    CREATE TYPE "IncidentStatus" AS ENUM ('open', 'investigating', 'contained', 'resolved', 'closed');
   END IF;
 END $$;
-`, 'fk: RemediationTask → User');
-
-// PaymentEvent → Payment
+`, 'IncidentStatus.ensure enum');
 runSql(`
 DO $$
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM information_schema.table_constraints
-    WHERE constraint_name = 'PaymentEvent_paymentId_fkey'
-      AND table_name = 'PaymentEvent'
-  ) THEN
-    ALTER TABLE "PaymentEvent"
-      ADD CONSTRAINT "PaymentEvent_paymentId_fkey"
-      FOREIGN KEY ("paymentId") REFERENCES "Payment"("id") ON DELETE CASCADE;
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name = 'Incident' AND column_name = 'status' AND data_type = 'text')
+     AND EXISTS (SELECT 1 FROM pg_type WHERE typname = 'IncidentStatus') THEN
+    ALTER TABLE "Incident" ALTER COLUMN status TYPE "IncidentStatus" USING status::text::"IncidentStatus";
   END IF;
 END $$;
-`, 'fk: PaymentEvent → Payment');
+`, 'Incident.status convert text → enum');
 
-// TaskAssignment → User
+// RegulatoryUpdateAck: rename regulatoryUpdateId → updateId
 runSql(`
 DO $$
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM information_schema.table_constraints
-    WHERE constraint_name = 'TaskAssignment_userId_fkey'
-      AND table_name = 'TaskAssignment'
-  ) THEN
-    ALTER TABLE "TaskAssignment"
-      ADD CONSTRAINT "TaskAssignment_userId_fkey"
-      FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE;
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name = 'RegulatoryUpdateAck' AND column_name = 'regulatoryUpdateId')
+     AND NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_name = 'RegulatoryUpdateAck' AND column_name = 'updateId') THEN
+    ALTER TABLE "RegulatoryUpdateAck" RENAME COLUMN "regulatoryUpdateId" TO "updateId";
   END IF;
 END $$;
-`, 'fk: TaskAssignment → User');
+`, 'RegulatoryUpdateAck.rename regulatoryUpdateId → updateId');
 
-// ── Step 6: GRANT app user access on all tables ──────────────────────
-console.log('\n[migrate] Step 6/6 - granting app user access');
+// ── Step 4: GRANT privileges ────────────────────────────────────────
+console.log('\n[migrate] Step 4/4 - granting app user access');
 
 let appUser = null;
 if (APP_URL) {
@@ -324,13 +231,11 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO "${appUser}";
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "${appUser}";
 `.trim();
 
-  try {
-    writeFileSync(join('/tmp', `grant-${Date.now()}.sql`), grantSql);
-    run(['db', 'execute', '--file', join('/tmp', `grant-${Date.now()}.sql`), ...SCHEMA], { DATABASE_URL: MIGRATION_URL, DIRECT_URL });
-    console.log(`[migrate] App user '${appUser}' has DML access.\n`);
-  } catch (err) {
-    console.error('[migrate] ERROR: GRANT failed — app user may lack access.', err.message || err);
-  }
+  const tmp = join('/tmp', `grant-${Date.now()}.sql`);
+  writeFileSync(tmp, grantSql);
+  run(['db', 'execute', '--file', tmp, ...SCHEMA], { DATABASE_URL: MIGRATION_URL });
+  try { unlinkSync(tmp); } catch {}
+  console.log(`[migrate] App user '${appUser}' has DML access.\n`);
 } else {
   console.warn('[migrate] WARN: No app user parsed — skipping GRANTs.\n');
 }
