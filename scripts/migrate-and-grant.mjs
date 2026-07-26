@@ -72,20 +72,46 @@ function countSchemaModels() {
 console.log("\n[migrate] Step 1/7 - migrating enums");
 
 // MaturityLevel: DB has L2_defined/L3_established, schema expects L2_developing/L3_managed
-// Add new values (idempotent), data migration happens after table exists (Step 5)
+// db push will choke on the mismatch, so we recreate the enum type here first.
+// Postgres cannot drop individual enum values — must recreate the entire type.
 runSql(
-  'ALTER TYPE "MaturityLevel" ADD VALUE IF NOT EXISTS \'L2_developing\';',
-  "MaturityLevel.add L2_developing",
-);
-runSql(
-  'ALTER TYPE "MaturityLevel" ADD VALUE IF NOT EXISTS \'L3_managed\';',
-  "MaturityLevel.add L3_managed",
+  `DO $$
+DECLARE
+  col record;
+BEGIN
+  -- Migrate any old data first
+  UPDATE "MaturityResult" SET "maturityLevel" = 'L2_developing' WHERE "maturityLevel" = 'L2_defined';
+  UPDATE "MaturityResult" SET "maturityLevel" = 'L3_managed' WHERE "maturityLevel" = 'L3_established';
+
+  -- Create new enum with exactly the schema values
+  EXECUTE 'CREATE TYPE "MaturityLevel_new" AS ENUM (''L1_ad_hoc'', ''L2_developing'', ''L3_managed'', ''L4_measured'', ''L5_optimized'')';
+
+  -- Cast all columns using the old type to the new type
+  FOR col IN
+    SELECT a.attrelid::regclass::text AS tbl, a.attname AS colname
+    FROM pg_attribute a
+    JOIN pg_type t ON a.atttypid = t.oid
+    WHERE t.typname = 'MaturityLevel' AND a.attnum > 0 AND NOT a.attisdropped
+  LOOP
+    EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE "MaturityLevel_new" USING %I::text::"MaturityLevel_new"', col.tbl, col.colname, col.colname);
+  END LOOP;
+
+  -- Drop old type and rename
+  EXECUTE 'DROP TYPE "MaturityLevel"';
+  EXECUTE 'ALTER TYPE "MaturityLevel_new" RENAME TO "MaturityLevel"';
+END $$;
+`,
+  "MaturityLevel: recreate enum with correct values",
 );
 
-// RemediationStatus: add 'closed', data migration happens after table check
+// RemediationStatus: add 'closed', migrate 'done' → 'closed'
 runSql(
   "ALTER TYPE \"RemediationStatus\" ADD VALUE IF NOT EXISTS 'closed';",
   "RemediationStatus.add closed",
+);
+runSql(
+  'UPDATE "RemediationTask" SET status = \'closed\' WHERE status = \'done\';',
+  "RemediationTask.data migrate done→closed",
 );
 
 // Ensure IncidentStatus enum exists
