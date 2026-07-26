@@ -70,8 +70,7 @@ function countSchemaModels() {
 console.log("\n[migrate] Step 1/7 - migrating enums");
 
 // MaturityLevel: DB has L2_defined/L3_established, schema expects L2_developing/L3_managed
-// Add new values (idempotent), migrate data, skip dropping old values
-// (keeping old enum values is harmless — db push just needs the new ones to exist)
+// Add new values (idempotent), data migration happens after table exists (Step 5)
 runSql(
   'ALTER TYPE "MaturityLevel" ADD VALUE IF NOT EXISTS \'L2_developing\';',
   "MaturityLevel.add L2_developing",
@@ -80,23 +79,11 @@ runSql(
   'ALTER TYPE "MaturityLevel" ADD VALUE IF NOT EXISTS \'L3_managed\';',
   "MaturityLevel.add L3_managed",
 );
-runSql(
-  'UPDATE "MaturityResult" SET "maturityLevel" = \'L2_developing\' WHERE "maturityLevel" = \'L2_defined\';',
-  "MaturityResult.data migrate L2_defined → L2_developing",
-);
-runSql(
-  'UPDATE "MaturityResult" SET "maturityLevel" = \'L3_managed\' WHERE "maturityLevel" = \'L3_established\';',
-  "MaturityResult.data migrate L3_established → L3_managed",
-);
 
-// RemediationStatus: add 'closed', migrate 'done' → 'closed'
+// RemediationStatus: add 'closed', data migration happens after table check
 runSql(
   "ALTER TYPE \"RemediationStatus\" ADD VALUE IF NOT EXISTS 'closed';",
   "RemediationStatus.add closed",
-);
-runSql(
-  'UPDATE "RemediationTask" SET status = \'closed\' WHERE status = \'done\';',
-  "RemediationTask.data migrate done→closed",
 );
 
 // Ensure IncidentStatus enum exists
@@ -363,6 +350,22 @@ CREATE TABLE IF NOT EXISTS "MaturityResult" (
 );
 `,
   "table: MaturityResult",
+);
+
+// Migrate MaturityResult data now that the table exists
+runSql(
+  'UPDATE "MaturityResult" SET "maturityLevel" = \'L2_developing\' WHERE "maturityLevel" = \'L2_defined\';',
+  "MaturityResult.data migrate L2_defined → L2_developing",
+);
+runSql(
+  'UPDATE "MaturityResult" SET "maturityLevel" = \'L3_managed\' WHERE "maturityLevel" = \'L3_established\';',
+  "MaturityResult.data migrate L3_established → L3_managed",
+);
+
+// Migrate RemediationTask data
+runSql(
+  'UPDATE "RemediationTask" SET status = \'closed\' WHERE status = \'done\';',
+  "RemediationTask.data migrate done→closed",
 );
 
 // ── Step 6: GRANT privileges ────────────────────────────────────────
