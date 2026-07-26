@@ -146,6 +146,8 @@ runSql('ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "note";', 'drop: Rem
 // User: add termsAcceptedAt if missing
 runSql('ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "termsAcceptedAt" TIMESTAMP;', 'col: User.termsAcceptedAt');
 
+// Subscription: rename seatsUsed → seats (db push created wrong name)
+runSql('ALTER TABLE "Subscription" RENAME COLUMN "seatsUsed" TO "seats";', 'rename: Subscription.seatsUsed → seats');
 // Subscription: add missing columns (billingCycle, compExpiresAt, razorpaySubscriptionId)
 runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "billingCycle" TEXT DEFAULT \'monthly\';', 'col: Subscription.billingCycle');
 runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "compExpiresAt" TIMESTAMP;', 'col: Subscription.compExpiresAt');
