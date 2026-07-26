@@ -70,39 +70,23 @@ function countSchemaModels() {
 console.log("\n[migrate] Step 1/7 - migrating enums");
 
 // MaturityLevel: DB has L2_defined/L3_established, schema expects L2_developing/L3_managed
+// Add new values (idempotent), migrate data, skip dropping old values
+// (keeping old enum values is harmless — db push just needs the new ones to exist)
 runSql(
-  `DO $$
-DECLARE
-  old_vals text[] := array['L2_defined','L3_established'];
-  new_vals text[] := array['L2_developing','L3_managed'];
-  new_enum text[];
-BEGIN
-  SELECT array_agg(e.enumlabel ORDER BY e.enumsortorder) INTO new_enum
-    FROM pg_enum e WHERE e.enumty = 'MaturityLevel'::regtype;
-  IF new_enum IS NULL THEN RETURN; END IF;
-
-  -- Add new values if missing
-  FOR i IN 1..2 LOOP
-    IF NOT (new_vals[i] = ANY(new_enum)) THEN
-      EXECUTE format('ALTER TYPE "MaturityLevel" ADD VALUE %L', new_vals[i]);
-    END IF;
-  END LOOP;
-
-  -- Migrate data
-  UPDATE "MaturityResult" SET "maturityLevel" = 'L2_developing' WHERE "maturityLevel" = 'L2_defined';
-  UPDATE "MaturityResult" SET "maturityLevel" = 'L3_managed' WHERE "maturityLevel" = 'L3_established';
-
-  -- Drop old values (requires recreating the enum in Postgres)
-  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = ANY(old_vals) AND enumty = 'MaturityLevel'::regtype)
-     AND NOT EXISTS (SELECT 1 FROM "MaturityResult" WHERE "maturityLevel" = ANY(old_vals)) THEN
-    EXECUTE 'CREATE TYPE "MaturityLevel_new" AS ENUM (''L1_ad_hoc'', ''L2_developing'', ''L3_managed'', ''L4_measured'', ''L5_optimized'')';
-    EXECUTE 'ALTER TABLE "MaturityResult" ALTER COLUMN "maturityLevel" TYPE "MaturityLevel_new" USING "maturityLevel"::text::"MaturityLevel_new"';
-    EXECUTE 'DROP TYPE "MaturityLevel"';
-    EXECUTE 'ALTER TYPE "MaturityLevel_new" RENAME TO "MaturityLevel"';
-  END IF;
-END $$;
-`,
-  "MaturityLevel: rename L2_defined/L3_established → L2_developing/L3_managed",
+  'ALTER TYPE "MaturityLevel" ADD VALUE IF NOT EXISTS \'L2_developing\';',
+  "MaturityLevel.add L2_developing",
+);
+runSql(
+  'ALTER TYPE "MaturityLevel" ADD VALUE IF NOT EXISTS \'L3_managed\';',
+  "MaturityLevel.add L3_managed",
+);
+runSql(
+  'UPDATE "MaturityResult" SET "maturityLevel" = \'L2_developing\' WHERE "maturityLevel" = \'L2_defined\';',
+  "MaturityResult.data migrate L2_defined → L2_developing",
+);
+runSql(
+  'UPDATE "MaturityResult" SET "maturityLevel" = \'L3_managed\' WHERE "maturityLevel" = \'L3_established\';',
+  "MaturityResult.data migrate L3_established → L3_managed",
 );
 
 // RemediationStatus: add 'closed', migrate 'done' → 'closed'
@@ -113,20 +97,6 @@ runSql(
 runSql(
   'UPDATE "RemediationTask" SET status = \'closed\' WHERE status = \'done\';',
   "RemediationTask.data migrate done→closed",
-);
-runSql(
-  `DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_enum WHERE enumlabel = 'done' AND enumty = 'RemediationStatus'::regtype)
-     AND NOT EXISTS (SELECT 1 FROM "RemediationTask" WHERE status = 'done') THEN
-    EXECUTE 'CREATE TYPE "RemediationStatus_new" AS ENUM (''open'', ''in_progress'', ''blocked'', ''closed'')';
-    EXECUTE 'ALTER TABLE "RemediationTask" ALTER COLUMN status TYPE "RemediationStatus_new" USING status::text::"RemediationStatus_new"';
-    EXECUTE 'DROP TYPE "RemediationStatus"';
-    EXECUTE 'ALTER TYPE "RemediationStatus_new" RENAME TO "RemediationStatus"';
-  END IF;
-END $$;
-`,
-  "RemediationStatus.drop done",
 );
 
 // Ensure IncidentStatus enum exists
