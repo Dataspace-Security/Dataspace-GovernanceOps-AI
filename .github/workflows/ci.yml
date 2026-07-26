@@ -85,24 +85,3 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
-  deploy:
-    name: Deploy to Coolify
-    runs-on: ubuntu-latest
-    # Only deploy on direct pushes to main/master — not on pull requests.
-    # Remove the comment below and add `needs: [check]` once CI is green.
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-    steps:
-      - name: Trigger Coolify deployment
-        run: |
-          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-            -X GET "${{ secrets.COOLIFY_WEBHOOK_URL }}" \
-            -H "Authorization: Bearer ${{ secrets.COOLIFY_TOKEN }}")
-
-          echo "Coolify responded with HTTP $HTTP_STATUS"
-
-          if [ "$HTTP_STATUS" -ge 200 ] && [ "$HTTP_STATUS" -lt 300 ]; then
-            echo "✅ Deployment triggered successfully."
-          else
-            echo "❌ Coolify webhook returned $HTTP_STATUS — check your COOLIFY_WEBHOOK_URL and COOLIFY_TOKEN secrets."
-            exit 1
-          fi
