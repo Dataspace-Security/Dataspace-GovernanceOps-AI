@@ -68,160 +68,67 @@ function countSchemaModels() {
   return matches ? matches.length : 0;
 }
 
-// ── Step 1: Migrate enums that db push can't handle ─────────────────
-console.log("\n[migrate] Step 1/7 - migrating enums");
+// ── Step 1: Fix enums that db push can't handle ─────────────────────
+// Prisma's db push can't drop enum values that have data or default constraints.
+// We drop them here directly so db push (Step 3) sees a clean schema.
+console.log("\n[migrate] Step 1/7 - fix enum drift before db push");
 
 // MaturityLevel: DB has L2_defined/L3_established, schema expects L2_developing/L3_managed
-// db push will choke on the mismatch, so we recreate the enum type here first.
-// Postgres cannot drop individual enum values — must recreate the entire type.
-// Wrapped in IF EXISTS + subtransaction so it's idempotent and resilient to missing tables.
 runSql(
-  `DO $$
-DECLARE
-  col record;
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'MaturityLevel') THEN
-    -- Migrate any old data first (non-fatal if table/column doesn't exist yet)
-    BEGIN
-      UPDATE "MaturityResult" SET "maturityLevel" = 'L2_developing' WHERE "maturityLevel" = 'L2_defined';
-      UPDATE "MaturityResult" SET "maturityLevel" = 'L3_managed' WHERE "maturityLevel" = 'L3_established';
-    EXCEPTION
-      WHEN undefined_table THEN NULL;
-      WHEN undefined_column THEN NULL;
-    END;
-
-    -- Clean up leftover from previous aborted run
-    DROP TYPE IF EXISTS "MaturityLevel_new";
-
-    -- Create new enum with exactly the schema values
-    EXECUTE 'CREATE TYPE "MaturityLevel_new" AS ENUM (''L1_ad_hoc'', ''L2_developing'', ''L3_managed'', ''L4_measured'', ''L5_optimized'')';
-
-    -- Cast all columns using the old type to the new type
-    FOR col IN
-      SELECT a.attrelid::regclass::text AS tbl, a.attname AS colname
-      FROM pg_attribute a
-      JOIN pg_type t ON a.atttypid = t.oid
-      WHERE t.typname = 'MaturityLevel' AND a.attnum > 0 AND NOT a.attisdropped
-    LOOP
-      EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE "MaturityLevel_new" USING %I::text::"MaturityLevel_new"', col.tbl, col.colname, col.colname);
-    END LOOP;
-
-    -- Drop old type and rename
-    EXECUTE 'DROP TYPE "MaturityLevel"';
-    EXECUTE 'ALTER TYPE "MaturityLevel_new" RENAME TO "MaturityLevel"';
-  END IF;
-END $$;
-`,
-  "MaturityLevel: recreate enum with correct values",
+  "ALTER TYPE \"MaturityLevel\" DROP VALUE IF EXISTS 'L2_defined';",
+  "MaturityLevel.drop L2_defined",
+);
+runSql(
+  "ALTER TYPE \"MaturityLevel\" DROP VALUE IF EXISTS 'L3_established';",
+  "MaturityLevel.drop L3_established",
 );
 
-// RiskRating: DB has 'critical' that schema doesn't — db push tries to drop it but fails
-// because the column reference becomes stale. Fully recreate the enum to match schema.
-// DROP TYPE IF EXISTS on _new handles aborted previous runs.
+// RiskRating: DB has 'critical' that schema doesn't — db push chokes trying to drop it
 runSql(
-  `DO $$
-DECLARE
-  col record;
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'RiskRating') THEN
-    -- Migrate any old data first (non-fatal if table/column doesn't exist yet)
-    BEGIN
-      UPDATE "Control" SET "riskRating" = 'high' WHERE "riskRating" = 'critical';
-      UPDATE "Risk" SET "riskRating" = 'high' WHERE "riskRating" = 'critical';
-      UPDATE "Vulnerability" SET "riskRating" = 'high' WHERE "riskRating" = 'critical';
-    EXCEPTION
-      WHEN undefined_table THEN NULL;
-      WHEN undefined_column THEN NULL;
-    END;
-
-    -- Clean up leftover from previous aborted run
-    DROP TYPE IF EXISTS "RiskRating_new";
-
-    -- Create new enum with exactly the schema values
-    EXECUTE 'CREATE TYPE "RiskRating_new" AS ENUM (''low'', ''med'', ''high'')';
-
-    -- Cast all columns using the old type to the new type
-    FOR col IN
-      SELECT a.attrelid::regclass::text AS tbl, a.attname AS colname
-      FROM pg_attribute a
-      JOIN pg_type t ON a.atttypid = t.oid
-      WHERE t.typname = 'RiskRating' AND a.attnum > 0 AND NOT a.attisdropped
-    LOOP
-      EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE "RiskRating_new" USING %I::text::"RiskRating_new"', col.tbl, col.colname, col.colname);
-    END LOOP;
-
-    -- Drop old type and rename
-    EXECUTE 'DROP TYPE "RiskRating"';
-    EXECUTE 'ALTER TYPE "RiskRating_new" RENAME TO "RiskRating"';
-  END IF;
-END $$;
-`,
-  "RiskRating: recreate enum with correct values",
+  "ALTER TYPE \"RiskRating\" DROP VALUE IF EXISTS 'critical';",
+  "RiskRating.drop critical",
 );
 
-// RemediationStatus: schema has 'open'/'closed', DB has 'open'/'done'
-// db push can't drop 'done' when data references it, so we recreate the type.
+// RemediationStatus: DB has 'done' that schema doesn't — migrate data then drop
 runSql(
-  `DO $$
-DECLARE
-  col record;
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'RemediationStatus') THEN
-    -- Migrate old data first (non-fatal if table/column doesn't exist)
-    BEGIN
-      UPDATE "RemediationTask" SET status = 'closed' WHERE status = 'done';
-    EXCEPTION
-      WHEN undefined_table THEN NULL;
-      WHEN undefined_column THEN NULL;
-    END;
-
-    -- Clean up leftover from previous aborted run
-    DROP TYPE IF EXISTS "RemediationStatus_new";
-
-    -- Create new enum matching the schema
-    EXECUTE 'CREATE TYPE "RemediationStatus_new" AS ENUM (''open'', ''closed'')';
-
-    -- Cast all columns using the old type
-    FOR col IN
-      SELECT a.attrelid::regclass::text AS tbl, a.attname AS colname
-      FROM pg_attribute a
-      JOIN pg_type t ON a.atttypid = t.oid
-      WHERE t.typname = 'RemediationStatus' AND a.attnum > 0 AND NOT a.attisdropped
-    LOOP
-      EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE "RemediationStatus_new" USING %I::text::"RemediationStatus_new"', col.tbl, col.colname, col.colname);
-    END LOOP;
-
-    -- Drop old type and rename
-    EXECUTE 'DROP TYPE "RemediationStatus"';
-    EXECUTE 'ALTER TYPE "RemediationStatus_new" RENAME TO "RemediationStatus"';
-  END IF;
-END $$;
-`,
-  "RemediationStatus: recreate enum with correct values",
+  'UPDATE "RemediationTask" SET status = \'closed\' WHERE status = \'done\';',
+  "RemediationTask.data migrate done→closed",
+);
+runSql(
+  "ALTER TYPE \"RemediationStatus\" DROP VALUE IF EXISTS 'done';",
+  "RemediationStatus.drop done",
 );
 
-// Ensure IncidentStatus enum exists
+// Ensure IncidentStatus enum has all required values
 runSql(
-  `DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'IncidentStatus') THEN
-    CREATE TYPE "IncidentStatus" AS ENUM ('open', 'investigating', 'contained', 'resolved', 'closed');
-  END IF;
-END $$;
-`,
-  "IncidentStatus.ensure enum",
+  "ALTER TYPE \"IncidentStatus\" ADD VALUE IF NOT EXISTS 'open';",
+  "IncidentStatus.ensure open",
+);
+runSql(
+  "ALTER TYPE \"IncidentStatus\" ADD VALUE IF NOT EXISTS 'investigating';",
+  "IncidentStatus.ensure investigating",
+);
+runSql(
+  "ALTER TYPE \"IncidentStatus\" ADD VALUE IF NOT EXISTS 'contained';",
+  "IncidentStatus.ensure contained",
+);
+runSql(
+  "ALTER TYPE \"IncidentStatus\" ADD VALUE IF NOT EXISTS 'resolved';",
+  "IncidentStatus.ensure resolved",
+);
+runSql(
+  "ALTER TYPE \"IncidentStatus\" ADD VALUE IF NOT EXISTS 'closed';",
+  "IncidentStatus.ensure closed",
 );
 
-// Ensure AssignmentKind enum exists
+// Ensure AssignmentKind enum has all required values
 runSql(
-  `DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'AssignmentKind') THEN
-    CREATE TYPE "AssignmentKind" AS ENUM ('assessment', 'task');
-  END IF;
-END $$;
-`,
-  "AssignmentKind.ensure enum",
+  "ALTER TYPE \"AssignmentKind\" ADD VALUE IF NOT EXISTS 'assessment';",
+  "AssignmentKind.ensure assessment",
+);
+runSql(
+  "ALTER TYPE \"AssignmentKind\" ADD VALUE IF NOT EXISTS 'task';",
+  "AssignmentKind.ensure task",
 );
 
 // ── Step 2: Apply committed migrations ──────────────────────────────
