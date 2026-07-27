@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 
-const LOGO_SIZE = 36; // px — matches the 9×9 grid (36px = 9 × 4)
+const LOGO_SIZE = 40; // 10×10 at Tailwind default scale, readable next to search
 
 export function BrandLogo({
   className = "",
@@ -12,23 +12,15 @@ export function BrandLogo({
   alt?: string;
 }) {
   return (
-    <span className={`relative inline-grid h-[36px] w-[36px] ${className}`}>
-      {/* Light-mode logo (visible when data-theme is not "dark") */}
+    <span
+      className={`relative inline-flex h-[32px] w-[140px] shrink-0 ${className}`}
+    >
       <Image
         src="/dss-logo-black.png"
         alt={alt}
         fill
-        sizes="36px"
-        className="object-contain dark:hidden"
-        priority
-      />
-      {/* Dark-mode logo (visible when data-theme="dark") */}
-      <Image
-        src="/dss-logo-white.png"
-        alt={alt}
-        fill
-        sizes="36px"
-        className="object-contain hidden dark:inline"
+        sizes="140px"
+        className="object-contain object-left"
         priority
       />
     </span>

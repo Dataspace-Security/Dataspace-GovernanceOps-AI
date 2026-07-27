@@ -89,7 +89,10 @@ function HomeContent() {
           className="from-accent/60 pointer-events-none absolute inset-x-0 top-0 -z-10 h-[34rem] bg-gradient-to-b to-transparent"
         />
         <div className="layout-container flex flex-col items-center pt-14 pb-10 text-center sm:pt-20">
-          <Eyebrow>{t("heroEyebrow")}</Eyebrow>
+          <h2 className="text-primary text-2xl font-extrabold tracking-tight sm:text-3xl">
+            Dataspace GovernanceOps AI
+          </h2>
+          <Eyebrow className="mt-3">{t("heroEyebrow")}</Eyebrow>
           <h1 className="mt-4 max-w-3xl text-4xl leading-[1.08] font-extrabold tracking-tight sm:text-6xl">
             {t("heroTitle")}
           </h1>

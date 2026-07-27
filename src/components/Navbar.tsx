@@ -158,9 +158,9 @@ export function Navbar() {
         {/* Search (desktop) */}
         <form
           onSubmit={submitSearch}
-          className="hidden flex-1 items-center lg:flex"
+          className="hidden shrink-0 items-center lg:flex"
         >
-          <div className="relative w-full max-w-md">
+          <div className="relative w-full max-w-sm">
             <Search
               className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2"
               aria-hidden="true"
@@ -170,13 +170,13 @@ export function Navbar() {
               onChange={(e) => setQ(e.target.value)}
               aria-label="Search"
               placeholder="Search frameworks, controls…"
-              className="border-border bg-surface-muted focus-visible:border-primary focus-visible:bg-card focus-visible:ring-ring/30 h-10 w-full rounded-full border pr-4 pl-9 text-sm transition outline-none focus-visible:ring-2"
+              className="border-border bg-surface-muted focus-visible:border-primary focus-visible:bg-card focus-visible:ring-ring/30 h-9 w-full rounded-full border pr-4 pl-9 text-sm transition outline-none focus-visible:ring-2"
             />
           </div>
         </form>
 
         {/* Links (desktop) */}
-        <ul className="hidden items-center gap-1 md:flex">
+        <ul className="ml-auto hidden items-center gap-1 md:flex">
           {links.map((l) =>
             l.free ? (
               <li key={l.href}>
@@ -206,7 +206,7 @@ export function Navbar() {
         </ul>
 
         {/* Auth area (desktop) */}
-        <div className="ml-auto hidden items-center gap-2 md:flex">
+        <div className="hidden items-center gap-2 md:flex">
           {isAuthed && activeUser ? (
             <div className="relative">
               <button
