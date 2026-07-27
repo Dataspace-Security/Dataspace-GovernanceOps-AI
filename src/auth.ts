@@ -2,7 +2,6 @@ import NextAuth, { type DefaultSession } from "next-auth";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
-import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import type { Provider } from "next-auth/providers";
@@ -177,20 +176,7 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
   );
 }
 
-if (process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET) {
-  providers.push(
-    MicrosoftEntraID({
-      clientId: process.env.MICROSOFT_CLIENT_ID,
-      clientSecret: process.env.MICROSOFT_CLIENT_SECRET,
-      issuer: `https://login.microsoftonline.com/${
-        process.env.MICROSOFT_TENANT_ID ?? "common"
-      }/v2.0`,
-      allowDangerousEmailAccountLinking: false,
-    }),
-  );
-}
-
-// PrismaAdapter is kept for OAuth account creation/linking (Google, Microsoft).
+// PrismaAdapter is kept for OAuth account creation/linking (Google only).
 // It does not manage JWT sessions — sessions are handled purely in the jwt
 // callback below. The adapter is safe to use with JWT strategy for OAuth only.
 export const { handlers, auth, signIn, signOut } = NextAuth({

@@ -534,7 +534,7 @@ test.describe("Sprint 38 — Scheduled & Emailed Audit Packs", () => {
     expect(sent.ok()).toBeTruthy();
     const data = await sent.json();
     expect(data.sent).toBe(1);
-    // No RESEND key in CI → dev-log path.
+    // No ZEPTOMAIL key in CI → dev-log path.
     expect(data.dev).toBe(true);
   });
 

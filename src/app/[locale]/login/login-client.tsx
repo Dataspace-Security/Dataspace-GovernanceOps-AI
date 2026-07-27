@@ -158,16 +158,6 @@ function LoginInner() {
             <GoogleIcon className="h-5 w-5" />
             Continue with Google
           </Button>
-          <Button
-            variant="outline"
-            className="w-full gap-3"
-            onClick={() =>
-              signIn("microsoft-entra-id", { callbackUrl: "/frameworks" })
-            }
-          >
-            <MicrosoftIcon className="h-5 w-5" />
-            Continue with Microsoft
-          </Button>
         </div>
 
         <p className="text-muted-foreground mt-6 text-center text-sm">

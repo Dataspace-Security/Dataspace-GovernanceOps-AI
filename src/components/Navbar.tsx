@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSession, signOut } from "next-auth/react";
 import {
-  ShieldCheck,
   Search,
   Menu,
   X,
@@ -16,6 +15,7 @@ import {
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import type { Role } from "@prisma/client";
 import { cn, hasRole } from "@/lib/utils";
+import { BrandLogo } from "@/components/BrandLogo";
 
 type ActiveUser = {
   id: string;
@@ -151,9 +151,7 @@ export function Navbar() {
           href="/"
           className="flex shrink-0 items-center gap-2 font-extrabold"
         >
-          <span className="bg-primary text-primary-foreground grid h-9 w-9 place-items-center rounded-lg">
-            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-          </span>
+          <BrandLogo alt="Dataspace GovernanceOps AI" />
           <span className="hidden sm:inline">{t("brand")}</span>
         </Link>
 

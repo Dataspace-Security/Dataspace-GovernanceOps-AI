@@ -25,6 +25,10 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const SITE_DESCRIPTION =
+  "AI-powered, multi-framework governance, risk & compliance — assess, remediate and train across DPDP, SEBI, ISO 27001, and CSCRF.";
+const SITE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+
 export async function generateMetadata({
   params,
 }: {
@@ -34,21 +38,36 @@ export async function generateMetadata({
   const t = await getTranslations({ locale, namespace: "Nav" });
   const brand = t("brand");
   const title = `${brand} — AI-powered multi-framework GRC`;
-  const description =
-    "AI-powered, multi-framework governance, risk & compliance — assess, remediate and train across DPDP and SEBI.";
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const base = SITE_URL;
   return {
     metadataBase: new URL(base),
     title: { default: title, template: `%s · ${brand}` },
-    description,
+    description: SITE_DESCRIPTION,
+    icons: {
+      icon: [{ url: "/dss-logo-white.png", sizes: "32x32", type: "image/png" }],
+      apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+    },
     openGraph: {
       type: "website",
       siteName: brand,
       title,
-      description,
+      description: SITE_DESCRIPTION,
+      url: base,
+      images: [{ url: "/opengraph-image.png", width: 1200, height: 630 }],
       locale,
     },
-    twitter: { card: "summary_large_image", title, description },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description: SITE_DESCRIPTION,
+      images: ["/opengraph-image.png"],
+    },
+    alternates: {
+      canonical: base,
+    },
+    robots: { index: true, follow: true },
+    applicationName: brand,
+    category: "technology",
   };
 }
 
@@ -86,6 +105,26 @@ export default async function LocaleLayout({
       suppressHydrationWarning
     >
       <body className="flex min-h-screen flex-col antialiased">
+        <script
+          type="application/ld+json"
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "Organization",
+              name: "Dataspace Security",
+              url: SITE_URL,
+              logo: {
+                "@type": "ImageObject",
+                url: "/dss-logo-white.png",
+                width: 64,
+                height: 64,
+              },
+              description: SITE_DESCRIPTION,
+              sameAs: [],
+            }),
+          }}
+        />
         <NextIntlClientProvider>
           <Providers>
             <a href="#main" className="skip-link">

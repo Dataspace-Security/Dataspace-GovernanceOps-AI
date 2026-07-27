@@ -10,8 +10,7 @@ Postgres**, but runs anywhere Node 20+ and a Postgres database are available.
 | Neon             | Postgres database      | `DATABASE_URL`                                                       |
 | Razorpay         | Payments               | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `NEXT_PUBLIC_RAZORPAY_KEY_ID` |
 | Google Cloud     | Google OAuth           | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                          |
-| Azure AD         | Microsoft OAuth        | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID` |
-| Resend           | Transactional email    | `RESEND_API_KEY`, `EMAIL_FROM`                                      |
+| ZeptoMail       | Transactional email    | `ZEPTOMAIL_API_KEY`, `EMAIL_FROM`                                   |
 | —                | Auth.js secret         | `AUTH_SECRET` (`openssl rand -base64 32`)                           |
 
 All keys are listed in [`.env.example`](.env.example). The app builds and runs
@@ -21,7 +20,6 @@ email/verification fall back to console logging (dev auto-verifies signups).
 ## 2. Configure OAuth redirect URIs
 
 - **Google**: `https://YOUR_DOMAIN/api/auth/callback/google`
-- **Microsoft**: `https://YOUR_DOMAIN/api/auth/callback/microsoft-entra-id`
 
 ## 3. Razorpay webhook
 

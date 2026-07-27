@@ -1,14 +1,13 @@
 // Thin email helper. Uses ZeptoMail when ZEPTOMAIL_API_KEY is set; otherwise
 // logs the message to the server console so flows are testable in development.
-// Replaces the previous Resend-based implementation.
 
 const ZEPTOMAIL_API_KEY = process.env.ZEPTOMAIL_API_KEY;
 const EMAIL_FROM =
-  process.env.EMAIL_FROM ?? "Dataspace GovernanceOps AI <noreply@example.com>";
+  process.env.EMAIL_FROM ?? "noreply@dataspacesecurity.com";
 const ZEPTOMAIL_BASE =
   process.env.ZEPTOMAIL_URL ??
-  "https://apiv2.zeptomail.in/zoho/zeptomail/1.0.0";
-const SEND_ENDPOINT = `${ZEPTOMAIL_BASE}/email/send`;
+  "https://api.zeptomail.in/v1.1";
+const SEND_ENDPOINT = `${ZEPTOMAIL_BASE}/email`;
 
 export const emailEnabled = Boolean(ZEPTOMAIL_API_KEY);
 

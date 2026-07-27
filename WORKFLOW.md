@@ -39,7 +39,7 @@ switchable themes/layouts. Single Next.js full-stack app backed by PostgreSQL.
 | Auth | **Auth.js (NextAuth)** — Credentials + Google + Microsoft (Azure AD) | Login + SSO + roles |
 | Payments | **Razorpay** | India-first, per-course orders + webhooks |
 | i18n | **next-intl** | English + Hindi, locale routing |
-| Email | Resend / Nodemailer | Verification, receipts, certificate delivery |
+| Email | **ZeptoMail** | Verification, receipts, certificate delivery |
 | PDF | pdf-lib / react-pdf | Certificate + invoice generation |
 | Hosting | Vercel + Neon Postgres | Easy deploy |
 

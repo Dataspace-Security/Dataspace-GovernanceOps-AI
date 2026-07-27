@@ -11,7 +11,7 @@
 - [ ] Create Razorpay account → get `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, webhook secret _(needs human action)_
 - [ ] Create Google OAuth client → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` _(needs human action)_
 - [ ] Register Azure AD app → `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, tenant _(needs human action)_
-- [ ] Set up email sender (Resend) → `RESEND_API_KEY` _(needs human action)_
+- [ ] Set up email sender (ZeptoMail) → `ZEPTOMAIL_API_KEY` _(needs human action)_
 - [x] Decide canonical course list + per-course prices _(8 modules as 1 course; see seed plan)_
 > Build can proceed with `.env.example` + placeholders; real keys wired in when available.
 
@@ -36,7 +36,7 @@
 ## Phase 2 — Authentication & Roles
 - [x] Install + configure Auth.js (NextAuth) with Prisma adapter
 - [x] Credentials provider (email + password, bcrypt hashing)
-- [x] Email verification flow _(Resend; dev auto-verifies when no key)_
+- [x] Email verification flow _(ZeptoMail; dev auto-verifies when no key)_
 - [x] Google OAuth provider _(wired; enabled when keys present)_
 - [x] Microsoft (Azure AD) OAuth provider _(wired; enabled when keys present)_
 - [x] Role model: Visitor / Learner / Admin / Super Admin
@@ -54,7 +54,7 @@
 - [x] `/pricing` — per-course catalog cards with prices + Buy CTA _(B2C + B2B team card)_
 - [x] `/features` page
 - [x] `/about` page
-- [x] `/contact` — contact / demo request form (emails via Resend / logs in dev)
+- [x] `/contact` — contact / demo request form (emails via ZeptoMail / logs in dev)
 - [x] `/privacy` + `/terms` legal pages
 - [x] Marketing pages theme-switchable + bilingual _(theme/layout + `/en`,`/hi` routing; Hindi copy translation tracked in Phase 9)_
 - [x] Responsive pass for marketing _(responsive grids + mobile nav)_

@@ -37,6 +37,7 @@ import { Link, usePathname } from "@/i18n/navigation";
 import { cn, hasRole, homePathForRole } from "@/lib/utils";
 import { NotificationBell } from "./NotificationBell";
 import { ISO_HUBS, hubMatchPaths } from "./iso-hubs";
+import { BrandLogo } from "./BrandLogo";
 import {
   SEBI_HUBS,
   DPDP_HUBS,
@@ -328,9 +329,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       )}
       onClick={() => setDrawer(false)}
     >
-      <span className="bg-primary text-primary-foreground grid h-8 w-8 shrink-0 place-items-center rounded-lg">
-        <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-      </span>
+      <BrandLogo alt="Dataspace GovernanceOps AI" />
       {!compact && <span className="truncate text-sm">GovernanceOps AI</span>}
     </Link>
   );

@@ -4,7 +4,7 @@
 > cadence, not an event. Sprint 38 makes the pack **come to you**: a per-org
 > schedule (weekly/monthly) emails the regulator-ready PDF to the DPO/board, and
 > a **"Send now"** action delivers it on demand. Built on the existing
-> `sendEmail` helper (Resend, dev-logs without a key) and the `CRON_SECRET` cron
+> `sendEmail` helper (ZeptoMail, dev-logs without a key) and the `CRON_SECRET` cron
 > pattern.
 
 **Builds on:** `getAuditPack` + `buildAuditPackPdf` (S33–S37), `src/lib/mail.ts`
@@ -39,7 +39,7 @@
   `now − lastRunAt ≥ cadenceDays`))
 - `nextRunLabel(schedule, now) → string` (for the settings UI).
 
-**Email** — extend `sendEmail` with an optional `attachments` arg (Resend
+**Email** — extend `sendEmail` with an optional `attachments` arg (ZeptoMail
 `attachments: [{ filename, content }]`); no key → dev-logs as today. Add
 `auditPackEmail(orgName, summary)` HTML template.
 
@@ -100,7 +100,7 @@ S38-1 ─► S38-2 ─► S38-3 ─► S38-4 (verify)
    day-threshold on `lastRunAt` (not calendar-aligned). Default: threshold.
 4. **No key in this env** — `emailEnabled` is false here, so "Send now" and the
    cron **dev-log** the email rather than send. Tests assert the dev path; real
-   delivery activates the moment `RESEND_API_KEY` is set (S5 env-ready discipline).
+   delivery activates the moment `ZEPTOMAIL_API_KEY` is set (S5 env-ready discipline).
 
 _Status: **shipped** with all four defaults (one schedule per org · PDF
 attachment of the full pack · day-threshold cadence · dev-logs without a key)._

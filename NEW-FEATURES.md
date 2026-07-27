@@ -3,7 +3,7 @@
 > ## Status — 2026-06-06
 > - **F1 Super-Admin create user (payment bypass)** — ✅ done & verified (entitlement `source='grant'`).
 > - **F2 Payment gateway** — ⏳ code ready; **needs your Razorpay keys** to wire + test.
-> - **F3 Email verification** — ✅ code done (resend endpoint + `/verify-email` page; signup routes there). Real delivery **needs your Resend key** (dev auto-verifies meanwhile).
+> - **F3 Email verification** — ✅ code done ("resend verification" endpoint + `/verify-email` page; signup routes there). Real delivery **needs your ZeptoMail key** (dev auto-verifies meanwhile).
 > - **F4 DPDP consent management** — ✅ done & verified (4 purposes, ledger, `/account` toggles, signup records consent).
 > - **F5 Free course from dpdpa.com** — ✅ done & verified (8-module Section Guide, `isFree` gating + auto-enrol, "Free" badge/CTA, seeded).
 >
@@ -64,16 +64,16 @@ webhook, and testing end-to-end in **test mode**, then go-live.
 ## Feature 3 — Email verification (make it real)
 
 Today the flow exists but **auto-verifies in dev** (no provider). Make it a real,
-required verification with a configured email provider (Resend), plus a resend flow.
+required verification with a configured email provider (ZeptoMail), plus a resend flow.
 
 **Changes**
-- Configure Resend (`RESEND_API_KEY`, `EMAIL_FROM`) → real verification emails send.
+- Configure ZeptoMail (`ZEPTOMAIL_API_KEY`, `EMAIL_FROM`) → real verification emails send.
 - Keep "login blocked until verified" (already enforced in `authorize()`), surface a clear message.
 - New: **`/verify-email` "check your inbox" page** + **`POST /api/auth/resend-verification`** (rate-limited) + "Resend email" button.
 - Token expiry handling + friendly success/expired/invalid states (verify route already redirects with a status).
-- Keep dev auto-verify **only** when no `RESEND_API_KEY` is set, so local dev stays easy.
+- Keep dev auto-verify **only** when no `ZEPTOMAIL_API_KEY` is set, so local dev stays easy.
 
-**Effort:** small–medium. Needs the Resend key to test real delivery.
+**Effort:** small–medium. Needs the ZeptoMail key to test real delivery.
 
 ---
 
@@ -152,8 +152,8 @@ Modules mirror the Act's chapters:
 - Your deployed domain (for the webhook URL) — or we test locally with the Razorpay test dashboard.
 
 **For Feature 3 (email):**
-- `RESEND_API_KEY` (from resend.com), and a **verified sender** — `EMAIL_FROM` like `DPDP Academy <noreply@yourdomain>` (domain must be verified in Resend). If you don't have a domain yet, Resend's `onboarding@resend.dev` works for testing.
-- (Alternative: SMTP host/user/pass if you'd rather use Nodemailer than Resend.)
+- `ZEPTOMAIL_API_KEY` (from https://zeptomail.com/), and a **verified sender** — `EMAIL_FROM` like `Dataspace GovernanceOps AI <noreply@dataspacesecurity.com>` (domain must be verified in ZeptoMail).
+- (Alternative: SMTP host/user/pass if you'd rather use Nodemailer than ZeptoMail.)
 
 > Security note: paste the keys here and I'll put them in `.env` (gitignored). Use
 > **test** keys until we've verified the full flow.
@@ -164,7 +164,7 @@ Modules mirror the Act's chapters:
 1. **F5 schema + gating** (`isFree`) — small, unblocks the free course.
 2. **F1** (admin create user + `grant` entitlement) — small.
 3. **F4** (consent ledger + account UI) — medium.
-4. **F3** (real email verification + resend) — needs Resend key.
+4. **F3** (real email verification + resend) — needs ZeptoMail key.
 5. **F2** (wire Razorpay keys + webhook + test pass) — needs Razorpay keys.
 6. **F5 content** (author the 8 free-course modules) — largest; can run last/in parallel.
 

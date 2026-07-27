@@ -106,7 +106,7 @@ If you already have a managed PostgreSQL instance (e.g., AWS RDS, GCP Cloud SQL)
 | `RAZORPAY_KEY_ID` | For billing | Razorpay public key |
 | `RAZORPAY_KEY_SECRET` | For billing | Razorpay secret key |
 | `RAZORPAY_WEBHOOK_SECRET` | For billing | Razorpay webhook secret |
-| `RESEND_API_KEY` | For emails | Resend API key |
+| `ZEPTOMAIL_API_KEY` | For emails | ZeptoMail API key |
 | `EMAIL_FROM` | For emails | Sender email address |
 
 ## Troubleshooting
