@@ -330,7 +330,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       onClick={() => setDrawer(false)}
     >
       <BrandLogo alt="Dataspace GovernanceOps AI" />
-      {!compact && <span className="truncate text-sm">GovernanceOps AI</span>}
     </Link>
   );
 

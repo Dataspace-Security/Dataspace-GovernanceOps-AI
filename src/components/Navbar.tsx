@@ -150,9 +150,9 @@ export function Navbar() {
         <Link
           href="/"
           className="flex shrink-0 items-center gap-2 font-extrabold"
+          aria-label={t("brand")}
         >
-          <BrandLogo alt="Dataspace GovernanceOps AI" />
-          <span className="hidden sm:inline">{t("brand")}</span>
+          <BrandLogo alt={t("brand")} />
         </Link>
 
         {/* Search (desktop) */}
