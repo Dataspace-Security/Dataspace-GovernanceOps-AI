@@ -271,16 +271,13 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "${appUser}"
     try { unlinkSync(tmp); } catch {}
   }
 } else {
-  console.warn("[migrate] WARN: No app user parsed -- skipping GRANTs.\n");
-}
 
 // =====================================================================
 // Step 8: Seed demo data (idempotent, extended timeout)
 // =====================================================================
 console.log("\n[migrate] Step 8/8 - seeding demo data");
 
-try {
-  const seedScript = `
+const seedScript = `
 import { PrismaClient } from "/app/node_modules/@prisma/client";
 import bcrypt from "/app/node_modules/bcryptjs";
 const prisma = new PrismaClient();
@@ -310,20 +307,22 @@ console.log("[seed] Consultant user created");
 console.log("[seed] Done");
 `;
 
-  const seedFile = join(tmpdir(), `seed-${Date.now()}.mjs`);
-  writeFileSync(seedFile, seedScript);
-  try {
-    // Seed is JavaScript (not SQL) — run it with node directly
-    execFileSync(process.execPath, [seedFile], {
-      stdio: "inherit",
-      timeout: 60000,
-      env: { ...process.env, DATABASE_URL: MIGRATION_URL, NODE_PATH: join(process.cwd(), "node_modules") },
-    });
-    console.log("[migrate] Seed completed.\n");
-  } catch (err) {
-    console.warn(`[migrate] WARN: Seed failed -- ${err.message || err}`);
-  } finally {
-    try { unlinkSync(seedFile); } catch {}
-  }
+const seedFile = join(tmpdir(), `seed-${Date.now()}.mjs`);
+writeFileSync(seedFile, seedScript);
+try {
+  // Seed is JavaScript (not SQL) — run it with node directly
+  execFileSync(process.execPath, [seedFile], {
+    stdio: "inherit",
+    timeout: 60000,
+    env: { ...process.env, DATABASE_URL: MIGRATION_URL, NODE_PATH: join(process.cwd(), "node_modules") },
+  });
+  console.log("[migrate] Seed completed.\n");
+} catch (err) {
+  console.warn(`[migrate] WARN: Seed failed -- ${err.message || err}`);
+} finally {
+  try { unlinkSync(seedFile); } catch {}
+}
 
 console.log("\n[migrate] ===== All steps complete =====\n");
+
+}
