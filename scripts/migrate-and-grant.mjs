@@ -299,7 +299,6 @@ const consultant = await prisma.user.upsert({ where: { email: "consultant@datasp
 console.log("[seed] Consultant user created");
 
 console.log("[seed] Done");
-await prisma.\$disconnect();
 `;
 
   const seedFile = join(tmpdir(), `seed-${Date.now()}.mjs`);
