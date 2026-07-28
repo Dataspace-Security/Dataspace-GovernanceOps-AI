@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
-import { ShieldCheck } from "lucide-react";
+import { BrandLogo } from "@/components/BrandLogo";
 import { Link } from "@/i18n/navigation";
+import { ShieldCheck } from "lucide-react";
 
 export function Footer() {
   const t = useTranslations("Footer");
@@ -11,18 +12,15 @@ export function Footer() {
     <footer className="border-border bg-surface-muted text-card-foreground mt-auto border-t">
       <div className="layout-container grid gap-10 py-14 md:grid-cols-6">
         <div className="md:col-span-2">
-          <div className="mb-3 flex items-center gap-2 font-extrabold">
-            <span className="bg-primary text-primary-foreground grid h-9 w-9 place-items-center rounded-lg">
-              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-            </span>
-            {tn("brand")}
+          <div className="mb-3">
+            <BrandLogo alt={tn("brand")} />
           </div>
           <p className="text-muted-foreground max-w-sm text-sm">
             {t("tagline")}
           </p>
           <p className="border-border bg-card text-muted-foreground mt-4 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs">
             <ShieldCheck
-              className="text-primary h-3.5 w-3.5"
+              className="text-success h-3.5 w-3.5"
               aria-hidden="true"
             />
             {t("disclaimer")}

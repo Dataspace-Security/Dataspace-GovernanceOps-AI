@@ -7,7 +7,8 @@ import { homePathForRole } from "@/lib/utils";
 import { useTranslations } from "next-intl";
 import toast from "react-hot-toast";
 import { Link, useRouter } from "@/i18n/navigation";
-import { Button, Card, Section } from "@/components/ui";
+import { Button } from "@/components/ui";
+import { BrandLogo } from "@/components/BrandLogo";
 
 function GoogleIcon({ className }: { className?: string }) {
   return (
@@ -83,12 +84,17 @@ function LoginInner() {
   }
 
   return (
-    <Section>
-      <Card className="mx-auto max-w-md">
-        <h1 className="text-2xl font-bold">{t("loginTitle")}</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          {t("loginSubtitle")}
-        </p>
+    <div className="flex min-h-screen bg-background">
+      {/* Left: Form */}
+      <div className="flex w-full flex-col justify-center px-6 py-12 sm:px-12 lg:w-1/2 xl:px-24">
+        <div className="mx-auto w-full max-w-sm lg:max-w-md">
+          <Link href="/" className="mb-10 inline-block">
+            <BrandLogo height={40} width={180} />
+          </Link>
+          <h1 className="text-3xl font-extrabold tracking-tight">{t("loginTitle")}</h1>
+          <p className="text-muted-foreground mt-2 text-base">
+            {t("loginSubtitle")}
+          </p>
 
         {verified === "success" && (
           <p className="bg-success/15 text-success mt-4 rounded-md px-3 py-2 text-sm">
@@ -118,7 +124,7 @@ function LoginInner() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="focus-visible:ring-ring bg-background w-full rounded-md border px-3 py-2 text-sm outline-none focus-visible:ring-2"
+              className="focus-visible:border-primary focus-visible:ring-primary/20 bg-background w-full rounded-lg border border-border/80 px-4 py-3 text-sm outline-none transition-all focus-visible:ring-4"
             />
           </div>
           <div>
@@ -135,10 +141,10 @@ function LoginInner() {
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="focus-visible:ring-ring bg-background w-full rounded-md border px-3 py-2 text-sm outline-none focus-visible:ring-2"
+              className="focus-visible:border-primary focus-visible:ring-primary/20 bg-background w-full rounded-lg border border-border/80 px-4 py-3 text-sm outline-none transition-all focus-visible:ring-4"
             />
           </div>
-          <Button type="submit" disabled={loading} className="w-full">
+          <Button type="submit" disabled={loading} className="w-full h-12 text-base font-bold rounded-lg mt-2">
             {loading ? t("loggingIn") : t("logIn")}
           </Button>
         </form>
@@ -152,7 +158,7 @@ function LoginInner() {
         <div className="space-y-2">
           <Button
             variant="outline"
-            className="w-full gap-3"
+            className="w-full gap-3 h-12 text-base font-semibold rounded-lg border-border/80 hover:bg-muted/50"
             onClick={() => signIn("google", { callbackUrl: "/frameworks" })}
           >
             <GoogleIcon className="h-5 w-5" />
@@ -162,12 +168,32 @@ function LoginInner() {
 
         <p className="text-muted-foreground mt-6 text-center text-sm">
           {t("newHere")}{" "}
-          <Link href="/signup" className="text-primary font-medium">
+          <Link href="/signup" className="text-primary font-bold hover:underline">
             {t("createOne")}
           </Link>
         </p>
-      </Card>
-    </Section>
+        </div>
+      </div>
+      
+      {/* Right: Branding Panel */}
+      <div className="hidden lg:flex w-1/2 flex-col items-center justify-center bg-primary/5 relative overflow-hidden border-l border-border/50">
+        <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: "radial-gradient(circle at center, var(--primary) 1px, transparent 1px)", backgroundSize: "24px 24px" }} />
+        <div className="absolute top-[-10%] right-[-10%] h-[40vw] w-[40vw] rounded-full bg-primary/20 blur-[120px]" />
+        <div className="absolute bottom-[-10%] left-[-10%] h-[30vw] w-[30vw] rounded-full bg-accent/20 blur-[100px]" />
+        
+        <div className="relative z-10 p-12 max-w-lg text-center">
+          <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5 text-sm font-bold text-primary mb-6 shadow-sm">
+            Welcome Back to
+          </div>
+          <h2 className="text-4xl sm:text-5xl font-extrabold tracking-tight mb-4 text-foreground text-balance">
+            Dataspace <span className="text-primary">GovernanceOps AI</span>
+          </h2>
+          <p className="text-muted-foreground text-lg leading-relaxed">
+            Log in to continue managing compliance, assessing risk, and scaling your security posture seamlessly.
+          </p>
+        </div>
+      </div>
+    </div>
   );
 }
 

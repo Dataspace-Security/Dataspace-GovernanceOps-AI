@@ -9,11 +9,11 @@ import { Providers } from "@/components/providers/Providers";
 import { ThemeLayoutSwitcher } from "@/components/ThemeLayoutSwitcher";
 import { RootErrorBoundary } from "@/components/RootErrorBoundary";
 import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
+import { AppChrome } from "@/components/AppChrome";
+import "../globals.css";
 
 const THEMES = ["light", "dark", "contrast", "corporate", "calm"];
 const LAYOUTS = ["cards", "list", "magazine", "focus"];
-import { AppChrome } from "@/components/AppChrome";
-import "../globals.css";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -43,7 +43,7 @@ export async function generateMetadata({
     title: { default: title, template: `%s · ${brand}` },
     description: SITE_DESCRIPTION,
     icons: {
-      icon: [{ url: "/dss-logo-black.png", sizes: "32x32", type: "image/png" }],
+      icon: [{ url: "/favicon.ico" }],
       apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
     },
     openGraph: {

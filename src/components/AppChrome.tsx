@@ -39,6 +39,16 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
     return <WorkspaceShell>{children}</WorkspaceShell>;
   }
 
+  const isAuth = pathname === "/login" || pathname === "/signup";
+
+  if (isAuth) {
+    return (
+      <main id="main" className="flex-1">
+        {children}
+      </main>
+    );
+  }
+
   return (
     <>
       <Navbar />

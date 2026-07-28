@@ -5,7 +5,8 @@ import { signIn } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import toast from "react-hot-toast";
 import { Link, useRouter } from "@/i18n/navigation";
-import { Button, Card, Section } from "@/components/ui";
+import { Button } from "@/components/ui";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export function SignupClient() {
   const t = useTranslations("Auth");
@@ -90,19 +91,24 @@ export function SignupClient() {
   }
 
   const inputCls =
-    "focus-visible:ring-ring bg-background w-full rounded-md border px-3 py-2 text-sm outline-none focus-visible:ring-2";
+    "focus-visible:border-primary focus-visible:ring-primary/20 bg-background w-full rounded-lg border border-border/80 px-4 py-3 text-sm outline-none transition-all focus-visible:ring-4";
 
   return (
-    <Section>
-      <Card className="mx-auto max-w-md">
-        <h1 className="text-2xl font-bold">{t("signupTitle")}</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          {t("signupSubtitle")}
-        </p>
+    <div className="flex min-h-screen bg-background">
+      {/* Left: Form */}
+      <div className="flex w-full flex-col justify-center px-6 py-12 sm:px-12 lg:w-1/2 xl:px-24">
+        <div className="mx-auto w-full max-w-sm lg:max-w-md">
+          <Link href="/" className="mb-10 inline-block">
+            <BrandLogo height={40} width={180} />
+          </Link>
+          <h1 className="text-3xl font-extrabold tracking-tight">{t("signupTitle")}</h1>
+          <p className="text-muted-foreground mt-2 text-base">
+            {t("signupSubtitle")}
+          </p>
 
-        <form onSubmit={onSubmit} className="mt-5 space-y-4">
+        <form onSubmit={onSubmit} className="mt-8 space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium">
+            <label className="mb-1.5 block text-sm font-semibold">
               {t("orgName")}
             </label>
             <input
@@ -113,7 +119,7 @@ export function SignupClient() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium">
+            <label className="mb-1.5 block text-sm font-semibold">
               {t("yourName")}
             </label>
             <input
@@ -124,7 +130,7 @@ export function SignupClient() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium">
+            <label className="mb-1.5 block text-sm font-semibold">
               {t("email")}
             </label>
             <input
@@ -136,7 +142,7 @@ export function SignupClient() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium">
+            <label className="mb-1.5 block text-sm font-semibold">
               {t("password")}
             </label>
             <input
@@ -145,57 +151,80 @@ export function SignupClient() {
               minLength={8}
               value={form.password}
               onChange={(e) => update("password", e.target.value)}
-              className={inputCls}
+              className="focus-visible:border-primary focus-visible:ring-primary/20 bg-background w-full rounded-lg border border-border/80 px-4 py-3 text-sm outline-none transition-all focus-visible:ring-4"
             />
             <p className="text-muted-foreground mt-1 text-xs">
               {t("passwordHint")}
             </p>
           </div>
 
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={form.consent}
-              onChange={(e) => update("consent", e.target.checked)}
-              className="mt-0.5"
-            />
-            <span className="text-muted-foreground">
-              {t("consent")}{" "}
-              <Link href="/privacy" className="text-primary underline">
-                {t("privacyNotice")}
-              </Link>
-              .
-            </span>
-          </label>
+          <div className="pt-2">
+            <label className="flex items-start gap-3 text-sm">
+              <input
+                type="checkbox"
+                checked={form.consent}
+                onChange={(e) => update("consent", e.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-border/80 text-primary focus:ring-primary/20"
+              />
+              <span className="text-muted-foreground leading-relaxed">
+                {t("consent")}{" "}
+                <Link href="/privacy" className="text-primary hover:underline font-medium">
+                  {t("privacyNotice")}
+                </Link>
+                .
+              </span>
+            </label>
 
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={form.termsAccepted}
-              onChange={(e) => update("termsAccepted", e.target.checked)}
-              className="mt-0.5"
-            />
-            <span className="text-muted-foreground">
-              {t("terms")}{" "}
-              <Link href="/terms" className="text-primary underline">
-                {t("termsLink")}
-              </Link>
-              .
-            </span>
-          </label>
+            <label className="flex items-start gap-3 text-sm mt-3">
+              <input
+                type="checkbox"
+                checked={form.termsAccepted}
+                onChange={(e) => update("termsAccepted", e.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-border/80 text-primary focus:ring-primary/20"
+              />
+              <span className="text-muted-foreground leading-relaxed">
+                {t("terms")}{" "}
+                <Link href="/terms" className="text-primary hover:underline font-medium">
+                  {t("termsLink")}
+                </Link>
+                .
+              </span>
+            </label>
+          </div>
 
-          <Button type="submit" disabled={loading} className="w-full">
+          <Button type="submit" disabled={loading} className="w-full h-12 text-base font-bold rounded-lg mt-4">
             {loading ? t("creating") : t("createAccount")}
           </Button>
         </form>
 
         <p className="text-muted-foreground mt-6 text-center text-sm">
           {t("haveAccount")}{" "}
-          <Link href="/login" className="text-primary font-medium">
+          <Link href="/login" className="text-primary font-bold hover:underline">
             {t("logIn")}
           </Link>
         </p>
-      </Card>
-    </Section>
+        </div>
+      </div>
+      
+      {/* Right: Branding Panel */}
+      <div className="hidden lg:flex w-1/2 flex-col items-center justify-center bg-primary/5 relative overflow-hidden border-l border-border/50">
+        <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: "radial-gradient(circle at center, var(--primary) 1px, transparent 1px)", backgroundSize: "24px 24px" }} />
+        <div className="absolute top-[-10%] left-[-10%] h-[40vw] w-[40vw] rounded-full bg-primary/20 blur-[120px]" />
+        <div className="absolute bottom-[-10%] right-[-10%] h-[30vw] w-[30vw] rounded-full bg-accent/20 blur-[100px]" />
+        
+        <div className="relative z-10 p-12 max-w-lg text-center">
+          <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5 text-sm font-bold text-primary mb-6 shadow-sm">
+            Get Started
+          </div>
+          <h2 className="text-4xl font-extrabold tracking-tight mb-4 text-foreground">
+            Compliance, <br />
+            <span className="text-primary">Simplified.</span>
+          </h2>
+          <p className="text-muted-foreground text-lg leading-relaxed">
+            Create an account to automate ISO 27001, SOC 2, and DPDP readiness without the spreadsheets.
+          </p>
+        </div>
+      </div>
+    </div>
   );
 }

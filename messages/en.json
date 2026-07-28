@@ -221,6 +221,8 @@
     "whyTitle": "Why DPDP compliance matters",
     "whyBody": "The Digital Personal Data Protection Act makes compliance mandatory. Penalties run up to ₹250 crore. Equip your people before the rules bite.",
     "featuresTitle": "Everything you need to stay compliant",
+    "featuresEyebrow": "Platform capabilities",
+    "featuresSubtitle": "Every tool your team needs to build, run and sustain a compliance programme — from first assessment to board-ready reports.",
     "feature1Title": "Multi-framework assessments",
     "feature1Body": "Assess DPDP and SEBI with structured controls, evidence and prioritised remediation.",
     "feature2Title": "AI compliance consultant",
@@ -230,6 +232,8 @@
     "feature4Title": "Governance & risk",
     "feature4Body": "RoPA, data-flow mapping, vendor risk and continuous monitoring in one place.",
     "howTitle": "How it works",
+    "howEyebrow": "From start to audit-ready",
+    "howSubtitle": "A simple three-stage process that turns fragmented controls into a single source of truth your auditors, board and regulators can trust.",
     "how1": "Assess",
     "how2": "Remediate",
     "how3": "Report",
@@ -238,6 +242,7 @@
     "pricingTeaserCta": "See pricing",
     "faqTitle": "Frequently asked questions",
     "testimonialsTitle": "Trusted by compliance-minded teams",
+    "testimonialsEyebrow": "Customer stories",
     "trust1": "Multi-framework crosswalk",
     "trust2": "English & हिन्दी",
     "trust3": "Audit-ready reports",
@@ -255,7 +260,13 @@
     "productsEyebrow": "Two products, one platform",
     "productsTitle": "Pick your framework. Get a complete compliance suite.",
     "productsSubtitle": "Each framework ships as a standalone product — its own assessment, registers, calendar and audit-ready reporting — on one unified workspace.",
-    "screenshotHint": "Actual product screenshots"
+    "screenshotHint": "Actual product screenshots",
+    "complianceEyebrow": "Trust & security",
+    "complianceTitle": "Built for the highest regulatory bar",
+    "complianceBody": "Architecture, controls and reporting designed by compliance and security professionals. Every control has evidence.",
+    "roiEyebrow": "Why teams switch",
+    "roiTitle": "Cut compliance cost. Cut audit cost. Cut risk.",
+    "roiSubtitle": "Real numbers from teams that switched from manual spreadsheets and consultants to GovernanceOps AI."
   },
   "Common": {
     "loading": "Loading…",
@@ -378,7 +389,7 @@
     "noScore": "—"
   },
   "Account": {
-    "title": "Your account",
+    "title": "Something went wrong",
     "subtitle": "Manage your profile, language, appearance and security.",
     "account": "Account",
     "emailLabel": "Email",
@@ -420,6 +431,15 @@
     "consentSubtitle": "Manage how Dataspace GovernanceOps AI may process your data. Withdraw any non-essential consent at any time.",
     "required": "Required",
     "updatedOn": "Updated",
-    "neverSet": "Default"
+    "neverSet": "Default",
+    "description": "An unexpected error occurred. Please refresh or try again.",
+    "retry": "Try again",
+    "home": "Back to pricing"
+  },
+  "Error": {
+    "title": "Something went wrong",
+    "description": "An unexpected error occurred. Please refresh or try again.",
+    "retry": "Try again",
+    "home": "Back to pricing"
   }
 }
