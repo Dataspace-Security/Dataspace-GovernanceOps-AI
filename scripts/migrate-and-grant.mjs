@@ -126,19 +126,19 @@ runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "closedAt" TIMEST
 runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "evidenceId" TEXT;', "RemediationTask.evidenceId");
 runSql('ALTER TABLE "RemediationTask" ALTER COLUMN "orgId" DROP DEFAULT;', "RemediationTask.orgId drop default");
 runSql('ALTER TABLE "RemediationTask" ALTER COLUMN "title" DROP DEFAULT;', "RemediationTask.title drop default");
-runSql('ALTER TABLE "RemediationTask" RENAME COLUMN "ownerUserId" TO "assignedToUserId";', "RemediationTask.rename ownerUserId -> assignedToUserId");
+runSql('ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "ownerUserId";', "RemediationTask.drop ownerUserId");
 runSql('ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "note";', "RemediationTask.drop note");
 
 runSql('ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "termsAcceptedAt" TIMESTAMP;', "User.termsAcceptedAt");
 
-runSql('ALTER TABLE "Subscription" RENAME COLUMN "seatsUsed" TO "seats";', "Subscription.rename seatsUsed -> seats");
+runSql('ALTER TABLE "Subscription" DROP COLUMN IF EXISTS "seatsUsed";', "Subscription.drop seatsUsed");
 runSql("ALTER TABLE \"Subscription\" ADD COLUMN IF NOT EXISTS \"billingCycle\" TEXT DEFAULT 'monthly';", "Subscription.billingCycle");
 runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "compExpiresAt" TIMESTAMP;', "Subscription.compExpiresAt");
 runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "razorpaySubscriptionId" TEXT;', "Subscription.razorpaySubscriptionId");
 
 runSql('ALTER TABLE "Payment" ADD COLUMN IF NOT EXISTS "paymentEventId" TEXT;', "Payment.paymentEventId");
 
-runSql('ALTER TABLE "RegulatoryUpdateAck" RENAME COLUMN "regulatoryUpdateId" TO "updateId";', "RegulatoryUpdateAck.rename regulatoryUpdateId -> updateId");
+runSql('ALTER TABLE "RegulatoryUpdateAck" DROP COLUMN IF EXISTS "regulatoryUpdateId";', "RegulatoryUpdateAck.drop regulatoryUpdateId");
 
 // =====================================================================
 // Step 6: Create tables that need fresh shape
@@ -243,10 +243,19 @@ if (APP_URL) {
 
 if (appUser) {
   const grantSql = `
+DO $inner$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
+    EXECUTE format('GRANT ALL PRIVILEGES ON TABLE public.%I TO "${appUser}"', r.tablename);
+  END LOOP;
+  FOR r IN SELECT sequence_name FROM information_schema.sequences WHERE sequence_schema = 'public' LOOP
+    EXECUTE format('GRANT ALL PRIVILEGES ON SEQUENCE public.%I TO "${appUser}"', r.sequence_name);
+  END LOOP;
+END;
+$inner$;
 GRANT USAGE ON SCHEMA public TO "${appUser}";
-GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO "${appUser}";
-GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO "${appUser}";
-GRANT ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public TO "${appUser}";
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO "${appUser}";
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "${appUser}";
 `.trim();
@@ -304,15 +313,17 @@ console.log("[seed] Done");
   const seedFile = join(tmpdir(), `seed-${Date.now()}.mjs`);
   writeFileSync(seedFile, seedScript);
   try {
-    run(["db", "execute", "--file", seedFile, ...SCHEMA], {
-      DATABASE_URL: MIGRATION_URL,
-    }, 60000);
+    // Seed is JavaScript (not SQL) — run it with node directly
+    execFileSync(process.execPath, [seedFile], {
+      stdio: "inherit",
+      timeout: 60000,
+      env: { ...process.env, DATABASE_URL: MIGRATION_URL, NODE_PATH: join(process.cwd(), "node_modules") },
+    });
     console.log("[migrate] Seed completed.\n");
+  } catch (err) {
+    console.warn(`[migrate] WARN: Seed failed -- ${err.message || err}`);
   } finally {
     try { unlinkSync(seedFile); } catch {}
   }
-} catch (err) {
-  console.warn(`[migrate] WARN: Seed failed -- ${err.message || err}`);
-}
 
 console.log("\n[migrate] ===== All steps complete =====\n");
