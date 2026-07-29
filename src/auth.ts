@@ -99,13 +99,9 @@ const providers: Provider[] = [
     },
     async authorize(raw) {
       const parsed = loginSchema.safeParse(raw);
-      if (!parsed.success) {
-        console.log("[auth:login] schema parse failed:", JSON.stringify(parsed.error.flatten()));
-        return null;
-      }
+      if (!parsed.success) return null;
       const { email, password } = parsed.data;
       const normalizedEmail = email.toLowerCase();
-      console.log("[auth:login] attempt:", normalizedEmail);
 
       // ── Per-email rate limit (5 attempts / 15 min) ──
       const rl = rateLimit(
@@ -113,15 +109,11 @@ const providers: Provider[] = [
         LOGIN_LIMIT,
         LOGIN_WINDOW_MS,
       );
-      if (!rl.ok) {
-        console.log("[auth:login] rate-limited:", normalizedEmail);
-        return null;
-      }
+      if (!rl.ok) return null;
 
       const user = await prisma.user.findUnique({
         where: { email: normalizedEmail },
       });
-      console.log("[auth:login] user found:", user ? `id=${user.id} role=${user.role} verified=${!!user.emailVerified}` : "null");
 
       // ── Account lockout check ──
       if (user?.lockedUntil && user.lockedUntil > new Date()) {
