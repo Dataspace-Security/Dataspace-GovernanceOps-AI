@@ -91,6 +91,7 @@ declare module "next-auth/jwt" {
 // Only enable OAuth providers whose credentials are configured.
 const providers: Provider[] = [
   Credentials({
+    id: "credentials",
     name: "Email",
     credentials: {
       email: { label: "Email", type: "email" },
