@@ -281,8 +281,8 @@ console.log("\n[migrate] Step 8/8 - seeding demo data");
 
 try {
   const seedLines = [];
-  seedLines.push('import { PrismaClient } from "/app/node_modules/@prisma/client";');
-  seedLines.push('import bcrypt from "/app/node_modules/bcryptjs";');
+  seedLines.push('const { PrismaClient } = require("/app/node_modules/@prisma/client");');
+  seedLines.push('const bcrypt = require("/app/node_modules/bcryptjs");');
   seedLines.push("const prisma = new PrismaClient();");
   seedLines.push('const hash = await bcrypt.hash("Password123!", 12);');
   seedLines.push("");
