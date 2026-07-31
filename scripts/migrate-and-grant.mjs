@@ -54,6 +54,7 @@ function runSql(sql, label, timeoutMs = 30000) {
 console.log("\n[migrate] Step 1/8 - sync enum values");
 
 const ENUMS_TO_ADD = {
+  EvidenceStatus: ["uploaded"],
   MaturityLevel: ["L1_ad_hoc", "L2_developing", "L3_managed", "L4_measured", "L5_optimized"],
   RiskRating:    ["low", "med", "high"],
   IncidentStatus: ["open", "investigating", "contained", "resolved", "closed"],
