@@ -19,7 +19,8 @@ export function IsoMrMinutesButton({ reviewId }: { reviewId: string }) {
     try {
       const res = await fetch(`/api/iso/reviews/${reviewId}/minutes`, {
         method: "POST",
-      credentials: "include",
+        credentials: "include",
+        headers: csrfHeaders(),
       });
       const b = await res.json().catch(() => null);
       if (!res.ok) {
@@ -89,3 +90,4 @@ export function IsoMrMinutesButton({ reviewId }: { reviewId: string }) {
     </div>
   );
 }
+

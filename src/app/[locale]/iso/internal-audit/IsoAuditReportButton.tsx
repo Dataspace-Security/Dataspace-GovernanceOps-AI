@@ -19,7 +19,8 @@ export function IsoAuditReportButton({ auditId }: { auditId: string }) {
     try {
       const res = await fetch(`/api/iso/audits/${auditId}/report`, {
         method: "POST",
-      credentials: "include",
+        credentials: "include",
+        headers: csrfHeaders(),
       });
       const b = await res.json().catch(() => null);
       if (!res.ok) {
@@ -89,3 +90,4 @@ export function IsoAuditReportButton({ auditId }: { auditId: string }) {
     </div>
   );
 }
+

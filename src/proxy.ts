@@ -14,7 +14,7 @@ import { apiRateLimit, clientIp } from "./lib/rateLimit";
 const intlMiddleware = createMiddleware(routing);
 
 // Member-only workspace prefixes an external auditor (read-only, /auditor portal
-// only) must never reach. This is the global wall — it covers every page
+// only) must never reach. This is the global wall - it covers every page
 // regardless of which auth helper that page happens to call. API routes are
 // guarded separately (requireOrg redirects auditors; canEditAssessment denies
 // them). `/account` and `/auditor` are intentionally NOT listed.
@@ -40,7 +40,7 @@ const AUDITOR_BLOCKED = [
   "/franchise",
 ];
 
-// NextAuth's own auth routes — exempt from our double-submit CSRF because
+// NextAuth's own auth routes - exempt from our double-submit CSRF because
 // NextAuth v5 handles its own CSRF via the /api/auth/csrf endpoint.
 const AUTH_ROUTE_PREFIXES = new Set([
   "signin",
@@ -60,6 +60,16 @@ const AUTH_ROUTE_PREFIXES = new Set([
   "change-password",
 ]);
 
+// Non-browser endpoints that are authenticated by signatures or bearer tokens
+// instead of the double-submit CSRF pattern.
+const CSRF_EXEMPT_API_PREFIXES = [
+  "/api/auth/",
+  "/api/billing/webhook",
+  "/api/payments/webhook",
+  "/api/cron/",
+  "/api/consent-manager/",
+];
+
 function localeOf(pathname: string): string {
   const seg = pathname.split("/")[1];
   return routing.locales.includes(seg as (typeof routing.locales)[number])
@@ -73,6 +83,16 @@ function stripLocale(pathname: string): string {
     return pathname.slice(seg.length + 1) || "/";
   }
   return pathname;
+}
+
+function isProtectedApiPath(pathname: string): boolean {
+  const apiPath = stripLocale(pathname);
+  return pathname.startsWith("/api") || apiPath.startsWith("/api");
+}
+
+function isCsrfExemptApiPath(pathname: string): boolean {
+  const apiPath = stripLocale(pathname);
+  return CSRF_EXEMPT_API_PREFIXES.some((prefix) => apiPath.startsWith(prefix));
 }
 
 /**
@@ -91,14 +111,14 @@ async function validateApiCsrf(req: NextRequest): Promise<NextResponse | null> {
 
 export default async function proxy(req: NextRequest) {
   const pathname = req.nextUrl.pathname;
-  const isApi = pathname.startsWith("/api");
+  const isApi = isProtectedApiPath(pathname);
 
-  // ── Handle CORS preflight early (before i18n / auth) ────────────
+  // Handle CORS preflight early (before i18n / auth)
   if (isApi && req.method === "OPTIONS") {
     return corsPreflight(req.headers.get("origin") ?? "");
   }
 
-  // ── Global API rate limit (per-IP, covers all API routes) ─────────
+  // Global API rate limit (per-IP, covers all API routes)
   if (isApi) {
     const ip = clientIp(req);
     const rl = apiRateLimit(ip);
@@ -113,19 +133,21 @@ export default async function proxy(req: NextRequest) {
     }
   }
 
-  // ── API route CSRF protection ────────────────────────────────────
+  // API route CSRF protection
   // Auth endpoints (signup, signin, verify, resend, callback, providers,
-  // csrf) are exempt — NextAuth handles its own CSRF for those routes.
+  // csrf) are exempt - NextAuth handles its own CSRF for those routes.
+  // Signed webhooks and cron jobs are exempt because they authenticate with
+  // signatures or bearer tokens rather than browser cookies.
   // All other API routes require the double-submit X-CSRF-Token header.
-  if (isApi) {
-    const authPrefix = pathname.replace(/^\/api\/auth\//, "").split("/")[0];
+  if (isApi && !isCsrfExemptApiPath(pathname)) {
+    const authPrefix = stripLocale(pathname).replace(/^\/api\/auth\//, "").split("/")[0];
     if (!AUTH_ROUTE_PREFIXES.has(authPrefix)) {
       const csrfError = await validateApiCsrf(req);
       if (csrfError) return csrfError;
     }
   }
 
-  // ── Auditor page blocking ────────────────────────────────────────
+  // Auditor page blocking
   if (!isApi) {
     // Edge-safe: getToken only decodes the JWT session cookie (no DB/bcrypt).
     const token = await getToken({
@@ -144,12 +166,12 @@ export default async function proxy(req: NextRequest) {
     }
   }
 
-  // ── Set CSRF cookie on every response ────────────────────────────
+  // Set CSRF cookie on every response.
   // API routes must NOT go through i18n (they are locale-agnostic and
   // would otherwise be redirected to /<locale>/api/... and 404).
   const response = isApi ? NextResponse.next() : await intlMiddleware(req);
 
-  // Issue CSRF cookie on every response — re-use the existing value so the
+  // Issue CSRF cookie on every response - re-use the existing value so the
   // double-submit pair (cookie + X-CSRF-Token header) remains stable across
   // requests. Only generate a fresh token when the browser has none yet.
   const existingCsrf = getCsrfToken(req);
@@ -165,6 +187,6 @@ export default async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  // Match all pathnames — API routes and pages, except Next internals.
+  // Match all pathnames - API routes and pages, except Next internals.
   matcher: ["/((?!_next|_vercel|.*\\..*).*)"],
 };

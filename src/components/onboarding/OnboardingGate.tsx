@@ -6,6 +6,7 @@ import { useRouter } from "@/i18n/navigation";
 import toast from "react-hot-toast";
 import { cn } from "@/lib/utils";
 import { Button, Card } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 
 export function OnboardingGate() {
   const { data: session, status, update } = useSession();
@@ -31,7 +32,7 @@ export function OnboardingGate() {
       const res = await fetch("/api/auth/onboarding", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           orgName: orgName.trim(),
           name:
