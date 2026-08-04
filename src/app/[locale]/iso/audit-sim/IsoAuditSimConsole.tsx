@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { TableCard, Badge } from "@/components/ui";
-import {
 import { csrfHeaders } from "@/lib/csrf";
+import {
   ISO_SIM_AREAS,
   type IsoSimQuestion,
 } from "@/content/iso-stage2-questions";

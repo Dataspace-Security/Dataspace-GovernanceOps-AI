@@ -34,6 +34,12 @@ type CookieWritableResponse = Response & {
   };
 };
 
+type CookieReadableRequest = Request & {
+  cookies?: {
+    get: (name: string) => { value?: string } | undefined;
+  };
+};
+
 // Stable per-user tokens (in-memory; survives serverless cold starts via cookie).
 const stableTokens = new Map<string, { token: string; expires: number }>();
 
@@ -99,10 +105,9 @@ export function setCsrfCookie(
 
 /** Read CSRF token from a request's cookies. */
 export function getCsrfToken(request: Request): string | null {
-  if ("cookies" in request && request.cookies) {
-    const token = request.cookies.get(COOKIE_NAME)?.value ?? null;
-    if (token) return token;
-  }
+  const requestWithCookies = request as CookieReadableRequest;
+  const token = requestWithCookies.cookies?.get(COOKIE_NAME)?.value ?? null;
+  if (token) return token;
 
   const cookie = request.headers.get("cookie");
   if (!cookie) return null;

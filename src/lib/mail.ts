@@ -8,6 +8,7 @@ const ZEPTOMAIL_BASE =
   process.env.ZEPTOMAIL_URL ??
   "https://api.zeptomail.in/v1.1";
 const SEND_ENDPOINT = `${ZEPTOMAIL_BASE}/email`;
+const EMAIL_TIMEOUT_MS = 20_000;
 
 export const emailEnabled = Boolean(ZEPTOMAIL_API_KEY);
 
@@ -52,28 +53,35 @@ async function zeptoMailSend(
     }));
   }
 
-  const res = await fetch(SEND_ENDPOINT, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Zoho-enczapikey ${ZEPTOMAIL_API_KEY}`,
-    },
-    body: JSON.stringify(body),
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), EMAIL_TIMEOUT_MS);
+  try {
+    const res = await fetch(SEND_ENDPOINT, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Zoho-enczapikey ${ZEPTOMAIL_API_KEY}`,
+      },
+      body: JSON.stringify(body),
+    });
 
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(
-      `ZeptoMail send failed (${res.status}): ${text.slice(0, 300)}`,
-    );
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(
+        `ZeptoMail send failed (${res.status}): ${text.slice(0, 300)}`,
+      );
+    }
+
+    const result = (await res.json()) as { error?: string };
+    if (result.error) {
+      throw new Error(`ZeptoMail error: ${result.error}`);
+    }
+
+    return {};
+  } finally {
+    clearTimeout(timer);
   }
-
-  const result = (await res.json()) as { error?: string };
-  if (result.error) {
-    throw new Error(`ZeptoMail error: ${result.error}`);
-  }
-
-  return {};
 }
 
 export async function sendEmail({ to, subject, html, attachments }: SendArgs) {
