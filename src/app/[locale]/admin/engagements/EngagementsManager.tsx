@@ -4,6 +4,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { useRouter } from "@/i18n/navigation";
 import { Button, Card, inputClass } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 
 type EngagementRow = {
   id: string;
@@ -39,7 +40,7 @@ export function EngagementsManager({
       const res = await fetch("/api/admin/engagements", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ consultantUserId, clientOrgId }),
       });
       const data = await res.json();
@@ -73,6 +74,8 @@ export function EngagementsManager({
     try {
       const res = await fetch(`/api/admin/engagements?id=${id}`, {
         method: "DELETE",
+        credentials: "include",
+        headers: csrfHeaders(),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));

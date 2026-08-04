@@ -8,6 +8,7 @@ import { Drawer } from "@/components/Drawer";
 import { Button, StatusChip } from "@/components/ui";
 import { ControlAnswers } from "./ControlAnswers";
 import type { ControlCard, ControlCardStatus } from "@/lib/program/queries";
+import { csrfHeaders } from "@/lib/csrf";
 
 const CARD_TONE: Record<ControlCardStatus, "ok" | "risk" | "bad"> = {
   implemented: "ok",
@@ -66,7 +67,7 @@ export function ControlDrawer({
       const r = await fetch("/api/controls/ownership", {
         method: "PATCH",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           controlId: card.controlId,
           ownerLabel: owner || null,

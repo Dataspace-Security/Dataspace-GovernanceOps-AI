@@ -4,6 +4,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { Card, Button } from "@/components/ui";
 import { ageInYears } from "@/lib/governance/children";
+import { csrfHeaders } from "@/lib/csrf";
 
 const cls =
   "border-border focus:ring-primary/30 w-full rounded-md border px-3 py-2 text-sm focus:ring-2 focus:outline-none";
@@ -44,7 +45,8 @@ export function AgeGate({ token }: { token: string }) {
     try {
       const res = await fetch(`/api/children/${token}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           dob,
           childName: form.childName,

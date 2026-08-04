@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { Button, Card, Badge } from "@/components/ui";
 import { Sparkles, Save, Check, RotateCcw } from "lucide-react";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Statement = {
   content: string;
@@ -34,7 +35,7 @@ export function IsoScopeStatementPanel({
     const res = await fetch("/api/iso/scope-statement", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ action: "generate" }),
     });
     setBusy(false);
@@ -54,7 +55,7 @@ export function IsoScopeStatementPanel({
     const res = await fetch("/api/iso/scope-statement", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         content,
         source: generated ? "generated" : "edited",
@@ -72,7 +73,7 @@ export function IsoScopeStatementPanel({
     const res = await fetch("/api/iso/scope-statement", {
       method: "PATCH",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ status }),
     });
     setBusy(false);

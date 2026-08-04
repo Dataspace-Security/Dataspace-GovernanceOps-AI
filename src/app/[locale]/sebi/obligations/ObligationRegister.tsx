@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Button, StatusChip } from "@/components/ui";
 import type { DueStatus } from "@/lib/sebi/obligations";
+import { csrfHeaders } from "@/lib/csrf";
 
 export type ObligationEvidence = {
   id: string;
@@ -70,7 +71,7 @@ export function ObligationRegister({ rows }: { rows: ObligationRow[] }) {
       const res = await fetch("/api/sebi/obligations", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ obligationKey: key, markComplete: true }),
       });
       const data = await res.json().catch(() => ({}));

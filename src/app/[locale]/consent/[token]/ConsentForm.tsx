@@ -4,6 +4,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { Check, X } from "lucide-react";
 import { Card, Input, StatusChip } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Purpose = {
   id: string;
@@ -34,7 +35,8 @@ export function ConsentForm({
     try {
       const res = await fetch(`/api/consent/${token}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ subjectRef: email, purposeId, granted }),
       });
       if (!res.ok) throw new Error((await res.json()).error ?? "Failed");

@@ -8,6 +8,7 @@ import {
   REMEDIATION_STATUSES,
   REMEDIATION_PRIORITIES,
 } from "@/lib/iso/remediation";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Sparkles, Trash2, AlertTriangle } from "lucide-react";
 
 type Task = {
@@ -62,7 +63,7 @@ export function IsoRemediationBoard({ tasks }: { tasks: Task[] }) {
     const res = await fetch("/api/iso/remediation", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ action: "seed" }),
     });
     setBusy(false);
@@ -87,7 +88,7 @@ export function IsoRemediationBoard({ tasks }: { tasks: Task[] }) {
     const res = await fetch("/api/iso/remediation", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         title,
         detail: detail || null,

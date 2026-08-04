@@ -8,6 +8,7 @@ import {
   ISO_AWARENESS_CADENCES,
   ISO_AWARENESS_STATUSES,
 } from "@/lib/iso/awareness";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2, Check } from "lucide-react";
 
 type Activity = {
@@ -73,7 +74,7 @@ export function IsoAwarenessConsole({
     const res = await fetch("/api/iso/awareness", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         topic,
         audience: audience || null,

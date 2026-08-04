@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { Button, Input } from "@/components/ui";
 import { ISO_CERT_STAGES, ISO_CERT_STAGE_LABEL } from "@/lib/iso/certification";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Cert = {
   stage: string;
@@ -34,7 +35,7 @@ export function IsoCertificationForm({ initial }: { initial: Cert }) {
     const res = await fetch("/api/iso/certification", {
       method: "PATCH",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         stage: v.stage,
         certBody: v.certBody || null,

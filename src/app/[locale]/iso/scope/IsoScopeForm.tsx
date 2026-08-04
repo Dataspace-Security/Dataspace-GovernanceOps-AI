@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { csrfHeaders } from "@/lib/csrf";
 import { Button, StatusChip, inputClass } from "@/components/ui";
 import { GaugeRing, RailLayout } from "@/components/ui-kit";
 import {
@@ -109,7 +110,7 @@ export function IsoScopeForm({ initial }: { initial: Scope }) {
     const res = await fetch("/api/iso/profile", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify(v),
     });
     setBusy(false);

@@ -15,6 +15,7 @@ import {
   type CciFilingMethod,
   type CciFilingStatus,
 } from "@/lib/sebi/cci-filing";
+import { csrfHeaders } from "@/lib/csrf";
 
 export type CciFilingRow = {
   id: string;
@@ -63,7 +64,7 @@ export function CciFilingConsole({
       const res = await fetch("/api/sebi/cci-filing", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ periodLabel: period.trim(), method }),
       });
       const data = await res.json().catch(() => ({}));

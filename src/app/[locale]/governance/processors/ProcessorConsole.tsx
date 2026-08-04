@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { Card, Button, Input, StatusChip } from "@/components/ui";
 import { FLOW_DOWN_OBLIGATIONS, type DpaState } from "@/lib/processor/dpa";
+import { csrfHeaders } from "@/lib/csrf";
 import type { ProcessorRow } from "@/lib/processor/queries";
 
 const STATE_TONE: Record<DpaState, "ok" | "risk" | "bad"> = {
@@ -44,7 +45,7 @@ export function ProcessorConsole({
       const res = await fetch("/api/vendor-dpa", {
         method: "PATCH",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ vendorId, ...body }),
       });
       if (!res.ok) throw new Error((await res.json()).error ?? "Failed");
@@ -63,7 +64,7 @@ export function ProcessorConsole({
       const res = await fetch("/api/sub-processor", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ vendorId, name }),
       });
       if (!res.ok) throw new Error((await res.json()).error ?? "Failed");
@@ -81,7 +82,7 @@ export function ProcessorConsole({
       await fetch("/api/sub-processor", {
         method: "DELETE",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ id }),
       });
       router.refresh();

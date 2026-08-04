@@ -4,6 +4,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { Share2, Copy } from "lucide-react";
 import { Card, Button } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 
 const ALL_SECTIONS = [
   ["status", "Compliance status"],
@@ -34,7 +35,7 @@ export function TrustShareControl({
       const res = await fetch("/api/trust-share", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ enabled: nextEnabled, sections: nextSections }),
       });
       const data = await res.json();

@@ -5,6 +5,7 @@ import { useRouter } from "@/i18n/navigation";
 import { Button, Input, Badge, TableCard } from "@/components/ui";
 import { Drawer } from "@/components/Drawer";
 import { ISO_LEGAL_TYPES, ISO_LEGAL_STATUSES } from "@/lib/iso/legal";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2, Check } from "lucide-react";
 
 type Requirement = {
@@ -62,7 +63,7 @@ export function IsoLegalConsole({
     const res = await fetch("/api/iso/legal", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         title,
         requirementType,

@@ -5,6 +5,7 @@ import { useRouter } from "@/i18n/navigation";
 import { Button, Input, Badge, TableCard } from "@/components/ui";
 import { Drawer } from "@/components/Drawer";
 import { ISO_CHANGE_TYPES, ISO_CHANGE_STATUSES } from "@/lib/iso/changes";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2 } from "lucide-react";
 
 type Change = {
@@ -57,7 +58,7 @@ export function IsoChangesConsole({ changes }: { changes: Change[] }) {
     const res = await fetch("/api/iso/changes", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         title,
         description,

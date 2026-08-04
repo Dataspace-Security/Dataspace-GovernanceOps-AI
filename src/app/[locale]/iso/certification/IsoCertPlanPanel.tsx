@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui";
 import { Sparkles, ArrowRight, Clock, Check } from "lucide-react";
+import { csrfHeaders } from "@/lib/csrf";
 
 type PlanAction = { label: string; fixHref: string; fixLabel: string };
 type PlanPhase = {
@@ -42,7 +43,11 @@ export function IsoCertPlanPanel() {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/iso/cert-plan", { method: "POST" });
+      const res = await fetch("/api/iso/cert-plan", {
+        method: "POST",
+        headers: csrfHeaders(),
+        credentials: "include",
+      });
       if (!res.ok) {
         setError("Could not draft the plan. Please try again.");
         return;

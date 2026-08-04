@@ -5,7 +5,6 @@ import { routing } from "./i18n/routing";
 import {
   generateCsrfToken,
   getCsrfToken,
-  getStableCsrfToken,
   setCsrfCookie,
   validateCsrf,
 } from "./lib/csrf";

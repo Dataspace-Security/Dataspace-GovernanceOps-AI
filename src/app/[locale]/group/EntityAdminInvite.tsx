@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { UserPlus, Check, KeyRound } from "lucide-react";
 import { Button, Input, StatusChip } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
+import { csrfHeaders } from "@/lib/csrf";
 import { Credential } from "./GroupOnboard";
 
 /**
@@ -37,7 +38,8 @@ export function EntityAdminInvite({
     try {
       const res = await fetch(`/api/group/entities/${orgId}/admin`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ email: email.trim() }),
       });
       const data = await res.json().catch(() => ({}));

@@ -11,6 +11,7 @@ import {
   type Freshness,
 } from "@/lib/iso/control-file";
 import { getProvider } from "@/lib/connectors/registry";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Item = {
   id: string;
@@ -71,7 +72,7 @@ export function IsoControlEvidencePanel({
     const res = await fetch("/api/iso/soa/evidence", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ controlCode, connectorEvidenceId: evidenceId }),
     });
     setBusy(false);
@@ -91,7 +92,7 @@ export function IsoControlEvidencePanel({
     const res = await fetch("/api/iso/soa/evidence", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         controlCode,
         label,

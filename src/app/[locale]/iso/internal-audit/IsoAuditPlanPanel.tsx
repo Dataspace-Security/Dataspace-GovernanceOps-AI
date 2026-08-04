@@ -5,6 +5,7 @@ import { useRouter } from "@/i18n/navigation";
 import { Button, Badge } from "@/components/ui";
 import { Drawer } from "@/components/Drawer";
 import { CalendarRange } from "lucide-react";
+import { csrfHeaders } from "@/lib/csrf";
 
 type AuditPriority = "high" | "medium" | "low";
 
@@ -65,7 +66,7 @@ export function IsoAuditPlanPanel() {
       const res = await fetch("/api/iso/audit-plan", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ action: "generate" }),
       });
       const b = await res.json().catch(() => null);
@@ -102,7 +103,7 @@ export function IsoAuditPlanPanel() {
     const res = await fetch("/api/iso/audit-plan", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         action: "accept",
         year: plan.year,

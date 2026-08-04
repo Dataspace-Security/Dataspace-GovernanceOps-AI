@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import toast from "react-hot-toast";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Row = {
   id: string;
@@ -28,7 +29,7 @@ export function UsersTable({
     const res = await fetch("/api/admin/users", {
       method: "PATCH",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ userId, role }),
     });
     setPending(null);

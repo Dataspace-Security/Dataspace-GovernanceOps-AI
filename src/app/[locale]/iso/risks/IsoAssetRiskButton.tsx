@@ -6,6 +6,7 @@ import { Button, Badge } from "@/components/ui";
 import { Drawer } from "@/components/Drawer";
 import { Boxes } from "lucide-react";
 import { type RiskBand } from "@/lib/iso/risk";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Candidate = {
   assetName: string;
@@ -78,7 +79,7 @@ export function IsoAssetRiskButton() {
     const res = await fetch("/api/iso/risks/from-assets", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         accept: chosen.map((c) => ({
           assetName: c.assetName,

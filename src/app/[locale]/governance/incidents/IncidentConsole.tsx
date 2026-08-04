@@ -7,6 +7,7 @@ import { AlertTriangle, Plus } from "lucide-react";
 import { Card, Button, Input, StatusChip } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
 import type { IncidentListItem } from "@/lib/incident/queries";
+import { csrfHeaders } from "@/lib/csrf";
 
 const CLOCK_TONE = {
   on_track: "ok",
@@ -56,7 +57,7 @@ export function IncidentConsole({
       const res = await fetch("/api/incident", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify(form),
       });
       const data = await res.json();

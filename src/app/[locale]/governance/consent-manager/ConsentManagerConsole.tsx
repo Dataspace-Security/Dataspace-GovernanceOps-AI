@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Webhook, ShieldCheck, ShieldAlert } from "lucide-react";
 import { Card, Button, StatusChip } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 import type { ConsentManagerSummary } from "@/lib/governance/consent-manager-queries";
 
 const cls =
@@ -38,7 +39,7 @@ function ConfigCard({ summary }: { summary: ConsentManagerSummary }) {
       const res = await fetch("/api/governance/consent-manager", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           provider,
           endpointUrl,
@@ -66,6 +67,7 @@ function ConfigCard({ summary }: { summary: ConsentManagerSummary }) {
       const res = await fetch("/api/governance/consent-manager", {
         method: "DELETE",
         credentials: "include",
+        headers: csrfHeaders(),
       });
       if (!res.ok) throw new Error("Failed");
       toast.success("Secret cleared");

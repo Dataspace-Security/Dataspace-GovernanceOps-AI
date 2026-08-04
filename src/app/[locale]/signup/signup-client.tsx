@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 import { Link, useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui";
 import { BrandLogo } from "@/components/BrandLogo";
+import { csrfHeaders } from "@/lib/csrf";
 
 export function SignupClient() {
   const t = useTranslations("Auth");
@@ -42,7 +43,7 @@ export function SignupClient() {
     const res = await fetch("/api/auth/signup", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify(form),
     });
     const data = await res.json().catch(() => ({}));

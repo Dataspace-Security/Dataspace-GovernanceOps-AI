@@ -10,6 +10,7 @@ import {
   ISO_CONTEXT_NATURES,
   ISO_CONTEXT_STATUSES,
 } from "@/lib/iso/context";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2, Check } from "lucide-react";
 
 type Issue = {
@@ -71,7 +72,7 @@ export function IsoContextConsole({ issues }: { issues: Issue[] }) {
     const res = await fetch("/api/iso/context", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         title,
         context,

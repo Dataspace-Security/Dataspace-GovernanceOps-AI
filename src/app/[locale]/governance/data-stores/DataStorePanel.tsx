@@ -6,6 +6,7 @@ import { Link } from "@/i18n/navigation";
 import toast from "react-hot-toast";
 import { Database, Globe, Lock, Plus, Trash2 } from "lucide-react";
 import { Card, Button, Input, StatusChip } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Store = {
   id: string;
@@ -72,7 +73,7 @@ export function DataStorePanel({ stores }: { stores: Store[] }) {
       const res = await fetch("/api/data-stores", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           name: form.name,
           type: form.type,

@@ -9,6 +9,7 @@ import {
   ISO_PARTY_INFLUENCES,
   ISO_PARTY_STATUSES,
 } from "@/lib/iso/parties";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2, Check } from "lucide-react";
 
 type Party = {
@@ -54,7 +55,7 @@ export function IsoPartiesConsole({ parties }: { parties: Party[] }) {
     const res = await fetch("/api/iso/parties", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         name,
         category,

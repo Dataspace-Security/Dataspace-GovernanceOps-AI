@@ -15,6 +15,7 @@ import {
   type ExceptionSource,
   type ExceptionCategory,
 } from "@/lib/sebi/exceptions";
+import { csrfHeaders } from "@/lib/csrf";
 
 export type ExceptionRow = {
   id: string;
@@ -66,7 +67,7 @@ export function ExceptionRegister({ rows }: { rows: ExceptionRow[] }) {
       const res = await fetch("/api/sebi/exceptions", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           title: title.trim(),
           source,

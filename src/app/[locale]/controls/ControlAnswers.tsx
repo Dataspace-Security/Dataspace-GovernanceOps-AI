@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { FileCheck2, FileX2, Paperclip, Link2, Lock } from "lucide-react";
 import { StatusChip } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { csrfHeaders } from "@/lib/csrf";
 
 type ItemStatus = "implemented" | "partial" | "not_implemented" | "na";
 
@@ -137,7 +138,7 @@ export function ControlAnswers({
       const r = await fetch("/api/compliance/item", {
         method: "PATCH",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ itemId, status }),
       });
       if (!r.ok)
@@ -167,7 +168,8 @@ export function ControlAnswers({
     try {
       const r = await fetch(`/api/compliance/item/${itemId}/evidence`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ kind: "link", url: link }),
       });
       if (!r.ok) throw new Error("Could not attach evidence");
@@ -188,6 +190,8 @@ export function ControlAnswers({
     try {
       const r = await fetch(`/api/compliance/item/${itemId}/evidence`, {
         method: "POST",
+        credentials: "include",
+        headers: csrfHeaders(),
         body: fd,
       });
       if (!r.ok) throw new Error("Could not attach evidence");

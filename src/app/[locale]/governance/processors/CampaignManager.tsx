@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Megaphone, Plus, Send, Download } from "lucide-react";
 import { StatusChip } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Rollup = {
   sent: number;
@@ -58,7 +59,7 @@ export function CampaignManager({
       const res = await fetch("/api/campaigns", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ name: name.trim() || undefined, dpaStates }),
       });
       const data = await res.json();
@@ -79,6 +80,8 @@ export function CampaignManager({
     try {
       const res = await fetch(`/api/campaigns/${id}/remind`, {
         method: "POST",
+        credentials: "include",
+        headers: csrfHeaders(),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed");

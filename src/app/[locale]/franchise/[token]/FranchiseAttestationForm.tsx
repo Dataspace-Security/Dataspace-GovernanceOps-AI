@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Card, Button, Input } from "@/components/ui";
 import { ShieldCheck, CheckCircle2 } from "lucide-react";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Item = { key: string; label: string };
 type Loaded = {
@@ -35,7 +36,8 @@ export function FranchiseAttestationForm({ token }: { token: string }) {
     try {
       const res = await fetch(`/api/franchise/${token}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           answers: checks,
           documentUrl: documentUrl || null,

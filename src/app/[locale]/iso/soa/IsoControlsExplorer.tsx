@@ -14,6 +14,7 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { getProvider } from "@/lib/connectors/registry";
+import { csrfHeaders } from "@/lib/csrf";
 
 const providerLabel = (key: string) => getProvider(key)?.label ?? key;
 
@@ -198,7 +199,7 @@ function ControlDetail({ row }: { row: Row }) {
     const res = await fetch("/api/iso/soa/evidence", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         controlCode: row.code,
         label: evLabel,
@@ -230,7 +231,7 @@ function ControlDetail({ row }: { row: Row }) {
       const res = await fetch("/api/iso/soa/ai-draft", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ controlCode: row.code, applicable }),
       });
       const b = await res.json().catch(() => null);
@@ -257,7 +258,7 @@ function ControlDetail({ row }: { row: Row }) {
     const res = await fetch("/api/iso/soa", {
       method: "PATCH",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         controlCode: row.code,
         applicable,

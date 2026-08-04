@@ -8,6 +8,7 @@ import {
   ISO_COMPETENCE_STATUSES,
   ISO_COMPETENCE_EVIDENCE_TYPES,
 } from "@/lib/iso/competence";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2, Check } from "lucide-react";
 
 type Competence = {
@@ -52,7 +53,7 @@ export function IsoCompetenceConsole({
     const res = await fetch("/api/iso/competence", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         roleTitle,
         personName: personName || null,

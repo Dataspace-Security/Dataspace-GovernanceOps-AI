@@ -81,6 +81,19 @@ export function getCsrfToken(request: Request): string | null {
   return match ? match.slice(COOKIE_NAME.length + 1) : null;
 }
 
+/** Build headers object with the CSRF token for state-changing requests. */
+export function csrfHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  try {
+    const m = typeof document !== "undefined"
+      ? document.cookie.match(/(?:^|; )csrf_token=([^;]+)/)
+      : null;
+    const token = m ? decodeURIComponent(m[1]) : null;
+    return token ? { "x-csrf-token": token, ...extra } : extra;
+  } catch {
+    return extra;
+  }
+}
+
 /** Validate that the request carries a valid CSRF token. */
 export function validateCsrf(request: Request): {
   ok: boolean;

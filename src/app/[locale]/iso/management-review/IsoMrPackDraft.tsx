@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button, Card, Badge } from "@/components/ui";
 import { Sparkles, Copy, Check } from "lucide-react";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Section = {
   key: string;
@@ -25,6 +26,7 @@ export function IsoMrPackDraft() {
       const res = await fetch("/api/iso/management-review/ai-draft", {
         method: "POST",
         credentials: "include",
+        headers: csrfHeaders(),
       });
       const b = await res.json().catch(() => null);
       if (!res.ok) {

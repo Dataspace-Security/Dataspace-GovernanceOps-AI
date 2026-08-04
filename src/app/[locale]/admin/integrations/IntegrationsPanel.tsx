@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Plug, RefreshCw, Upload, KeyRound } from "lucide-react";
 import { Card, Button, StatusChip } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 
 type CredField = {
   key: string;
@@ -53,7 +54,7 @@ export function IntegrationsPanel({ rows }: { rows: Row[] }) {
       const res = await fetch("/api/integrations/credentials", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ provider, values: credForm }),
       });
       const data = await res.json();
@@ -74,7 +75,7 @@ export function IntegrationsPanel({ rows }: { rows: Row[] }) {
       const res = await fetch("/api/integrations", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ action, provider, ...extra }),
       });
       const data = await res.json();

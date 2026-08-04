@@ -16,6 +16,7 @@ import {
   formatPriceInr,
   frameworkWorkspacePath,
 } from "@/lib/framework-catalog";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Product = {
   key: string;
@@ -79,7 +80,7 @@ export function FrameworkCatalog({
       const res = await fetch("/api/frameworks/checkout", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ frameworkKey, mode }),
       });
       const data = await res.json();

@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { Plus, Copy } from "lucide-react";
 import { Button, Input, StatusChip } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
+import { csrfHeaders } from "@/lib/csrf";
 
 /**
  * Header-mounted entity-capacity meter + "Add franchise entity" disclosure for
@@ -41,7 +42,7 @@ export function GroupOnboard({
       const res = await fetch("/api/group/entities", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           name,
           ...(billingEmail.trim() ? { billingEmail: billingEmail.trim() } : {}),

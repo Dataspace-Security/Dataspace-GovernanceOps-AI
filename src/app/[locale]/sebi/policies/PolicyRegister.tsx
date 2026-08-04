@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Card, Button, StatusChip } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Doc = {
   id: string;
@@ -93,6 +94,8 @@ export function PolicyRegister({
     try {
       const r = await fetch(`/api/sebi/policies/${key}/generate`, {
         method: "POST",
+      credentials: "include",
+      headers: csrfHeaders(),
       });
       if (!r.ok) throw new Error();
       const d = await r.json();

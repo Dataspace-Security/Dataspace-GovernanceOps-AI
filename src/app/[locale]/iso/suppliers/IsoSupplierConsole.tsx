@@ -12,6 +12,7 @@ import {
   tierLabel,
   isSupplierReviewOverdue,
 } from "@/lib/iso/suppliers";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2, Check, AlertTriangle } from "lucide-react";
 
 type Supplier = {
@@ -66,7 +67,7 @@ export function IsoSupplierConsole({ suppliers }: { suppliers: Supplier[] }) {
     const res = await fetch("/api/iso/suppliers", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         name,
         service: service || null,

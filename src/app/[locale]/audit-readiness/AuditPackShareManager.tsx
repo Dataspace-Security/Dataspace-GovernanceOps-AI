@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Link2, Copy, Check, RefreshCw, Trash2, Plus } from "lucide-react";
 import { shareStatusLabel } from "@/lib/compliance/audit-pack-share";
+import { csrfHeaders } from "@/lib/csrf";
 
 export type ShareRow = {
   id: string;
@@ -51,7 +52,7 @@ export function AuditPackShareManager({
       const res = await fetch("/api/audit-pack-share", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           label: label.trim() || "Audit pack",
           framework: framework || null,
@@ -74,7 +75,7 @@ export function AuditPackShareManager({
       const res = await fetch("/api/audit-pack-share", {
         method: "PATCH",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ id, action }),
       });
       if (res.ok) {
@@ -91,6 +92,8 @@ export function AuditPackShareManager({
     try {
       const res = await fetch(`/api/audit-pack-share?id=${id}`, {
         method: "DELETE",
+        credentials: "include",
+        headers: csrfHeaders(),
       });
       if (res.ok) setShares((s) => s.filter((x) => x.id !== id));
     } finally {

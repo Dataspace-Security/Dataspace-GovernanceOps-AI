@@ -5,6 +5,7 @@ import { UserPlus } from "lucide-react";
 import toast from "react-hot-toast";
 import { useRouter } from "@/i18n/navigation";
 import { Button, Card, inputClass } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Org = { id: string; name: string };
 
@@ -39,18 +40,13 @@ export function CreateUser({
     setForm((f) => ({ ...f, [k]: v }));
   }
 
-  function csrfHeader(): Record<string, string> {
-    const m = document.cookie.match(/(?:^|; )csrf_token=([^;]+)/);
-    return m ? { "x-csrf-token": decodeURIComponent(m[1]) } : {};
-  }
-
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     const res = await fetch("/api/admin/users/create", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json", ...csrfHeader() },
+      headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         name: form.name,
         email: form.email,

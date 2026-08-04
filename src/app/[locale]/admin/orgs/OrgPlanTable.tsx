@@ -4,6 +4,7 @@ import { Fragment, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { Card, Button, StatusChip } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
+import { csrfHeaders } from "@/lib/csrf";
 
 export type OrgRow = {
   id: string;
@@ -72,7 +73,8 @@ function PlanEditor({ org, plans }: { org: OrgRow; plans: PlanOption[] }) {
       }
       const res = await fetch(`/api/admin/orgs/${org.id}/plan`, {
         method: "PATCH",
-        headers: { "content-type": "application/json" },
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));

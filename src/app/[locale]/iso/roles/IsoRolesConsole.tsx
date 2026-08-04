@@ -5,6 +5,7 @@ import { useRouter } from "@/i18n/navigation";
 import { Button, Input, Badge, TableCard } from "@/components/ui";
 import { Drawer } from "@/components/Drawer";
 import { ISO_ROLE_AREAS, ISO_ROLE_STATUSES } from "@/lib/iso/roles";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2, Check } from "lucide-react";
 
 type Role = {
@@ -52,7 +53,7 @@ export function IsoRolesConsole({ roles }: { roles: Role[] }) {
     const res = await fetch("/api/iso/roles", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         roleTitle,
         assignee: assignee || null,

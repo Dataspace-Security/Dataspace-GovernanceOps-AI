@@ -8,6 +8,7 @@ import { Button, StatusChip } from "@/components/ui";
 import { Drawer } from "@/components/Drawer";
 import { MasterDetail } from "@/components/MasterDetail";
 import { Link } from "@/i18n/navigation";
+import { csrfHeaders } from "@/lib/csrf";
 import type {
   RetentionPolicyRow,
   RetentionWorklist,
@@ -114,7 +115,7 @@ function RetentionWorklistView({ worklist }: { worklist: RetentionWorklist }) {
       const res = await fetch("/api/retention/action", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           subjectRef: row.subjectRef,
           subjectLabel: row.name,
@@ -472,7 +473,8 @@ function RetentionDetail({
     try {
       const res = await fetch(`/api/retention?id=${p.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           name: name.trim(),
           scope,
@@ -500,6 +502,8 @@ function RetentionDetail({
     try {
       const res = await fetch(`/api/retention?id=${p.id}`, {
         method: "DELETE",
+        credentials: "include",
+        headers: csrfHeaders(),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Failed");

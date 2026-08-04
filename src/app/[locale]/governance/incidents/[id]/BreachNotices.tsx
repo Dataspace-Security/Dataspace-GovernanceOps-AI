@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Card, Button, StatusChip } from "@/components/ui";
 import type { BreachNoticeRow } from "@/lib/governance/breach-queries";
+import { csrfHeaders } from "@/lib/csrf";
 
 const KIND_LABEL = {
   board: "Data Protection Board intimation",
@@ -38,7 +39,7 @@ export function BreachNotices({
       const res = await fetch("/api/governance/breach", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ incidentId, kind }),
       });
       const data = await res.json().catch(() => ({}));

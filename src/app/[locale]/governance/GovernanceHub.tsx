@@ -15,6 +15,7 @@ import {
 import { Badge, Button, Card, Input } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Vendor = {
   id: string;
@@ -102,7 +103,7 @@ export function GovernanceHub({
       const res = await fetch("/api/compliance/vendors", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           name: vName,
           type: vType || undefined,
@@ -129,7 +130,11 @@ export function GovernanceHub({
 
   async function delVendor(id: string) {
     setVendors((v) => v.filter((x) => x.id !== id));
-    await fetch(`/api/compliance/vendors/${id}`, { method: "DELETE" });
+    await fetch(`/api/compliance/vendors/${id}`, {
+      method: "DELETE",
+      credentials: "include",
+      headers: csrfHeaders(),
+    });
   }
 
   async function addSystem() {
@@ -139,7 +144,7 @@ export function GovernanceHub({
       const res = await fetch("/api/compliance/systems", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           name: sName,
           owner: sOwner || undefined,
@@ -172,7 +177,11 @@ export function GovernanceHub({
 
   async function delSystem(id: string) {
     setSystems((s) => s.filter((x) => x.id !== id));
-    await fetch(`/api/compliance/systems/${id}`, { method: "DELETE" });
+    await fetch(`/api/compliance/systems/${id}`, {
+      method: "DELETE",
+      credentials: "include",
+      headers: csrfHeaders(),
+    });
   }
 
   const TABS = [

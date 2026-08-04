@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Plus, Trash2 } from "lucide-react";
 import { Button, Card, StatusChip } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 import type {
   GovernanceContactRow,
   NomineeRow,
@@ -89,7 +90,7 @@ function ContactCard({
       const res = await fetch("/api/governance/contact", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           role,
           name: name.trim(),

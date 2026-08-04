@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { Copy, Share2 } from "lucide-react";
 import { Card, StatusChip } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
+import { csrfHeaders } from "@/lib/csrf";
 import type { DsrListItem } from "@/lib/dsr/queries";
 
 const SLA_TONE = {
@@ -60,7 +61,7 @@ export function DprConsole({
       const res = await fetch("/api/dpr-share", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ enabled: !enabled }),
       });
       const data = await res.json();
