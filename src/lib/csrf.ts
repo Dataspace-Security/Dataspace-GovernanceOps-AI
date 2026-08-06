@@ -82,7 +82,7 @@ export function setCsrfCookie(
       name: COOKIE_NAME,
       value: token,
       path: "/",
-      sameSite: "strict",
+      sameSite: "lax",
       secure: isProd,
       maxAge: COOKIE_MAX_AGE,
     });
@@ -94,7 +94,7 @@ export function setCsrfCookie(
     [
       `${COOKIE_NAME}=${token}`,
       "Path=/",
-      "SameSite=Strict",
+      "SameSite=Lax",
       isProd ? "Secure" : "",
       `Max-Age=${COOKIE_MAX_AGE}`,
     ]
