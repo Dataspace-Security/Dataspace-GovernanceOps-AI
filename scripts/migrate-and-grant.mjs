@@ -280,49 +280,24 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "${appUser}"
 // =====================================================================
 console.log("\n[migrate] Step 8/8 - seeding demo data");
 
-const seedLines = [];
-seedLines.push("import { PrismaClient } from '/app/node_modules/@prisma/client';");
-seedLines.push("import bcrypt from '/app/node_modules/bcryptjs';");
-seedLines.push("const prisma = new PrismaClient();");
-seedLines.push("const hash = await bcrypt.hash('Password123!', 12);");
-seedLines.push("");
-seedLines.push("const plans = [");
-seedLines.push('  { key: "free", name: "Free", priceMonthly: 0, priceAnnual: 0, currency: "INR", seatLimit: 1, features: { ai: false, governance: false, frameworks: [], export: false } },');
-seedLines.push('  { key: "starter", name: "Starter", priceMonthly: 49900, priceAnnual: 499000, currency: "INR", seatLimit: 5, features: { ai: false, governance: true, frameworks: ["dpdp"], export: false } },');
-seedLines.push('  { key: "professional", name: "Professional", priceMonthly: 149900, priceAnnual: 1499000, currency: "INR", seatLimit: 25, features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001"], export: true } },');
-seedLines.push('  { key: "enterprise", name: "Enterprise", priceMonthly: 499900, priceAnnual: 4999000, currency: "INR", seatLimit: 999, features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001", "sebi_cscrf"], export: true } },');
-seedLines.push('  { key: "consultant", name: "Consultant", priceMonthly: 99900, priceAnnual: 999000, currency: "INR", seatLimit: 999, features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001", "sebi_cscrf"], export: true, multiOrg: true } },');
-seedLines.push("];");
-seedLines.push("for (const p of plans) { await prisma.plan.upsert({ where: { key: p.key }, update: p, create: p }); }");
-seedLines.push('console.log("[seed] Plans: " + plans.length);');
-seedLines.push("");
-seedLines.push('const org = await prisma.organization.upsert({ where: { id: "seed-org-acme" }, update: {}, create: { id: "seed-org-acme", name: "Acme Corp", billingEmail: "billing@acme.test" } });');
-seedLines.push('await prisma.user.upsert({ where: { email: "admin@acme.test" }, update: { role: "ADMIN", orgId: org.id }, create: { email: "admin@acme.test", name: "Ravi Admin", passwordHash: hash, role: "ADMIN", orgId: org.id, emailVerified: new Date(), consentAt: new Date() } });');
-seedLines.push('console.log("[seed] Acme admin created");');
-seedLines.push("");
-seedLines.push('const demoOrg = await prisma.organization.upsert({ where: { id: "seed-org-demo" }, update: { name: "Dataspace Demo" }, create: { id: "seed-org-demo", name: "Dataspace Demo", billingEmail: "billing@demo.test" } });');
-seedLines.push('await prisma.user.upsert({ where: { email: "demo@dataspace.test" }, update: { role: "SUPER_ADMIN", orgId: demoOrg.id, passwordHash: hash }, create: { email: "demo@dataspace.test", name: "Demo (All Access)", passwordHash: hash, role: "SUPER_ADMIN", orgId: demoOrg.id, emailVerified: new Date(), consentAt: new Date() } });');
-seedLines.push('console.log("[seed] Demo user created");');
-seedLines.push("");
-seedLines.push('const consultant = await prisma.user.upsert({ where: { email: "consultant@dataspace.test" }, update: { role: "CONSULTANT", orgId: demoOrg.id, passwordHash: hash }, create: { email: "consultant@dataspace.test", name: "Priya Consultant", passwordHash: hash, role: "CONSULTANT", orgId: demoOrg.id, emailVerified: new Date(), consentAt: new Date(), consultantMaxClients: 10 } });');
-seedLines.push('console.log("[seed] Consultant user created");');
-seedLines.push("");
-seedLines.push('console.log("[seed] Done");');
-const seedScript = seedLines.join("\n");
-
-const seedFile = join(tmpdir(), `seed-${Date.now()}.mjs`);
-writeFileSync(seedFile, seedScript);
+// The full seed (prisma/seed.ts) creates frameworks, controls, questions,
+// mappings, consent purposes, plans, users, and all reference data.
+// Run it from /app so ESM module resolution for @prisma/client works.
+// Use NODE_PATH so tsx can resolve the monorepo's node_modules.
 try {
-  execFileSync(process.execPath, [seedFile], {
-    stdio: "inherit",
-    timeout: 60000,
-    env: { ...process.env, DATABASE_URL: MIGRATION_URL, NODE_PATH: join(process.cwd(), "node_modules") },
-  });
+  run(
+    ["prisma", "db", "seed", "--schema", "prisma/schema.prisma"],
+    {
+      DATABASE_URL: MIGRATION_URL,
+      NODE_ENV: "production",
+      NODE_PATH: join(process.cwd(), "node_modules"),
+    },
+    300000,
+  );
   console.log("[migrate] Seed completed.\n");
 } catch (err) {
   console.warn(`[migrate] WARN: Seed failed -- ${err.message || err}`);
-} finally {
-  try { unlinkSync(seedFile); } catch {}
+  console.warn("[migrate] If the seed already ran on a previous deploy, this is safe to ignore.\n");
 }
 
 console.log("\n[migrate] ===== All steps complete =====\n");
