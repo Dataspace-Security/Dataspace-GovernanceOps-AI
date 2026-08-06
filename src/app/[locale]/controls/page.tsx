@@ -26,32 +26,41 @@ export default async function ControlsPage({
   // Resolve the latest assessment that covers the selected framework. If the
   // user completed an assessment with a different framework (e.g. ISO-27001),
   // fall back to whatever their most recent assessment is so controls still
-  // surface instead of showing an empty state.
-  let latest = user.orgId
-    ? await prisma.assessment.findFirst({
-        where: {
-          orgId: user.orgId,
-          ...(fwFilter ? { frameworkIds: { has: fwFilter } } : {}),
-        },
-        orderBy: { createdAt: "desc" },
-        select: { id: true },
-      })
-    : null;
-  if (!latest && user.orgId) {
-    latest = await prisma.assessment.findFirst({
-      where: { orgId: user.orgId },
+  // surface instead of showing an empty state. In that fallback case, drop
+  // the framework filter so getControlsBoard's card-level filter doesn't
+  // strip every card.
+  let latest: { id: string } | null = null;
+  let effectiveFramework: string | undefined = fwFilter;
+  if (user.orgId) {
+    const frameworkFiltered = await prisma.assessment.findFirst({
+      where: {
+        orgId: user.orgId,
+        ...(fwFilter ? { frameworkIds: { has: fwFilter } } : {}),
+      },
       orderBy: { createdAt: "desc" },
       select: { id: true },
     });
+    if (frameworkFiltered) {
+      latest = frameworkFiltered;
+    } else {
+      latest = await prisma.assessment.findFirst({
+        where: { orgId: user.orgId },
+        orderBy: { createdAt: "desc" },
+        select: { id: true },
+      });
+      if (latest && fwFilter) effectiveFramework = undefined;
+    }
   }
 
   // Self-heal scope so the board/matrix reflect newly-seeded controls even if
   // the user never opens the checklist. SEBI reconciles via its own path.
-  if (latest && fwFilter !== "sebi_cscrf") {
+  if (latest && effectiveFramework !== "sebi_cscrf") {
     await reconcileAssessmentScope(latest.id);
   }
 
-  const cards = user.orgId ? await getControlsBoard(user.orgId, fwFilter, latest?.id) : [];
+  const cards = user.orgId
+    ? await getControlsBoard(user.orgId, effectiveFramework, latest?.id)
+    : [];
 
   return (
     <Section>
