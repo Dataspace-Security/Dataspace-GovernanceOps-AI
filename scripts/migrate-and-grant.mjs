@@ -282,13 +282,17 @@ console.log("\n[migrate] Step 8/8 - seeding demo data");
 
 // The full seed (prisma/seed.ts) creates frameworks, controls, questions,
 // mappings, consent purposes, plans, users, and all reference data.
-// Run it from /app so ESM module resolution for @prisma/client works.
-// Use NODE_PATH so tsx can resolve the monorepo's node_modules.
+// NOTE: prisma.config.ts causes Prisma to skip env var loading, so we
+// invoke tsx directly (from /app) and pass --database-url as a CLI arg.
 try {
+  const seedScript = join(process.cwd(), "prisma", "seed.ts");
   run(
-    ["prisma", "db", "seed", "--schema", "prisma/schema.prisma"],
+    [
+      "node_modules/.bin/tsx",
+      seedScript,
+      `--database-url=${MIGRATION_URL}`,
+    ],
     {
-      DATABASE_URL: MIGRATION_URL,
       NODE_ENV: "production",
       NODE_PATH: join(process.cwd(), "node_modules"),
     },

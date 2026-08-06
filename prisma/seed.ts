@@ -8,7 +8,14 @@ import {
   seedBenchmarks,
 } from "./seed-governanceops";
 
-const prisma = new PrismaClient();
+// Accept --database-url from CLI (prisma.config.ts skips env var loading,
+// so the migration script passes the production URL this way).
+const dbUrl =
+  process.argv.find((a) => a.startsWith("--database-url="))?.split("=")[1] ??
+  process.env.DATABASE_URL;
+const prisma = dbUrl
+  ? new PrismaClient({ datasourceUrl: dbUrl })
+  : new PrismaClient();
 
 const CONSENT_PURPOSES = [
   {
