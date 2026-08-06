@@ -505,18 +505,32 @@ export type ControlCard = {
 export async function getControlsBoard(
   orgId: string,
   framework?: string,
+  /** Pass the latest assessment id to skip the framework-filtered lookup and
+   *  ensure controls always render when the user's completed assessment uses a
+   *  different framework than the page's default (e.g. ISO-27001 instead of DPDP). */
+  assessmentId?: string | null,
 ): Promise<ControlCard[]> {
-  // Scope to the latest assessment that actually covers this framework, so the
-  // DPDP board never surfaces a standalone framework's (e.g. SEBI's) controls
-  // and vice-versa.
-  const latest = await prisma.assessment.findFirst({
-    where: {
-      orgId,
-      ...(framework ? { frameworkIds: { has: framework } } : {}),
-    },
-    orderBy: { createdAt: "desc" },
-    select: { id: true },
-  });
+  let latest = assessmentId ? { id: assessmentId } : null;
+  if (!latest) {
+    latest = await prisma.assessment.findFirst({
+      where: {
+        orgId,
+        ...(framework ? { frameworkIds: { has: framework } } : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      select: { id: true },
+    });
+  }
+  // If still no matching assessment, try the most recent assessment of any
+  // framework as a fallback so the board never shows an empty state when the
+  // user has completed an assessment under a different framework.
+  if (!latest) {
+    latest = await prisma.assessment.findFirst({
+      where: { orgId },
+      orderBy: { createdAt: "desc" },
+      select: { id: true },
+    });
+  }
   if (!latest) return [];
 
   const [items, ownership] = await Promise.all([

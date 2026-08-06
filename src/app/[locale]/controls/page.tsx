@@ -23,9 +23,11 @@ export default async function ControlsPage({
   const framework = rawFramework ? normalizeFramework(rawFramework) : "dpdp";
   const fwFilter = framework === "all" ? undefined : framework;
 
-  // Resolve the checklist/deep-link target for THIS framework, so the DPDP
-  // controls never open the SEBI (or any other framework's) assessment.
-  const latest = user.orgId
+  // Resolve the latest assessment that covers the selected framework. If the
+  // user completed an assessment with a different framework (e.g. ISO-27001),
+  // fall back to whatever their most recent assessment is so controls still
+  // surface instead of showing an empty state.
+  let latest = user.orgId
     ? await prisma.assessment.findFirst({
         where: {
           orgId: user.orgId,
@@ -35,6 +37,13 @@ export default async function ControlsPage({
         select: { id: true },
       })
     : null;
+  if (!latest && user.orgId) {
+    latest = await prisma.assessment.findFirst({
+      where: { orgId: user.orgId },
+      orderBy: { createdAt: "desc" },
+      select: { id: true },
+    });
+  }
 
   // Self-heal scope so the board/matrix reflect newly-seeded controls even if
   // the user never opens the checklist. SEBI reconciles via its own path.
@@ -42,7 +51,7 @@ export default async function ControlsPage({
     await reconcileAssessmentScope(latest.id);
   }
 
-  const cards = user.orgId ? await getControlsBoard(user.orgId, fwFilter) : [];
+  const cards = user.orgId ? await getControlsBoard(user.orgId, fwFilter, latest?.id) : [];
 
   return (
     <Section>
