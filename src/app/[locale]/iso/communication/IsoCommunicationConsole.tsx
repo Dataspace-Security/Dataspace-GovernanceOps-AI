@@ -9,6 +9,7 @@ import {
   ISO_COMMUNICATION_CADENCES,
   ISO_COMMUNICATION_STATUSES,
 } from "@/lib/iso/communication";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2, Check } from "lucide-react";
 
 type Communication = {
@@ -59,7 +60,7 @@ export function IsoCommunicationConsole({
     const res = await fetch("/api/iso/communication", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         topic,
         direction,

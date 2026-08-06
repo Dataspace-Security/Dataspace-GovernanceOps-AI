@@ -5,6 +5,7 @@ import { useRouter } from "@/i18n/navigation";
 import toast from "react-hot-toast";
 import { Button, Input, Card, StatusChip } from "@/components/ui";
 import { certinDeadline, CERTIN_REPORT_HOURS } from "@/lib/sebi/incident";
+import { csrfHeaders } from "@/lib/csrf";
 
 const TYPES = [
   { value: "security_incident", label: "Security incident" },
@@ -37,7 +38,7 @@ export function SebiIncidentReport() {
       const res = await fetch("/api/incident", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           title,
           type,

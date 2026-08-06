@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { Button, Input, Badge } from "@/components/ui";
 import { MR_INPUTS } from "@/lib/iso/review";
+import { csrfHeaders } from "@/lib/csrf";
 import { IsoMrMinutesButton } from "./IsoMrMinutesButton";
 import { Plus, Trash2, X, Check, ChevronRight } from "lucide-react";
 
@@ -67,7 +68,7 @@ export function IsoReviewConsole({ reviews }: { reviews: Review[] }) {
     const res = await fetch("/api/iso/reviews", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         heldOn,
         attendees,

@@ -13,6 +13,7 @@ import {
   residualScore,
   type RiskBand,
 } from "@/lib/iso/risk";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2, Sparkles, Check, AlertTriangle } from "lucide-react";
 
 type Risk = {
@@ -70,7 +71,7 @@ export function IsoRiskExplorer({ risks }: { risks: Risk[] }) {
       const res = await fetch("/api/iso/risks/ai-suggest", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           title,
           asset: asset || null,
@@ -102,7 +103,7 @@ export function IsoRiskExplorer({ risks }: { risks: Risk[] }) {
     const res = await fetch("/api/iso/risks", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         title,
         asset: asset || null,

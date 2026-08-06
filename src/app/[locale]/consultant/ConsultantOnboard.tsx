@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { Plus } from "lucide-react";
 import { Button, Input, StatusChip } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
+import { csrfHeaders } from "@/lib/csrf";
 
 /**
  * Header-mounted capacity meter + "Add client" disclosure for the consultant
@@ -34,7 +35,7 @@ export function ConsultantOnboard({
       const res = await fetch("/api/consultant/clients", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ name }),
       });
       const data = await res.json().catch(() => ({}));

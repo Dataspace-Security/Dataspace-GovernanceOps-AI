@@ -9,6 +9,7 @@ import type {
   CategoryScopeSummary,
   SebiReCategory,
 } from "@/lib/sebi/profile";
+import { csrfHeaders } from "@/lib/csrf";
 
 type ReType = { key: string; label: string };
 type Initial = {
@@ -49,7 +50,7 @@ export function SebiProfileWizard({
       const res = await fetch("/api/sebi/profile", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           reType,
           reCategory,

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button, Card, Badge } from "@/components/ui";
 import { Sparkles, FileText, Download } from "lucide-react";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Section = { key: string; heading: string; body: string };
 
@@ -17,7 +18,11 @@ export function IsoManualPanel() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/iso/manual", { method: "POST" });
+      const res = await fetch("/api/iso/manual", {
+        method: "POST",
+        headers: csrfHeaders(),
+        credentials: "include",
+      });
       const b = await res.json().catch(() => null);
       if (!res.ok) {
         setError(b?.error ?? "Could not assemble the manual.");

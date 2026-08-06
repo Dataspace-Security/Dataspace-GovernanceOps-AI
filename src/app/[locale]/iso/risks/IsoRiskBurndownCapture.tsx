@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui";
 import { CameraIcon } from "lucide-react";
+import { csrfHeaders } from "@/lib/csrf";
 
 export function IsoRiskBurndownCapture() {
   const router = useRouter();
@@ -13,7 +14,11 @@ export function IsoRiskBurndownCapture() {
   async function capture() {
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/risk-burndown", { method: "POST" });
+    const res = await fetch("/api/iso/risk-burndown", {
+      method: "POST",
+      headers: csrfHeaders(),
+      credentials: "include",
+    });
     setBusy(false);
     if (!res.ok) {
       setError("Could not capture snapshot.");

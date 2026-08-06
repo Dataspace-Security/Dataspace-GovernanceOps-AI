@@ -1,4 +1,5 @@
 import toast from "react-hot-toast";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Entity =
   "course" | "module" | "lesson" | "quiz" | "question" | "scenario" | "term";
@@ -20,7 +21,7 @@ export function contentCreate(
 ) {
   return fetch(`/api/admin/content/${entity}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...csrfHeaders() },
     body: JSON.stringify(data),
   }).then((r) => handle(r, okMsg));
 }
@@ -33,7 +34,7 @@ export function contentUpdate(
 ) {
   return fetch(`/api/admin/content/${entity}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...csrfHeaders() },
     body: JSON.stringify({ id, ...data }),
   }).then((r) => handle(r, okMsg));
 }
@@ -41,5 +42,7 @@ export function contentUpdate(
 export function contentDelete(entity: Entity, id: string, okMsg = "Deleted") {
   return fetch(`/api/admin/content/${entity}?id=${encodeURIComponent(id)}`, {
     method: "DELETE",
+    credentials: "include",
+    headers: csrfHeaders(),
   }).then((r) => handle(r, okMsg));
 }

@@ -9,6 +9,7 @@ import {
   ISO_IMPROVEMENT_STATUSES,
   ISO_IMPROVEMENT_PRIORITIES,
 } from "@/lib/iso/improvement";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2 } from "lucide-react";
 
 type Improvement = {
@@ -69,7 +70,7 @@ export function IsoImprovementConsole({
     const res = await fetch("/api/iso/improvements", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         title,
         description,

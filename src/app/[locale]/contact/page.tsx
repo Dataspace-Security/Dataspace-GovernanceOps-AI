@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import toast from "react-hot-toast";
 import { Button, Card, Section } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { csrfHeaders } from "@/lib/csrf";
 
 const inputCls =
   "focus-visible:ring-ring bg-background w-full rounded-md border px-3 py-2 text-sm outline-none focus-visible:ring-2";
@@ -30,7 +31,7 @@ export default function ContactPage() {
     const res = await fetch("/api/contact", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify(form),
     });
     setLoading(false);

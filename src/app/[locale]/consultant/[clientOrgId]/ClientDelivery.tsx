@@ -22,6 +22,7 @@ import {
 } from "@/components/ui";
 import { Link, useRouter } from "@/i18n/navigation";
 import { getFrameworkProduct, formatPriceInr } from "@/lib/framework-catalog";
+import { csrfHeaders } from "@/lib/csrf";
 import { ReadinessRing } from "../../compliance/ReadinessRing";
 
 type AssessmentRef = {
@@ -431,7 +432,8 @@ export function ClientDelivery({
     try {
       const res = await fetch("/api/consultant/assign", {
         method: fw.assigned ? "DELETE" : "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        credentials: "include",
         body: JSON.stringify({
           consultantUserId,
           clientOrgId,
@@ -454,7 +456,8 @@ export function ClientDelivery({
     try {
       const res = await fetch(`/api/consultant/clients/${clientOrgId}/assess`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        credentials: "include",
         body: JSON.stringify({
           framework,
           industrySector: "Financial services",
@@ -486,7 +489,8 @@ export function ClientDelivery({
         `/api/consultant/clients/${clientOrgId}/sebi-profile`,
         {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", ...csrfHeaders() },
+          credentials: "include",
           body: JSON.stringify({ reType, reCategory }),
         },
       );

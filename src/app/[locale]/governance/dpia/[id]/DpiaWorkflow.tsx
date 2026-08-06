@@ -7,6 +7,7 @@ import { Plus, Sparkles, Trash2, Check } from "lucide-react";
 import { Card, Button, Input, StatusChip } from "@/components/ui";
 import { riskBand, riskScore } from "@/lib/dpia/risk";
 import type { LinkOption } from "@/lib/dpia/queries";
+import { csrfHeaders } from "@/lib/csrf";
 
 type RiskRow = {
   id: string;
@@ -69,7 +70,8 @@ export function DpiaWorkflow({
     try {
       const res = await fetch(`/api/dpia/${dpia.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify(body),
       });
       const data = await res.json();
@@ -88,6 +90,7 @@ export function DpiaWorkflow({
     try {
       const res = await fetch(`/api/dpia/${dpia.id}/ai-suggest`, {
         method: "POST",
+      credentials: "include",
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed");

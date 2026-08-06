@@ -46,6 +46,7 @@ export {
   setCsrfCookie,
   getCsrfToken,
   validateCsrf,
+  csrfHeaders,
 } from "./csrf";
 
 // ── Rate Limiting ────────────────────────────────────────────

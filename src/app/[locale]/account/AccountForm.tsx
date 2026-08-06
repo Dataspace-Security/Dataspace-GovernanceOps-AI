@@ -16,6 +16,7 @@ import {
   type LayoutMode,
 } from "@/components/providers/LayoutProvider";
 import { cn } from "@/lib/utils";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Props = {
   user: {
@@ -48,7 +49,7 @@ export function AccountForm({ user }: Props) {
     const res = await fetch("/api/account/profile", {
       method: "PATCH",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify(body),
     });
     return res.ok;
@@ -210,7 +211,7 @@ function PasswordCard({ hasPassword }: { hasPassword: boolean }) {
     const res = await fetch("/api/account/password", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ currentPassword: current, newPassword: next }),
     });
     const data = await res.json().catch(() => ({}));

@@ -21,6 +21,7 @@ const navItems = [
   { href: "/admin/payments", label: "Payments" },
   { href: "/admin/analytics", label: "Analytics" },
   { href: "/admin/audit", label: "Audit log" },
+  { href: "/admin/logger", label: "System logs" },
 ];
 
 export default async function AdminLayout({

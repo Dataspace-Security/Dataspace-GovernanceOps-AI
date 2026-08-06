@@ -6,6 +6,7 @@ import { Check, X, Lock } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Step = {
   order: number;
@@ -38,7 +39,8 @@ export function ApprovalsQueue({ requests }: { requests: Req[] }) {
     try {
       const res = await fetch(`/api/approvals/${id}/decide`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ decision }),
       });
       if (!res.ok) throw new Error();

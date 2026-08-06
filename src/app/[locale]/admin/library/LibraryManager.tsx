@@ -4,6 +4,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { Badge, Button, Card, Input } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Framework = {
   id: string;
@@ -36,7 +37,7 @@ async function patch(body: unknown): Promise<boolean> {
   const res = await fetch("/api/admin/library", {
     method: "PATCH",
     credentials: "include",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...csrfHeaders() },
     body: JSON.stringify(body),
   });
   return res.ok;

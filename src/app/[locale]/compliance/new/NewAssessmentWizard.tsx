@@ -6,6 +6,7 @@ import { Sparkles, PencilLine, ArrowRight, ArrowLeft } from "lucide-react";
 import { Button, Card, Input } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { csrfHeaders } from "@/lib/csrf";
 import { InterviewChat } from "./InterviewChat";
 
 type Catalogs = Record<string, string[]>;
@@ -157,7 +158,7 @@ export function NewAssessmentWizard({
       const profileRes = await fetch("/api/compliance/profile", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           name,
           industrySector,
@@ -176,7 +177,7 @@ export function NewAssessmentWizard({
       const aRes = await fetch("/api/compliance/assessment", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           profileId,
           frameworkIds: selectedFrameworks.length

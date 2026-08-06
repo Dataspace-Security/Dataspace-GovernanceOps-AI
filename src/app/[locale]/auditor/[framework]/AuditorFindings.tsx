@@ -9,6 +9,7 @@ import {
   type AuditFindingView,
 } from "@/lib/auditor/findings";
 import { Plus, Trash2, Pencil } from "lucide-react";
+import { csrfHeaders } from "@/lib/csrf";
 
 const SEVERITY_VARIANT: Record<string, "danger" | "warning" | "neutral"> = {
   high: "danger",
@@ -57,7 +58,7 @@ export function AuditorFindings({
     const res = await fetch("/api/auditor/findings", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         framework,
         title,
@@ -81,7 +82,8 @@ export function AuditorFindings({
     setBusy(true);
     const res = await fetch(`/api/auditor/findings/${id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      credentials: "include",
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify(data),
     });
     setBusy(false);
@@ -95,6 +97,8 @@ export function AuditorFindings({
     setBusy(true);
     const res = await fetch(`/api/auditor/findings/${id}`, {
       method: "DELETE",
+      headers: csrfHeaders(),
+      credentials: "include",
     });
     setBusy(false);
     if (res.ok) router.refresh();

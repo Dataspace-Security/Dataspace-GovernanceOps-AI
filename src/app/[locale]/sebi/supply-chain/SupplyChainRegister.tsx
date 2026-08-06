@@ -12,6 +12,7 @@ import {
   SBOM_CONTENT_FIELDS,
   type SupplyChainKind,
 } from "@/lib/sebi/supply-chain";
+import { csrfHeaders } from "@/lib/csrf";
 
 export type SupplyChainRow = {
   id: string;
@@ -54,7 +55,7 @@ export function SupplyChainRegister({ rows }: { rows: SupplyChainRow[] }) {
       const res = await fetch("/api/sebi/supply-chain", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ name: name.trim(), kind, critical }),
       });
       const data = await res.json().catch(() => ({}));

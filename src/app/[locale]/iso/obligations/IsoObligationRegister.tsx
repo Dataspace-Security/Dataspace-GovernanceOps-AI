@@ -11,6 +11,7 @@ import {
   obligationTypeLabel,
   type IsoObligationStatus,
 } from "@/lib/iso/obligations";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Obligation = {
   id: string;
@@ -59,7 +60,7 @@ export function IsoObligationRegister({
     const res = await fetch("/api/iso/obligations", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ type, title, ownerRole, dueDate, cadence }),
     });
     setBusy(false);
@@ -80,7 +81,7 @@ export function IsoObligationRegister({
     const res = await fetch("/api/iso/obligations", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ action: "seed" }),
     });
     setBusy(false);

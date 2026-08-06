@@ -4,6 +4,7 @@ import { useState } from "react";
 import { signOut } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import toast from "react-hot-toast";
+import { csrfHeaders } from "@/lib/csrf";
 import { Card } from "@/components/ui";
 
 export function DataRights() {
@@ -17,7 +18,7 @@ export function DataRights() {
     const res = await fetch("/api/account/delete", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ confirm: text }),
     });
     if (!res.ok) {

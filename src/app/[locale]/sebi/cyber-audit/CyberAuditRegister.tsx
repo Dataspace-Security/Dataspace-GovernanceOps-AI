@@ -16,6 +16,7 @@ import {
   type DeadlineState,
 } from "@/lib/sebi/cyber-audit";
 import { VAPT_SEVERITIES } from "@/lib/sebi/vapt";
+import { csrfHeaders } from "@/lib/csrf";
 
 export type CyberAuditRow = {
   id: string;
@@ -70,7 +71,7 @@ export function CyberAuditRegister({ rows }: { rows: CyberAuditRow[] }) {
       const res = await fetch("/api/sebi/cyber-audit", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           title: title.trim(),
           auditorName: auditor.trim() || undefined,

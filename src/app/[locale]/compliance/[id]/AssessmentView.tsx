@@ -21,6 +21,7 @@ import { GaugeRing, StatRibbon } from "@/components/ui-kit";
 import { MasterDetail } from "@/components/MasterDetail";
 import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { csrfHeaders } from "@/lib/csrf";
 
 type EvidenceVM = {
   id: string;
@@ -215,7 +216,7 @@ export function AssessmentView({
       fetch("/api/compliance/item", {
         method: "PATCH",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ itemId, status }),
       }),
     );
@@ -234,7 +235,7 @@ export function AssessmentView({
       () =>
         fetch(`/api/approvals`, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", ...csrfHeaders() },
           body: JSON.stringify({
             kind: "assessment",
             targetType: "assessment",

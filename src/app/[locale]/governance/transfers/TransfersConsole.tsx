@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Plus, Ban, Globe2, Check, X } from "lucide-react";
 import { Card, Button, StatusChip } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 import type {
   CrossBorderSummary,
   CrossBorderTransferRow,
@@ -105,7 +106,7 @@ function RestrictedCountries({
       const res = await fetch("/api/governance/cross-border/country", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ country, note }),
       });
       if (!res.ok) throw new Error("Failed");
@@ -125,6 +126,8 @@ function RestrictedCountries({
     try {
       const res = await fetch(`/api/governance/cross-border/country?id=${id}`, {
         method: "DELETE",
+        credentials: "include",
+        headers: csrfHeaders(),
       });
       if (!res.ok) throw new Error("Failed");
       toast.success("Removed");
@@ -215,7 +218,7 @@ function IndiaRegions({
       const res = await fetch("/api/governance/cross-border/india-region", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ code, note }),
       });
       if (!res.ok) throw new Error("Failed");
@@ -235,7 +238,7 @@ function IndiaRegions({
     try {
       const res = await fetch(
         `/api/governance/cross-border/india-region?id=${id}`,
-        { method: "DELETE" },
+        { method: "DELETE", credentials: "include", headers: csrfHeaders() },
       );
       if (!res.ok) throw new Error("Failed");
       toast.success("Removed");
@@ -364,7 +367,7 @@ function TransferRegister({
       const res = await fetch("/api/governance/cross-border/transfer", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           destination: form.destination,
           recipient: form.recipient,
@@ -405,7 +408,8 @@ function TransferRegister({
         `/api/governance/cross-border/transfer?id=${id}`,
         {
           method: "PATCH",
-          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          headers: { "Content-Type": "application/json", ...csrfHeaders() },
           body: JSON.stringify({ approval }),
         },
       );
@@ -434,7 +438,8 @@ function TransferRegister({
         `/api/governance/cross-border/transfer?id=${id}`,
         {
           method: "PATCH",
-          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          headers: { "Content-Type": "application/json", ...csrfHeaders() },
           body: JSON.stringify({ status }),
         },
       );
@@ -454,7 +459,7 @@ function TransferRegister({
     try {
       const res = await fetch(
         `/api/governance/cross-border/transfer?id=${id}`,
-        { method: "DELETE" },
+        { method: "DELETE", credentials: "include", headers: csrfHeaders() },
       );
       if (!res.ok) throw new Error("Failed");
       toast.success("Deleted");

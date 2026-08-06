@@ -4,6 +4,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { useRouter } from "@/i18n/navigation";
 import { Button, Card } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 
 export function CreateOrg() {
   const router = useRouter();
@@ -17,7 +18,7 @@ export function CreateOrg() {
     const res = await fetch("/api/admin/orgs", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ name, billingEmail: email || undefined }),
     });
     setLoading(false);

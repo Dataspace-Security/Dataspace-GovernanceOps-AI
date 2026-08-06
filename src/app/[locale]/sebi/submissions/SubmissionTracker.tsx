@@ -18,6 +18,7 @@ import {
   type SubmissionState,
   type ReportingAuthority,
 } from "@/lib/sebi/submissions";
+import { csrfHeaders } from "@/lib/csrf";
 
 export type SubmissionRow = {
   id: string;
@@ -94,7 +95,7 @@ export function SubmissionTracker({
       const res = await fetch("/api/sebi/submissions", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           kind,
           periodLabel: period.trim(),

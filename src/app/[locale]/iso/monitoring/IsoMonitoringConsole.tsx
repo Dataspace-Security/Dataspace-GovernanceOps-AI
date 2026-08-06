@@ -11,6 +11,7 @@ import {
   measurementTrend,
   type MeasurementFreshness,
 } from "@/lib/iso/monitoring";
+import { csrfHeaders } from "@/lib/csrf";
 import {
   Plus,
   Trash2,
@@ -70,7 +71,7 @@ export function IsoMonitoringConsole({ measures }: { measures: Measure[] }) {
     const res = await fetch("/api/iso/measures", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         name,
         method: method || null,

@@ -6,6 +6,7 @@ import { Sparkles, Send, PencilLine } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Msg = { role: "user" | "assistant"; content: string };
 type Draft = Record<string, unknown>;
@@ -32,7 +33,7 @@ export function InterviewChat({ onUseForm }: { onUseForm: () => void }) {
       const res = await fetch("/api/ai/interview", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ messages: history }),
       });
       if (res.status === 503) {
@@ -80,7 +81,7 @@ export function InterviewChat({ onUseForm }: { onUseForm: () => void }) {
       const profileRes = await fetch("/api/compliance/profile", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify(p),
       });
       if (!profileRes.ok) throw new Error();
@@ -89,7 +90,7 @@ export function InterviewChat({ onUseForm }: { onUseForm: () => void }) {
       const aRes = await fetch("/api/compliance/assessment", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           profileId,
           frameworkIds: ["dpdp"],

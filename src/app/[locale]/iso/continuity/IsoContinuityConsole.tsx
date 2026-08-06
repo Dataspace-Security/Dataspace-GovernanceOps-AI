@@ -11,6 +11,7 @@ import {
   CONTINUITY_STATUSES,
   planTypeLabel,
 } from "@/lib/iso/continuity";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2, CheckCircle2 } from "lucide-react";
 
 type Plan = {
@@ -72,7 +73,7 @@ export function IsoContinuityConsole({ plans }: { plans: Plan[] }) {
     const res = await fetch("/api/iso/continuity", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         name,
         description,

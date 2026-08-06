@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { KPICard, StatusChip } from "@/components/ui";
 import { computeCciFromMeasures, cciBand } from "@/lib/sebi/cci";
+import { csrfHeaders } from "@/lib/csrf";
 
 export type WorkbookParam = {
   sNo: number;
@@ -58,7 +59,7 @@ export function CciWorkbook({
       const res = await fetch("/api/sebi/cci-workbook", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ measureId, measuredPercent }),
       });
       const data = await res.json().catch(() => ({}));

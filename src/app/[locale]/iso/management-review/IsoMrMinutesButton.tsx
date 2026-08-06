@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button, Badge } from "@/components/ui";
 import { FileText, Sparkles, Download } from "lucide-react";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Section = { key: string; heading: string; body: string };
 
@@ -18,6 +19,8 @@ export function IsoMrMinutesButton({ reviewId }: { reviewId: string }) {
     try {
       const res = await fetch(`/api/iso/reviews/${reviewId}/minutes`, {
         method: "POST",
+        credentials: "include",
+        headers: csrfHeaders(),
       });
       const b = await res.json().catch(() => null);
       if (!res.ok) {
@@ -87,3 +90,4 @@ export function IsoMrMinutesButton({ reviewId }: { reviewId: string }) {
     </div>
   );
 }
+

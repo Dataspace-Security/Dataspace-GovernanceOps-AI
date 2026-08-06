@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Plus, Copy, Share2 } from "lucide-react";
 import { Card, Button, Input, StatusChip, Progress } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 import type { ConsentOverview, PurposeOverview } from "@/lib/consent/queries";
 
 export function ConsentConsole({
@@ -32,7 +33,7 @@ export function ConsentConsole({
       const res = await fetch("/api/consent-purpose", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ name, required }),
       });
       if (!res.ok) throw new Error((await res.json()).error ?? "Failed");
@@ -53,7 +54,7 @@ export function ConsentConsole({
       const res = await fetch("/api/consent-purpose", {
         method: "PATCH",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ id, active }),
       });
       if (!res.ok) throw new Error((await res.json()).error ?? "Failed");
@@ -71,7 +72,7 @@ export function ConsentConsole({
       const res = await fetch("/api/consent-share", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ enabled: !enabled }),
       });
       const data = await res.json();
@@ -260,7 +261,7 @@ function NoticeEditor({ purpose }: { purpose: PurposeOverview }) {
       const res = await fetch("/api/consent-purpose", {
         method: "PATCH",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ id: purpose.id, ...payload }),
       });
       if (!res.ok) throw new Error((await res.json()).error ?? "Failed");

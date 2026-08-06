@@ -4,6 +4,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { CalendarClock, Send } from "lucide-react";
 import { nextRunLabel } from "@/lib/compliance/audit-pack-schedule";
+import { csrfHeaders } from "@/lib/csrf";
 
 type ScheduleState = {
   enabled: boolean;
@@ -49,7 +50,7 @@ export function AuditPackScheduleCard({
       const res = await fetch("/api/audit-pack-schedule", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           enabled,
           cadence,
@@ -73,7 +74,7 @@ export function AuditPackScheduleCard({
       const res = await fetch("/api/audit-pack-schedule/send", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ recipients: parsedRecipients() }),
       });
       const data = await res.json();

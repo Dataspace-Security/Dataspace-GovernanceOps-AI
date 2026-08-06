@@ -7,6 +7,7 @@ import { Badge, Button, Card } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
 import { formatPrice, cn } from "@/lib/utils";
 import type { PlanFeatures } from "@/lib/billing";
+import { csrfHeaders } from "@/lib/csrf";
 
 type PlanVM = {
   key: string;
@@ -65,7 +66,7 @@ export function BillingPortal({
       const res = await fetch("/api/billing/subscribe", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ planKey, billingCycle: cycle }),
       });
       if (!res.ok) {

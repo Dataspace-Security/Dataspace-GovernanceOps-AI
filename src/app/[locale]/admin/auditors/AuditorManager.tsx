@@ -5,6 +5,7 @@ import { useRouter } from "@/i18n/navigation";
 import { Card, Button, Input, Badge } from "@/components/ui";
 import { AUDITABLE_FRAMEWORKS, frameworkLabel } from "@/lib/auditor/frameworks";
 import { UserPlus, Copy, Check, Trash2 } from "lucide-react";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Auditor = {
   id: string;
@@ -46,7 +47,7 @@ export function AuditorManager({ auditors }: { auditors: Auditor[] }) {
     const res = await fetch("/api/admin/auditors", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ email, name: name || undefined, frameworks }),
     });
     setBusy(false);
@@ -69,7 +70,11 @@ export function AuditorManager({ auditors }: { auditors: Auditor[] }) {
 
   async function revoke(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/admin/auditors/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/admin/auditors/${id}`, {
+      method: "DELETE",
+      credentials: "include",
+      headers: csrfHeaders(),
+    });
     setBusy(false);
     if (res.ok) router.refresh();
   }

@@ -7,6 +7,7 @@ import { Plus, ShieldAlert } from "lucide-react";
 import { Card, Button, Input, StatusChip } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
 import type { DpiaListItem } from "@/lib/dpia/queries";
+import { csrfHeaders } from "@/lib/csrf";
 
 const BAND_TONE: Record<string, "ok" | "risk" | "bad" | "idle"> = {
   low: "ok",
@@ -34,7 +35,7 @@ export function DpiaConsole({ dpias }: { dpias: DpiaListItem[] }) {
       const res = await fetch("/api/dpia", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify(form),
       });
       const data = await res.json();

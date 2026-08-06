@@ -54,6 +54,7 @@ function runSql(sql, label, timeoutMs = 30000) {
 console.log("\n[migrate] Step 1/8 - sync enum values");
 
 const ENUMS_TO_ADD = {
+  EvidenceStatus: ["uploaded"],
   MaturityLevel: ["L1_ad_hoc", "L2_developing", "L3_managed", "L4_measured", "L5_optimized"],
   RiskRating:    ["low", "med", "high"],
   IncidentStatus: ["open", "investigating", "contained", "resolved", "closed"],
@@ -243,7 +244,7 @@ if (APP_URL) {
 
 if (appUser) {
   const grantSql = `
-DO $inner$
+DO \$inner\$
 DECLARE
   r record;
 BEGIN
@@ -254,7 +255,7 @@ BEGIN
     EXECUTE format('GRANT ALL PRIVILEGES ON SEQUENCE public.%I TO "${appUser}"', r.sequence_name);
   END LOOP;
 END;
-$inner$;
+\$inner\$;
 GRANT USAGE ON SCHEMA public TO "${appUser}";
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO "${appUser}";
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "${appUser}";
@@ -279,40 +280,39 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "${appUser}"
 // =====================================================================
 console.log("\n[migrate] Step 8/8 - seeding demo data");
 
-try {
-  const seedLines = [];
-  seedLines.push('const { PrismaClient } = require("/app/node_modules/@prisma/client");');
-  seedLines.push('const bcrypt = require("/app/node_modules/bcryptjs");');
-  seedLines.push("const prisma = new PrismaClient();");
-  seedLines.push('const hash = await bcrypt.hash("Password123!", 12);');
-  seedLines.push("");
-  seedLines.push('const plans = [');
-  seedLines.push('  { key: "free", name: "Free", priceMonthly: 0, priceAnnual: 0, currency: "INR", seatLimit: 1, features: { ai: false, governance: false, frameworks: [], export: false } },');
-  seedLines.push('  { key: "starter", name: "Starter", priceMonthly: 49900, priceAnnual: 499000, currency: "INR", seatLimit: 5, features: { ai: false, governance: true, frameworks: ["dpdp"], export: false } },');
-  seedLines.push('  { key: "professional", name: "Professional", priceMonthly: 149900, priceAnnual: 1499000, currency: "INR", seatLimit: 25, features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001"], export: true } },');
-  seedLines.push('  { key: "enterprise", name: "Enterprise", priceMonthly: 499900, priceAnnual: 4999000, currency: "INR", seatLimit: 999, features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001", "sebi_cscrf"], export: true } },');
-  seedLines.push('  { key: "consultant", name: "Consultant", priceMonthly: 99900, priceAnnual: 999000, currency: "INR", seatLimit: 999, features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001", "sebi_cscrf"], export: true, multiOrg: true } },');
-  seedLines.push("];");
-  seedLines.push('for (const p of plans) { await prisma.plan.upsert({ where: { key: p.key }, update: p, create: p }); }');
-  seedLines.push('console.log("[seed] Plans: " + plans.length);');
-  seedLines.push("");
-  seedLines.push('const org = await prisma.organization.upsert({ where: { id: "seed-org-acme" }, update: {}, create: { id: "seed-org-acme", name: "Acme Corp", billingEmail: "billing@acme.test" } });');
-  seedLines.push('await prisma.user.upsert({ where: { email: "admin@acme.test" }, update: { role: "ADMIN", orgId: org.id }, create: { email: "admin@acme.test", name: "Ravi Admin", passwordHash: hash, role: "ADMIN", orgId: org.id, emailVerified: new Date(), consentAt: new Date() } });');
-  seedLines.push('console.log("[seed] Acme admin created");');
-  seedLines.push("");
-  seedLines.push('const demoOrg = await prisma.organization.upsert({ where: { id: "seed-org-demo" }, update: { name: "Dataspace Demo" }, create: { id: "seed-org-demo", name: "Dataspace Demo", billingEmail: "billing@demo.test" } });');
-  seedLines.push('await prisma.user.upsert({ where: { email: "demo@dataspace.test" }, update: { role: "SUPER_ADMIN", orgId: demoOrg.id, passwordHash: hash }, create: { email: "demo@dataspace.test", name: "Demo (All Access)", passwordHash: hash, role: "SUPER_ADMIN", orgId: demoOrg.id, emailVerified: new Date(), consentAt: new Date() } });');
-  seedLines.push('console.log("[seed] Demo user created");');
-  seedLines.push("");
-  seedLines.push('const consultant = await prisma.user.upsert({ where: { email: "consultant@dataspace.test" }, update: { role: "CONSULTANT", orgId: demoOrg.id, passwordHash: hash }, create: { email: "consultant@dataspace.test", name: "Priya Consultant", passwordHash: hash, role: "CONSULTANT", orgId: demoOrg.id, emailVerified: new Date(), consentAt: new Date(), consultantMaxClients: 10 } });');
-  seedLines.push('console.log("[seed] Consultant user created");');
-  seedLines.push("");
-  seedLines.push('console.log("[seed] Done");');
-  const seedScript = seedLines.join("\n");
+const seedLines = [];
+seedLines.push("import { PrismaClient } from '/app/node_modules/@prisma/client';");
+seedLines.push("import bcrypt from '/app/node_modules/bcryptjs';");
+seedLines.push("const prisma = new PrismaClient();");
+seedLines.push("const hash = await bcrypt.hash('Password123!', 12);");
+seedLines.push("");
+seedLines.push("const plans = [");
+seedLines.push('  { key: "free", name: "Free", priceMonthly: 0, priceAnnual: 0, currency: "INR", seatLimit: 1, features: { ai: false, governance: false, frameworks: [], export: false } },');
+seedLines.push('  { key: "starter", name: "Starter", priceMonthly: 49900, priceAnnual: 499000, currency: "INR", seatLimit: 5, features: { ai: false, governance: true, frameworks: ["dpdp"], export: false } },');
+seedLines.push('  { key: "professional", name: "Professional", priceMonthly: 149900, priceAnnual: 1499000, currency: "INR", seatLimit: 25, features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001"], export: true } },');
+seedLines.push('  { key: "enterprise", name: "Enterprise", priceMonthly: 499900, priceAnnual: 4999000, currency: "INR", seatLimit: 999, features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001", "sebi_cscrf"], export: true } },');
+seedLines.push('  { key: "consultant", name: "Consultant", priceMonthly: 99900, priceAnnual: 999000, currency: "INR", seatLimit: 999, features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001", "sebi_cscrf"], export: true, multiOrg: true } },');
+seedLines.push("];");
+seedLines.push("for (const p of plans) { await prisma.plan.upsert({ where: { key: p.key }, update: p, create: p }); }");
+seedLines.push('console.log("[seed] Plans: " + plans.length);');
+seedLines.push("");
+seedLines.push('const org = await prisma.organization.upsert({ where: { id: "seed-org-acme" }, update: {}, create: { id: "seed-org-acme", name: "Acme Corp", billingEmail: "billing@acme.test" } });');
+seedLines.push('await prisma.user.upsert({ where: { email: "admin@acme.test" }, update: { role: "ADMIN", orgId: org.id }, create: { email: "admin@acme.test", name: "Ravi Admin", passwordHash: hash, role: "ADMIN", orgId: org.id, emailVerified: new Date(), consentAt: new Date() } });');
+seedLines.push('console.log("[seed] Acme admin created");');
+seedLines.push("");
+seedLines.push('const demoOrg = await prisma.organization.upsert({ where: { id: "seed-org-demo" }, update: { name: "Dataspace Demo" }, create: { id: "seed-org-demo", name: "Dataspace Demo", billingEmail: "billing@demo.test" } });');
+seedLines.push('await prisma.user.upsert({ where: { email: "demo@dataspace.test" }, update: { role: "SUPER_ADMIN", orgId: demoOrg.id, passwordHash: hash }, create: { email: "demo@dataspace.test", name: "Demo (All Access)", passwordHash: hash, role: "SUPER_ADMIN", orgId: demoOrg.id, emailVerified: new Date(), consentAt: new Date() } });');
+seedLines.push('console.log("[seed] Demo user created");');
+seedLines.push("");
+seedLines.push('const consultant = await prisma.user.upsert({ where: { email: "consultant@dataspace.test" }, update: { role: "CONSULTANT", orgId: demoOrg.id, passwordHash: hash }, create: { email: "consultant@dataspace.test", name: "Priya Consultant", passwordHash: hash, role: "CONSULTANT", orgId: demoOrg.id, emailVerified: new Date(), consentAt: new Date(), consultantMaxClients: 10 } });');
+seedLines.push('console.log("[seed] Consultant user created");');
+seedLines.push("");
+seedLines.push('console.log("[seed] Done");');
+const seedScript = seedLines.join("\n");
 
-  const seedFile = join(tmpdir(), `seed-${Date.now()}.mjs`);
-  writeFileSync(seedFile, seedScript);
-  try {
+const seedFile = join(tmpdir(), `seed-${Date.now()}.mjs`);
+writeFileSync(seedFile, seedScript);
+try {
     // Seed is JavaScript (not SQL) — run it with node directly
     execFileSync(process.execPath, [seedFile], {
       stdio: "inherit",
@@ -321,13 +321,9 @@ try {
     });
     console.log("[migrate] Seed completed.\n");
   } catch (err) {
-    console.warn(`[migrate] WARN: Seed failed -- ${err.message || err}`);
-  } finally {
-    try { unlinkSync(seedFile); } catch {}
-  }
-
-} catch (err) {
-  console.warn(`[migrate] WARN: Step 8 failed -- ${err.message || err}`);
+  console.warn(`[migrate] WARN: Seed failed -- ${err.message || err}`);
+} finally {
+  try { unlinkSync(seedFile); } catch {}
 }
 
 console.log("\n[migrate] ===== All steps complete =====\n");

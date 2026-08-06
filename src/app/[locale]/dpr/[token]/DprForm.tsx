@@ -3,6 +3,7 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { Card, Button, Input } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 
 const TYPES = [
   ["access", "Access my data"],
@@ -30,7 +31,8 @@ export function DprForm({ token }: { token: string }) {
     try {
       const res = await fetch(`/api/dpr/${token}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ type, principalName, principalEmail, details }),
       });
       const data = await res.json();
@@ -50,7 +52,8 @@ export function DprForm({ token }: { token: string }) {
     try {
       const res = await fetch(`/api/dpr/${token}/verify`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ verificationId, otp }),
       });
       const data = await res.json();

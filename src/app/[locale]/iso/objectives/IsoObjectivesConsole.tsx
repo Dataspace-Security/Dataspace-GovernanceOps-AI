@@ -9,6 +9,7 @@ import {
   objectiveProgressPct,
   isMeasurableObjective,
 } from "@/lib/iso/objectives";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2, Check } from "lucide-react";
 
 type Objective = {
@@ -64,7 +65,7 @@ export function IsoObjectivesConsole({
     const res = await fetch("/api/iso/objectives", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         title,
         ownerRole: ownerRole || null,

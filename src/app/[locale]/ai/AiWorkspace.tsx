@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { csrfHeaders } from "@/lib/csrf";
 
 type FrameworkKey = "dpdp" | "sebi_cscrf";
 type PolicyType = { key: string; title: string };
@@ -107,7 +108,7 @@ function Policies({
       const res = await fetch("/api/ai/policy", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ type, framework }),
       });
       if (!res.ok) throw new Error();
@@ -131,7 +132,11 @@ function Policies({
   }
   async function del(id: string) {
     setPolicies((p) => p.filter((x) => x.id !== id));
-    await fetch(`/api/ai/policy/${id}`, { method: "DELETE" });
+    await fetch(`/api/ai/policy/${id}`, {
+      method: "DELETE",
+      credentials: "include",
+      headers: csrfHeaders(),
+    });
   }
 
   return (
@@ -273,7 +278,7 @@ function Copilot({
       const res = await fetch("/api/ai/copilot", {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ message: text, framework }),
       });
       const d = await res.json();

@@ -4,6 +4,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { Badge, Button, Card, Input } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Update = {
   id: string;
@@ -120,7 +121,7 @@ function IngestForm({
     const res = await fetch("/api/admin/regwatch/ingest", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ frameworkKey, source, title, text }),
     });
     setBusy(false);
@@ -237,7 +238,7 @@ function CreateForm({
     const res = await fetch("/api/admin/regwatch", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         frameworkKey,
         source,
@@ -337,7 +338,7 @@ function UpdateRow({ update }: { update: Update }) {
     const res = await fetch("/api/admin/regwatch", {
       method: "PATCH",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ id: update.id, status: next }),
     });
     setBusy(false);

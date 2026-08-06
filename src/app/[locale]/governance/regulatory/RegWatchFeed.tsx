@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { Check, Clock, X, RotateCcw } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Control = { code: string; title: string; inOrgScope: boolean };
 export type RegUpdateVM = {
@@ -93,7 +94,8 @@ export function RegWatchFeed({
         `/api/governance/regulatory/${u.id}/acknowledge`,
         {
           method: "PATCH",
-          headers: { "content-type": "application/json" },
+          credentials: "include",
+          headers: { "Content-Type": "application/json", ...csrfHeaders() },
           body: JSON.stringify({ action, snoozedUntil }),
         },
       );

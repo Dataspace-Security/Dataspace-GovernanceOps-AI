@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { Button, Input, Badge, TableCard } from "@/components/ui";
 import { Camera, Trash2 } from "lucide-react";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Delta = {
   implemented: number;
@@ -60,7 +61,7 @@ export function IsoSoaSnapshotsConsole({
     const res = await fetch("/api/iso/soa/snapshots", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ label: label || null }),
     });
     setBusy(false);

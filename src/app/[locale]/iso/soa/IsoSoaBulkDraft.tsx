@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { Sparkles } from "lucide-react";
+import { csrfHeaders } from "@/lib/csrf";
 
 /** One-click: draft justifications for all applicable controls missing one. */
 export function IsoSoaBulkDraft({ missingCount }: { missingCount: number }) {
@@ -14,7 +15,11 @@ export function IsoSoaBulkDraft({ missingCount }: { missingCount: number }) {
     setBusy(true);
     setNote(null);
     try {
-      const res = await fetch("/api/iso/soa/ai-draft-all", { method: "POST" });
+      const res = await fetch("/api/iso/soa/ai-draft-all", {
+        method: "POST",
+        headers: csrfHeaders(),
+        credentials: "include",
+      });
       const b = await res.json().catch(() => null);
       if (res.ok) {
         const tail =

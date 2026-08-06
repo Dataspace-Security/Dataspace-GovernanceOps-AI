@@ -9,6 +9,7 @@ import {
   ISO_FINDING_TYPES,
   ISO_FINDING_STATUSES,
 } from "@/lib/iso/audit";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2 } from "lucide-react";
 import { IsoAuditReportButton } from "./IsoAuditReportButton";
 
@@ -61,7 +62,7 @@ export function IsoAuditConsole({ audits }: { audits: Audit[] }) {
     const res = await fetch("/api/iso/audits", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         title,
         scope,

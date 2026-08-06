@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Card, Button } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 
 const TEMPLATES = [
   ["", "Insert a response template…"],
@@ -52,7 +53,8 @@ export function DprWorkflow({
     try {
       const res = await fetch(`/api/dpr-manage/${id}/ai-draft`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: "{}",
       });
       const data = await res.json();
@@ -71,7 +73,8 @@ export function DprWorkflow({
     try {
       const res = await fetch(`/api/dpr-manage/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ action, note: note || undefined, ...extra }),
       });
       const data = await res.json();

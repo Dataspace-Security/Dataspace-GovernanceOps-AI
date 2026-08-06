@@ -9,6 +9,7 @@ import {
   ISO_ASSET_CLASSIFICATIONS,
   assetTypeLabel,
 } from "@/lib/iso/assets";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2 } from "lucide-react";
 
 type Asset = {
@@ -54,7 +55,7 @@ export function IsoAssetConsole({ assets }: { assets: Asset[] }) {
     const res = await fetch("/api/iso/assets", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         name,
         assetType,

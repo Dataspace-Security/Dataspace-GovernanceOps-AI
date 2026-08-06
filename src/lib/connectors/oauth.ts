@@ -62,6 +62,20 @@ export const OAUTH_PROVIDERS: Record<string, OAuthConfig> = {
   },
 };
 
+const DEFAULT_TIMEOUT_MS = 20_000;
+
+function withTimeout(timeoutMs: number): {
+  signal: AbortSignal;
+  clear: () => void;
+} {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return {
+    signal: controller.signal,
+    clear: () => clearTimeout(timer),
+  };
+}
+
 /**
  * True when the resolved credentials are complete for the provider. AWS uses
  * access keys; OAuth providers need a client id/secret + a resolvable endpoint.
@@ -156,6 +170,25 @@ export type OAuthTokens = {
   expiresAt: Date | null;
 };
 
+async function postTokenRequest(
+  tokenUrl: string,
+  form: URLSearchParams,
+): Promise<Response | null> {
+  const { signal, clear } = withTimeout(DEFAULT_TIMEOUT_MS);
+  try {
+    return await fetch(tokenUrl, {
+      method: "POST",
+      signal,
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: form,
+    });
+  } catch {
+    return null;
+  } finally {
+    clear();
+  }
+}
+
 /** Exchange an authorization code for tokens (real provider call). */
 export async function exchangeCode(
   key: string,
@@ -168,18 +201,17 @@ export async function exchangeCode(
   const tokenUrl = cfg.tokenUrl(creds);
   if (!tokenUrl) return null;
 
-  const res = await fetch(tokenUrl, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
+  const res = await postTokenRequest(
+    tokenUrl,
+    new URLSearchParams({
       grant_type: "authorization_code",
       code,
       redirect_uri: redirectUri,
       client_id: creds.clientId!,
       client_secret: creds.clientSecret!,
     }),
-  });
-  if (!res.ok) return null;
+  );
+  if (!res || !res.ok) return null;
   const j = (await res.json()) as {
     access_token?: string;
     refresh_token?: string;
@@ -208,22 +240,16 @@ export async function refreshAccessToken(
   const tokenUrl = cfg.tokenUrl(creds);
   if (!tokenUrl) return null;
 
-  let res: Response;
-  try {
-    res = await fetch(tokenUrl, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "refresh_token",
-        refresh_token: refreshToken,
-        client_id: creds.clientId!,
-        client_secret: creds.clientSecret!,
-      }),
-    });
-  } catch {
-    return null;
-  }
-  if (!res.ok) return null;
+  const res = await postTokenRequest(
+    tokenUrl,
+    new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: creds.clientId!,
+      client_secret: creds.clientSecret!,
+    }),
+  );
+  if (!res || !res.ok) return null;
   const j = (await res.json()) as {
     access_token?: string;
     refresh_token?: string;

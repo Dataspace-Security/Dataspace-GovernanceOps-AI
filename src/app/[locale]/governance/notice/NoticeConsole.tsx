@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Globe, Send, Link2, Trash2 } from "lucide-react";
 import { Card, Button, StatusChip } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 import { NOTICE_LANGUAGES } from "@/lib/governance/privacy-notice";
 import type {
   PrivacyNoticeRow,
@@ -54,7 +55,7 @@ function PublishBar({
       const res = await fetch("/api/governance/notice", {
         method: "PATCH",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ action }),
       });
       if (!res.ok) {
@@ -182,7 +183,7 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
       const res = await fetch("/api/governance/notice", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ language: lang, ...form }),
       });
       if (!res.ok) throw new Error("Failed");
@@ -203,6 +204,8 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
     try {
       const res = await fetch(`/api/governance/notice?language=${lang}`, {
         method: "DELETE",
+        credentials: "include",
+        headers: csrfHeaders(),
       });
       if (!res.ok) throw new Error("Failed");
       toast.success("Removed");

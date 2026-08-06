@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { Plus, Check } from "lucide-react";
 import { Card, Button, StatusChip } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
+import { csrfHeaders } from "@/lib/csrf";
 import type {
   SdfSummary,
   DataAuditRow,
@@ -191,7 +192,7 @@ function ConfigCard({ summary }: { summary: SdfSummary }) {
       const res = await fetch("/api/governance/sdf", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           classified,
           dpiaCadenceDays: Number(dpiaCadence) || 365,
@@ -289,7 +290,7 @@ function AuditRegister({ audits }: { audits: DataAuditRow[] }) {
       const res = await fetch("/api/governance/sdf/audit", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           auditor: form.auditor,
           scope: form.scope,
@@ -323,7 +324,8 @@ function AuditRegister({ audits }: { audits: DataAuditRow[] }) {
     try {
       const res = await fetch(`/api/governance/sdf/audit?id=${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           status,
           // Stamp the conduct date when an audit is marked completed.
@@ -348,6 +350,8 @@ function AuditRegister({ audits }: { audits: DataAuditRow[] }) {
     try {
       const res = await fetch(`/api/governance/sdf/audit?id=${id}`, {
         method: "DELETE",
+        credentials: "include",
+        headers: csrfHeaders(),
       });
       if (!res.ok) throw new Error("Failed");
       toast.success("Deleted");

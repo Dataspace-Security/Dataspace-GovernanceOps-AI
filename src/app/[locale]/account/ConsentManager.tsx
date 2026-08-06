@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import toast from "react-hot-toast";
+import { csrfHeaders } from "@/lib/csrf";
 import { Card } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { ConsentState } from "@/lib/consent";
@@ -17,7 +18,7 @@ export function ConsentManager({ initial }: { initial: ConsentState[] }) {
     const res = await fetch("/api/account/consent", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ purposeKey: key, granted }),
     });
     setPending(null);

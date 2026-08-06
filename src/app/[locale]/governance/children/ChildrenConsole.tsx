@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Plus, Check, ShieldCheck } from "lucide-react";
 import { Card, Button, StatusChip } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 import type {
   ChildrenConfigRow,
   GuardianConsentRow,
@@ -125,7 +126,7 @@ function ConfigCard({ config }: { config: ChildrenConfigRow | null }) {
       const res = await fetch("/api/governance/children", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           ageVerificationMethod: method,
           trackingRestricted: tracking,
@@ -294,7 +295,8 @@ function GuardianRegister({
     try {
       const res = await fetch(`/api/governance/children/guardian?id=${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ status }),
       });
       if (!res.ok) throw new Error("Failed");
@@ -313,6 +315,8 @@ function GuardianRegister({
     try {
       const res = await fetch(`/api/governance/children/guardian?id=${id}`, {
         method: "DELETE",
+        credentials: "include",
+        headers: csrfHeaders(),
       });
       if (!res.ok) throw new Error("Failed");
       toast.success("Deleted");

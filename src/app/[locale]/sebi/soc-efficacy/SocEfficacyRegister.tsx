@@ -14,6 +14,7 @@ import {
   type SocType,
   type SocReviewStatus,
 } from "@/lib/sebi/soc-efficacy";
+import { csrfHeaders } from "@/lib/csrf";
 
 export type SocReviewRow = {
   id: string;
@@ -55,7 +56,7 @@ export function SocEfficacyRegister({ rows }: { rows: SocReviewRow[] }) {
       const res = await fetch("/api/sebi/soc-efficacy", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ periodLabel: period.trim(), socType }),
       });
       const data = await res.json().catch(() => ({}));

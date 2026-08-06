@@ -5,6 +5,7 @@ import { useRouter } from "@/i18n/navigation";
 import { Button, Input, Badge, TableCard } from "@/components/ui";
 import { Sparkles, Download, Trash2, RefreshCw } from "lucide-react";
 import type { IsoPolicyGroup } from "@/content/iso-policy-catalog";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Entry = {
   key: string;
@@ -63,7 +64,7 @@ export function IsoPolicyConsole({ items }: { items: Row[] }) {
     const res = await fetch("/api/iso/policies", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ key }),
     });
     setBusyKey(null);

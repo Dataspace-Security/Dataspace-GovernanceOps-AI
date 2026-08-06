@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Card, Button } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 
 export function IncidentWorkflow({
   id,
@@ -24,7 +25,8 @@ export function IncidentWorkflow({
     try {
       const res = await fetch(`/api/incident/${id}/ai-draft`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ audience }),
       });
       const data = await res.json();
@@ -43,7 +45,8 @@ export function IncidentWorkflow({
     try {
       const res = await fetch(`/api/incident/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ action, note: useNote || undefined }),
       });
       const data = await res.json();

@@ -5,6 +5,7 @@ import { useRouter, Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui";
 import { ChevronLeft, ChevronRight, ArrowUpRight } from "lucide-react";
 import type { Nonconformity } from "@/lib/iso/capa";
+import { csrfHeaders } from "@/lib/csrf";
 
 const classTone = (c: string): "danger" | "warning" | "neutral" => {
   if (c === "major" || c === "high") return "danger";
@@ -39,7 +40,8 @@ export function IsoCapaBoard({ items }: { items: Nonconformity[] }) {
     setBusy(n.id);
     const res = await fetch(`/api/iso/external-findings/${n.id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      credentials: "include",
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ status: EXTERNAL_STATUS[next] }),
     });
     setBusy(null);

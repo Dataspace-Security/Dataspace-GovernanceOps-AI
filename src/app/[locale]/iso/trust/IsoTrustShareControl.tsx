@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { Button, Card, Badge } from "@/components/ui";
 import { Globe, Copy, Check, ExternalLink } from "lucide-react";
+import { csrfHeaders } from "@/lib/csrf";
 
 export function IsoTrustShareControl({
   enabled,
@@ -32,7 +33,7 @@ export function IsoTrustShareControl({
     const res = await fetch("/api/iso/trust-share", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ enabled: next }),
     });
     setBusy(false);

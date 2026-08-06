@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Badge, Button, Card, Input } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { csrfHeaders } from "@/lib/csrf";
 import { DOMAINS } from "@/content/domains";
 
 type RiskRating = "high" | "med" | "low";
@@ -153,7 +154,8 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
     try {
       const r = await fetch(`/api/compliance/${assessmentId}/ropa`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ generate: true }),
       });
       const d = await r.json();
@@ -167,7 +169,8 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
     if (!dept.trim()) return;
     await fetch(`/api/compliance/${assessmentId}/ropa`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      credentials: "include",
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ department: dept, purpose: "—" }),
     });
     setDept("");
@@ -177,6 +180,7 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
     setRows((r) => r.filter((x) => x.id !== id));
     await fetch(`/api/compliance/${assessmentId}/ropa?entryId=${id}`, {
       method: "DELETE",
+    credentials: "include",
     });
   }
 
@@ -291,7 +295,8 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
     if (!srcName.trim()) return;
     await fetch(`/api/compliance/${assessmentId}/data-flow`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      credentials: "include",
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         kind: "source",
         type: srcType,
@@ -306,7 +311,8 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
     if (!stName.trim()) return;
     await fetch(`/api/compliance/${assessmentId}/data-flow`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      credentials: "include",
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ kind: "storage", type: stType, name: stName }),
     });
     setStName("");
@@ -610,7 +616,8 @@ function DomainCard({
         `/api/compliance/${assessmentId}/domain/${domain.key}`,
         {
           method: "PUT",
-          headers: { "content-type": "application/json" },
+          credentials: "include",
+          headers: { "content-type": "application/json", ...csrfHeaders() },
           body: JSON.stringify({ responses }),
         },
       );

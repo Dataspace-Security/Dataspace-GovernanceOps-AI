@@ -8,6 +8,7 @@ import {
   ACCESS_REVIEW_CADENCES,
   ACCESS_REVIEW_STATUSES,
 } from "@/lib/iso/access-review";
+import { csrfHeaders } from "@/lib/csrf";
 import { Plus, Trash2 } from "lucide-react";
 
 type Campaign = {
@@ -70,7 +71,7 @@ export function IsoAccessReviewConsole({
     const res = await fetch("/api/iso/access-reviews", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         name,
         scope,

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { TableCard, Badge } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 import {
   ISO_SIM_AREAS,
   type IsoSimQuestion,
@@ -43,7 +44,7 @@ export function IsoAuditSimConsole({
     const res = await fetch("/api/iso/audit-sim", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         questionId,
         status: data.status ?? current?.status ?? "gap",

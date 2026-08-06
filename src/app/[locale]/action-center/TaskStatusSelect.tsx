@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import { csrfHeaders } from "@/lib/csrf";
 
 const STATUSES = [
   ["open", "Open"],
@@ -34,7 +35,8 @@ export function TaskStatusSelect({
     try {
       const res = await fetch(`/api/action-center/task/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ status: next }),
       });
       const data = await res.json().catch(() => ({}));

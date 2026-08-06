@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { MailCheck } from "lucide-react";
 import toast from "react-hot-toast";
+import { csrfHeaders } from "@/lib/csrf";
 import { Link } from "@/i18n/navigation";
 import { Button, Card, Section } from "@/components/ui";
 
@@ -20,7 +21,7 @@ function VerifyEmailInner() {
     const res = await fetch("/api/auth/resend-verification", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({ email }),
     });
     setLoading(false);
