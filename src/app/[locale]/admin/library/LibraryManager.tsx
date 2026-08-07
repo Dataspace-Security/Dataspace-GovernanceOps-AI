@@ -43,6 +43,21 @@ async function patch(body: unknown): Promise<boolean> {
   return res.ok;
 }
 
+async function post<T extends Record<string, unknown>>(body: T): Promise<{
+  ok: boolean;
+  json?: { error?: string };
+}> {
+  const res = await fetch("/api/admin/library", {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "content-type": "application/json", ...csrfHeaders() },
+    body: JSON.stringify(body),
+  });
+  if (res.ok) return { ok: true };
+  const json = (await res.json().catch(() => ({}))) as { error?: string };
+  return { ok: false, json };
+}
+
 export function LibraryManager({
   frameworks,
   controls,
@@ -68,12 +83,20 @@ export function LibraryManager({
 
       {/* Controls */}
       <section>
-        <h2 className="text-lg font-bold">
-          Universal controls ({controls.length})
-        </h2>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Each control maps to one or more frameworks via the crosswalk.
-        </p>
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-bold">
+              Universal controls ({controls.length})
+            </h2>
+            <p className="text-muted-foreground mt-1 text-sm">
+              Each control maps to one or more frameworks via the crosswalk.
+              New controls are automatically linked to the selected frameworks.
+            </p>
+          </div>
+          <AddControlForm frameworks={frameworks} onCreated={() => {
+            // refresh handled by parent via router.refresh() after PATCH actions
+          }} />
+        </div>
         <div className="mt-3 space-y-6">
           {categories.map((cat) => (
             <div key={cat}>
@@ -284,6 +307,173 @@ function PlanRow({ plan }: { plan: Plan }) {
         </label>
         <Button size="sm" onClick={save} disabled={busy || !dirty}>
           {busy ? "…" : "Save"}
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * Add a new universal control and optionally map it to one or more frameworks
+ * in a single admin action.  Super-Admin only — the API enforces the role.
+ */
+function AddControlForm({
+  frameworks,
+  onCreated,
+}: {
+  frameworks: Framework[];
+  onCreated?: () => void;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState("");
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState("");
+  const [riskWeight, setRiskWeight] = useState(1);
+  const [reference, setReference] = useState("");
+  const [frameworkIds, setFrameworkIds] = useState<string[]>([]);
+
+  function reset() {
+    setCode("");
+    setTitle("");
+    setCategory("");
+    setRiskWeight(1);
+    setReference("");
+    setFrameworkIds([]);
+  }
+
+  async function submit() {
+    if (!code.trim() || !title.trim()) {
+      toast.error("Code and title are required");
+      return;
+    }
+    setBusy(true);
+    const result = await post({
+      entity: "create_control",
+      code: code.trim(),
+      title: title.trim(),
+      category: category.trim() || "Uncategorized",
+      riskWeight,
+      reference: reference.trim() || undefined,
+      frameworkIds: frameworkIds.length ? frameworkIds : undefined,
+    });
+    setBusy(false);
+    if (result.ok) {
+      toast.success(`Control ${code} created${frameworkIds.length ? ` and mapped to ${frameworkIds.length} framework(s)` : ""}`);
+      reset();
+      setOpen(false);
+      onCreated?.();
+      router.refresh();
+    } else {
+      toast.error(result.json?.error ?? "Failed to create control");
+    }
+  }
+
+  if (!open) {
+    return (
+      <Button size="sm" variant="primary" onClick={() => setOpen(true)}>
+        + New control
+      </Button>
+    );
+  }
+
+  return (
+    <Card className="w-full max-w-2xl">
+      <div className="flex items-start justify-between">
+        <p className="font-semibold">New universal control</p>
+        <button
+          onClick={() => setOpen(false)}
+          className="text-text-tertiary hover:text-text-secondary text-xs"
+        >
+          Cancel
+        </button>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <label className="text-sm">
+          <span className="text-muted-foreground mb-1 block text-xs">Code</span>
+          <Input
+            value={code}
+            placeholder="e.g. UC-GOV-08"
+            onChange={(e) => setCode(e.target.value)}
+          />
+        </label>
+        <label className="text-sm">
+          <span className="text-muted-foreground mb-1 block text-xs">Category</span>
+          <Input
+            value={category}
+            placeholder="e.g. Governance"
+            onChange={(e) => setCategory(e.target.value)}
+          />
+        </label>
+        <label className="col-span-2 text-sm">
+          <span className="text-muted-foreground mb-1 block text-xs">Title</span>
+          <Input
+            value={title}
+            placeholder="Short control name"
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </label>
+        <label className="text-sm">
+          <span className="text-muted-foreground mb-1 block text-xs">Risk weight</span>
+          <select
+            value={riskWeight}
+            onChange={(e) => setRiskWeight(Number(e.target.value))}
+            className="border-border bg-card rounded-btn h-9 w-full border px-2 text-sm"
+          >
+            {[1, 2, 3, 4, 5].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">
+          <span className="text-muted-foreground mb-1 block text-xs">
+            Framework reference (optional)
+          </span>
+          <Input
+            value={reference}
+            placeholder="e.g. DPDP s.5"
+            onChange={(e) => setReference(e.target.value)}
+          />
+        </label>
+        <div className="col-span-2 text-sm">
+          <span className="text-muted-foreground mb-1 block text-xs">
+            Map to frameworks
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {frameworks.map((f) => {
+              const on = frameworkIds.includes(f.id);
+              return (
+                <button
+                  key={f.id}
+                  onClick={() =>
+                    setFrameworkIds((prev) =>
+                      on
+                        ? prev.filter((x) => x !== f.id)
+                        : [...prev, f.id],
+                    )
+                  }
+                  className={`rounded-btn border px-2 py-1 text-xs ${
+                    on
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-card text-text-secondary"
+                  }`}
+                >
+                  {f.key}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      <div className="mt-4 flex gap-2">
+        <Button size="sm" variant="primary" onClick={submit} disabled={busy}>
+          {busy ? "Creating…" : "Create control"}
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>
+          Cancel
         </Button>
       </div>
     </Card>

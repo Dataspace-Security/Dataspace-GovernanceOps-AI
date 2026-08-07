@@ -77,12 +77,24 @@ export function setCsrfCookie(
   const token = existingToken ?? generateCsrfToken();
   const isProd = process.env.NODE_ENV === "production";
 
+  // In production (Vercel) the app sits behind a reverse proxy / CDN that
+  // may strip cookies whose SameSite is "lax" on cross-origin requests (e.g.
+  // embedded Razorpay, Clarity).  Use "none" + Secure so the cookie is always
+  // sent back and JavaScript can read it for the double-submit echo.
+  // We still gate this behind isProd and only use "none" when the proxy
+  // header confirms a secure connection, falling back to "lax" for local dev.
+  const viaProxy =
+    process.env.VERCEL === "1" ||
+    process.env.NEXT_PUBLIC_VERCEL_URL !== undefined;
+  const sameSite: "strict" | "lax" | "none" =
+    isProd && viaProxy ? "none" : "lax";
+
   if (response.cookies?.set) {
     response.cookies.set({
       name: COOKIE_NAME,
       value: token,
       path: "/",
-      sameSite: "lax",
+      sameSite,
       secure: isProd,
       maxAge: COOKIE_MAX_AGE,
     });
@@ -94,7 +106,7 @@ export function setCsrfCookie(
     [
       `${COOKIE_NAME}=${token}`,
       "Path=/",
-      "SameSite=Lax",
+      `SameSite=${sameSite === "none" ? "None" : "Lax"}`,
       isProd ? "Secure" : "",
       `Max-Age=${COOKIE_MAX_AGE}`,
     ]

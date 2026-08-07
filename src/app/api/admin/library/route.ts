@@ -4,9 +4,8 @@ import { requireAdminApi } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
 import { writeAudit } from "@/lib/audit";
 
-// Super-Admin management of the universal control library: frameworks, controls
-// and plans. The crosswalk is data, so editing it here re-scores every future
-// assessment without code changes. All mutations are audited.
+// Super-Admin management of the universal control library: frameworks, controls,
+// plans and framework ↔ control crosswalk mappings.  All mutations are audited.
 
 const framework = z.object({
   entity: z.literal("framework"),
@@ -22,6 +21,26 @@ const control = z.object({
   riskWeight: z.number().int().min(1).max(5).optional(),
 });
 
+const createControl = z.object({
+  entity: z.literal("create_control"),
+  code: z.string().min(1).max(50),
+  title: z.string().min(1).max(200),
+  category: z.string().min(1).max(100).optional(),
+  description: z.string().optional(),
+  riskWeight: z.number().int().min(1).max(5).optional(),
+  frameworkIds: z.array(z.string().uuid()).optional(),
+  reference: z.string().optional(),
+  weight: z.number().int().min(1).max(5).optional(),
+});
+
+const createMapping = z.object({
+  entity: z.literal("create_mapping"),
+  controlId: z.string().uuid(),
+  frameworkId: z.string().uuid(),
+  reference: z.string().optional(),
+  weight: z.number().int().min(1).max(5).optional(),
+});
+
 const plan = z.object({
   entity: z.literal("plan"),
   id: z.string().min(1),
@@ -29,7 +48,13 @@ const plan = z.object({
   seatLimit: z.number().int().min(1).optional(),
 });
 
-const schema = z.discriminatedUnion("entity", [framework, control, plan]);
+const schema = z.discriminatedUnion("entity", [
+  framework,
+  control,
+  createControl,
+  createMapping,
+  plan,
+]);
 
 export async function PATCH(req: Request) {
   const auth = await requireAdminApi("SUPER_ADMIN");
@@ -43,7 +68,74 @@ export async function PATCH(req: Request) {
   }
   const data = parsed.data;
 
-  // Pre-check existence so a bad id returns 404, not a Prisma P2025 500.
+  // ─── Create control ───────────────────────────────────────────────
+  if (data.entity === "create_control") {
+    // Guard against duplicate codes (case-sensitive unique on `code`).
+    const dup = await prisma.universalControl.findUnique({
+      where: { code: data.code },
+      select: { id: true },
+    });
+    if (dup) {
+      return NextResponse.json(
+        { error: `Control code "${data.code}" already exists` },
+        { status: 409 },
+      );
+    }
+
+    const created = await prisma.universalControl.create({
+      data: {
+        code: data.code,
+        title: data.title,
+        category: data.category,
+        description: data.description,
+        riskWeight: data.riskWeight ?? 1,
+        applicabilityRules: { always: true },
+      },
+      select: { id: true, code: true, title: true, category: true },
+    });
+
+    // Optionally map to frameworks in a single transaction.
+    if (data.frameworkIds?.length) {
+      await prisma.$transaction(
+        data.frameworkIds.map((fid) =>
+          prisma.frameworkMapping.create({
+            data: {
+              universalControlId: created.id,
+              frameworkId: fid,
+              reference: data.reference ?? data.code,
+              weight: data.weight ?? 1,
+            },
+          }),
+        ),
+      );
+    }
+
+    await writeAudit(admin.id, "admin.library.create_control", created.id, {
+      code: created.code,
+      frameworkIds: data.frameworkIds,
+    });
+    return NextResponse.json(created, { status: 201 });
+  }
+
+  // ─── Create crosswalk mapping ─────────────────────────────────────
+  if (data.entity === "create_mapping") {
+    const mapping = await prisma.frameworkMapping.create({
+      data: {
+        universalControlId: data.controlId,
+        frameworkId: data.frameworkId,
+        reference: data.reference,
+        weight: data.weight ?? 1,
+      },
+      select: { id: true, universalControlId: true, frameworkId: true },
+    });
+    await writeAudit(admin.id, "admin.library.create_mapping", mapping.id, {
+      controlId: data.controlId,
+      frameworkId: data.frameworkId,
+    });
+    return NextResponse.json(mapping, { status: 201 });
+  }
+
+  // ─── Update existing entities (framework / control / plan) ─────────
   const exists =
     data.entity === "framework"
       ? await prisma.framework.findUnique({
