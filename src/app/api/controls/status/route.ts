@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { requireApiRole } from "@/lib/session";
 import { authorizeAssessmentEdit } from "@/lib/compliance/edit-access";
 import { recomputeAssessment } from "@/lib/compliance/engine";
 import { reconcileTaskForItem } from "@/lib/compliance/task-automation";
@@ -19,11 +20,11 @@ const TO_ITEM_STATUS = {
 } as const;
 
 /**
- * Set a control's status from the Controls Center drawer by applying it to all
- * the control's applicable items, then recomputing the assessment. Org members,
- * an engaged consultant, or a Super Admin may edit (same gate as the checklist).
+ * Set a control's status from the Controls Center drawer. Any org member
+ * (MEMBER+) may update control status.
  */
 export async function PATCH(req: Request) {
+  const user = await requireApiRole("MEMBER");
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid request" }, { status: 422 });

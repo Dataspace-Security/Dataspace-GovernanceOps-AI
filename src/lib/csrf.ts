@@ -85,15 +85,25 @@ export function setCsrfCookie(
   // Detect the proxy at runtime via the standard X-Forwarded-Proto header
   // (set by every major reverse proxy when it terminates TLS) and switch
   // to SameSite=None + Secure so the cookie survives cross-origin delivery.
-  const viaHttps =
+  // Detect proxy/runtime production via multiple signals:
+  // - Vercel / Coolify platform env vars
+  // - Coolify-specific env vars (not COOLIFY=1, which Coolify never sets)
+  // - Standard Forwarded header (e.g. "proto=https" from traefik/nginx/Caddy)
+  // - CF-Visitor header (Cloudflare tunnel — always HTTPS)
+  // When any of these are present, assume we're behind a TLS-terminating
+  // reverse proxy and use SameSite=None + Secure so the cookie survives
+  // cross-origin delivery from the proxy's perspective.
+  const viaProxy =
     process.env.VERCEL === "1" ||
     process.env.NEXT_PUBLIC_VERCEL_URL !== undefined ||
-    process.env.COOLIFY === "1" ||
-    (reqHeaders?.get("x-forwarded-proto")?.toLowerCase().includes("https") ??
-      false);
+    process.env.COOLIFY_RESOURCE_UUID !== undefined ||
+    process.env.COOLIFY_URL !== undefined ||
+    (reqHeaders?.get("forwarded")?.toLowerCase().includes("proto=https") ??
+      false) ||
+    (reqHeaders?.get("cf-visitor")?.includes('"scheme":"https"') ?? false);
 
   const sameSite: "strict" | "lax" | "none" =
-    isProd && viaHttps ? "none" : "lax";
+    isProd && viaProxy ? "none" : "lax";
 
   if (response.cookies?.set) {
     response.cookies.set({

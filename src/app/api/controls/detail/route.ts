@@ -1,16 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/session";
+import { requireApiRole } from "@/lib/session";
 
 /**
  * Read-only control detail for the Controls Center drawer. Scoped to the
- * caller's org via the assessment that owns the items — so the drawer can never
- * surface another tenant's (or framework's) control data. Returns the control's
- * requirement, framework mappings, mapped questions (with per-question status)
- * and the evidence attached across those questions.
+ * caller's org via the assessment that owns the items.
  */
 export async function GET(req: Request) {
-  const user = await requireUser();
+  const user = await requireApiRole("MEMBER");
   if (!user.orgId) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }

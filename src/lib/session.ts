@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import type { Role } from "@prisma/client";
 import { roleRank, hasRole } from "@/lib/utils";
 import { NextResponse } from "next/server";
+import { writeAudit } from "./audit";
 
 export { roleRank, hasRole };
 
@@ -50,14 +51,44 @@ export async function requireRole(min: Role) {
 }
 
 /**
+ * Returns the user if they meet the minimum role. For orgless roles
+ * (CONSULTANT, EXTERNAL_AUDITOR) the orgId check is skipped automatically.
+ * Returns null (not an error) when the role check fails — useful when you want
+ * to branch rather than throw.
+ */
+export async function requireRoleOrNull(min: Role): Promise<
+  Awaited<ReturnType<typeof requireUser>> | null
+> {
+  const user = await requireUser();
+  if (roleRank[user.role] < roleRank[min]) return null;
+  return user;
+}
+
+/**
+ * Roles that operate outside a single organisation (no orgId on the user row).
+ * CONSULTANT authorises per ClientEngagement; EXTERNAL_AUDITOR lives in the
+ * read-only /auditor portal. Both must never fall through to the org-minting
+ * branch in requireOrg().
+ */
+const ORGLESS_ROLES: ReadonlySet<Role> = new Set([
+  "CONSULTANT",
+  "EXTERNAL_AUDITOR",
+]);
+
+/**
  * Wraps a Next.js route handler with auth + role enforcement.
  * Converts ForbiddenError → 403 JSON, UnauthenticatedError → 401 JSON.
+ * For orgless roles (CONSULTANT, EXTERNAL_AUDITOR) the orgId check is
+ * automatically skipped.
  *
  * Usage:
  *   export const POST = withApiAuth("ADMIN", async (req, { params }, user) => {
  *     ...
  *     return NextResponse.json({ ok: true });
  *   });
+ *
+ *   // Allow orgless roles (consultants, auditors) through:
+ *   export const POST = withApiAuth("MEMBER", handler, { allowNoOrg: true });
  */
 export function withApiAuth<T extends unknown[]>(
   min: Role,
@@ -67,12 +98,24 @@ export function withApiAuth<T extends unknown[]>(
   return async (req: Request, ...rest: T) => {
     try {
       const user = await requireRole(min);
-      if (!opts.allowNoOrg && !user.orgId && min !== "VISITOR") {
+      if (!opts.allowNoOrg && !user.orgId && !ORGLESS_ROLES.has(user.role)) {
         return NextResponse.json({ error: "No organisation" }, { status: 400 });
       }
       return await handler(req, ...rest);
     } catch (e) {
       if (e instanceof ForbiddenError) {
+        // Log the forbidden attempt for audit trail
+        try {
+          const u = await getCurrentUser();
+          await writeAudit(
+            u?.id ?? "unknown",
+            "access.forbidden",
+            req.method + " " + new URL(req.url).pathname,
+            { role: u?.role ?? "unknown" },
+          );
+        } catch {
+          // never let audit logging break the response
+        }
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
       if (e instanceof UnauthenticatedError) {
@@ -81,4 +124,21 @@ export function withApiAuth<T extends unknown[]>(
       throw e;
     }
   };
+}
+
+/**
+ * Symmetric to requireAdminApi in src/lib/admin.ts but for any minimum role.
+ * Returns the user object or an error tuple — for API routes that don't use
+ * withApiAuth.  Skips orgId check for orgless roles.
+ */
+export async function requireApiRole(min: Role) {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Unauthorized", status: 401 as const };
+  if (roleRank[user.role] < roleRank[min]) {
+    return { error: "Forbidden", status: 403 as const };
+  }
+  if (!user.orgId && !ORGLESS_ROLES.has(user.role)) {
+    return { error: "No organisation", status: 400 as const };
+  }
+  return { user };
 }
