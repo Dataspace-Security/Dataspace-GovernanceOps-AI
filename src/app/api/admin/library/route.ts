@@ -86,8 +86,8 @@ export async function PATCH(req: Request) {
       data: {
         code: data.code,
         title: data.title,
-        category: data.category,
-        description: data.description,
+        category: data.category ?? "Uncategorized",
+        description: data.description ?? "",
         riskWeight: data.riskWeight ?? 1,
         applicabilityRules: { always: true },
       },
@@ -123,7 +123,7 @@ export async function PATCH(req: Request) {
       data: {
         universalControlId: data.controlId,
         frameworkId: data.frameworkId,
-        reference: data.reference,
+        reference: data.reference ?? "",
         weight: data.weight ?? 1,
       },
       select: { id: true, universalControlId: true, frameworkId: true },
