@@ -73,21 +73,27 @@ export function getStableCsrfToken(uid: string): string {
 export function setCsrfCookie(
   response: CookieWritableResponse,
   existingToken?: string,
+  reqHeaders?: Headers,
 ): void {
   const token = existingToken ?? generateCsrfToken();
   const isProd = process.env.NODE_ENV === "production";
 
-  // In production (Vercel) the app sits behind a reverse proxy / CDN that
-  // may strip cookies whose SameSite is "lax" on cross-origin requests (e.g.
-  // embedded Razorpay, Clarity).  Use "none" + Secure so the cookie is always
-  // sent back and JavaScript can read it for the double-submit echo.
-  // We still gate this behind isProd and only use "none" when the proxy
-  // header confirms a secure connection, falling back to "lax" for local dev.
-  const viaProxy =
+  // When behind a reverse proxy (Coolify, Vercel, Cloudflare, nginx, etc.)
+  // the app may receive cross-origin requests (Razorpay iframe, analytics,
+  // embedded surfaces).  Lax cookies are stripped on cross-origin POSTs, so
+  // JavaScript cannot read the token and the double-submit check fails.
+  // Detect the proxy at runtime via the standard X-Forwarded-Proto header
+  // (set by every major reverse proxy when it terminates TLS) and switch
+  // to SameSite=None + Secure so the cookie survives cross-origin delivery.
+  const viaHttps =
     process.env.VERCEL === "1" ||
-    process.env.NEXT_PUBLIC_VERCEL_URL !== undefined;
+    process.env.NEXT_PUBLIC_VERCEL_URL !== undefined ||
+    process.env.COOLIFY === "1" ||
+    (reqHeaders?.get("x-forwarded-proto")?.toLowerCase().includes("https") ??
+      false);
+
   const sameSite: "strict" | "lax" | "none" =
-    isProd && viaProxy ? "none" : "lax";
+    isProd && viaHttps ? "none" : "lax";
 
   if (response.cookies?.set) {
     response.cookies.set({

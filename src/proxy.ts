@@ -176,7 +176,7 @@ export default async function proxy(req: NextRequest) {
   // requests. Only generate a fresh token when the browser has none yet.
   const existingCsrf = getCsrfToken(req);
   const csrfToken = existingCsrf ?? generateCsrfToken();
-  setCsrfCookie(response, csrfToken);
+  setCsrfCookie(response, csrfToken, req.headers);
 
   // Add CORS headers to API responses.
   if (isApi) {
