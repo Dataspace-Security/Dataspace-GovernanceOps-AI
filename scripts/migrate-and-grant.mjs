@@ -132,7 +132,8 @@ runSql('ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "note";', "Remediati
 
 runSql('ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "termsAcceptedAt" TIMESTAMP;', "User.termsAcceptedAt");
 
-runSql('ALTER TABLE "Subscription" DROP COLUMN IF EXISTS "seatsUsed";', "Subscription.drop seatsUsed");
+// Drop the old "seats" column if it exists (was renamed to seatsUsed)
+runSql('ALTER TABLE "Subscription" DROP COLUMN IF EXISTS "seats";', "Subscription.drop seats");
 runSql("ALTER TABLE \"Subscription\" ADD COLUMN IF NOT EXISTS \"billingCycle\" TEXT DEFAULT 'monthly';", "Subscription.billingCycle");
 runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "compExpiresAt" TIMESTAMP;', "Subscription.compExpiresAt");
 runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "razorpaySubscriptionId" TEXT;', "Subscription.razorpaySubscriptionId");
