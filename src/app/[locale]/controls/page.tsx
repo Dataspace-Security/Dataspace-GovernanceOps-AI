@@ -50,8 +50,10 @@ export default async function ControlsPage({
     );
   }
 
+  const latestId: string = latest.id;
+
   // Reconcile scope so the board reflects the current control catalog.
-  await reconcileAssessmentScope(latest.id);
+  await reconcileAssessmentScope(latestId);
 
   // Framework filter: if the assessment covers one framework, filter by it;
   // if multi-framework or explicitly requested, pass the filter through.
@@ -64,7 +66,7 @@ export default async function ControlsPage({
       ? latest.frameworkIds[0]
       : undefined;
 
-  const cards = await getControlsBoard(user.orgId, fwFilter, latest.id);
+  const cards = await getControlsBoard(user.orgId, fwFilter, latestId as string);
 
   return (
     <Section>
