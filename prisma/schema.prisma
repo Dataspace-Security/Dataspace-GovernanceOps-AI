@@ -108,6 +108,9 @@ model User {
   layoutPref           String        @default("cards")
   emailVerified        DateTime?
   consentAt            DateTime?
+  termsAcceptedAt      DateTime?
+  failedLoginCount     Int           @default(0)
+  lockedUntil          DateTime?
   // Consultant client capacity (S41): max client orgs they may hold.
   // null = unlimited (so existing consultants aren't capped at 0).
   consultantMaxClients Int?
@@ -184,6 +187,16 @@ model Session {
   userId       String
   expires      DateTime
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RevokedToken {
+  id        String   @id @default(cuid())
+  jti       String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
 }
 
 model VerificationToken {
@@ -404,6 +417,20 @@ model Subscription {
   compExpiresAt          DateTime?
   razorpaySubscriptionId String?            @unique
   createdAt              DateTime           @default(now())
+}
+
+// ── Payments ──────────────────────────────────────────────
+model PaymentEvent {
+  id         String   @id @default(cuid())
+  order_id   String?
+  payment_id String   @unique
+  event      String
+  amount     Int
+  notes      Json?
+  createdAt  DateTime @default(now())
+
+  @@index([payment_id])
+  @@index([createdAt])
 }
 
 // ── Universal Control Library + Framework Engine ─────────────

@@ -70,7 +70,7 @@ export async function getOrgPlan(orgId: string): Promise<ResolvedPlan> {
       status: sub.status,
       billingCycle: sub.billingCycle,
       seatLimit: sub.plan.seatLimit,
-      seats: sub.seats,
+      seats: sub.seatsUsed,
       currentPeriodEnd: sub.currentPeriodEnd,
     };
   }
@@ -85,7 +85,7 @@ export async function getOrgPlan(orgId: string): Promise<ResolvedPlan> {
     status: "free",
     billingCycle: null,
     seatLimit: free?.seatLimit ?? 2,
-    seats: sub?.seats ?? 0,
+    seats: sub?.seatsUsed ?? 0,
     currentPeriodEnd: null,
   };
 }
