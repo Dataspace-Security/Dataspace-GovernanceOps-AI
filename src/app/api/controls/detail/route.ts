@@ -7,7 +7,11 @@ import { requireApiRole } from "@/lib/session";
  * caller's org via the assessment that owns the items.
  */
 export async function GET(req: Request) {
-  const user = await requireApiRole("MEMBER");
+  const result = await requireApiRole("MEMBER");
+  if ("error" in result) {
+    return NextResponse.json({ error: result.error }, { status: result.status });
+  }
+  const user = result.user;
   if (!user.orgId) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }

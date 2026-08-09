@@ -12,7 +12,11 @@ const schema = z.object({
 
 /** Upsert per-org control ownership (Admin only, audited). */
 export async function PATCH(req: Request) {
-  const user = await requireApiRole("ADMIN");
+  const result = await requireApiRole("ADMIN");
+  if ("error" in result) {
+    return NextResponse.json({ error: result.error }, { status: result.status });
+  }
+  const user = result.user;
   if (!user.orgId) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }

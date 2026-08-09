@@ -66,7 +66,7 @@ export default async function ControlsPage({
       ? latest.frameworkIds[0]
       : undefined;
 
-  const cards = await getControlsBoard(user.orgId, fwFilter, latestId as string);
+  const cards = await getControlsBoard(user.orgId!, fwFilter, latest.id);
 
   return (
     <Section>
