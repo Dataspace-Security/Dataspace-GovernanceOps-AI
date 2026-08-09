@@ -63,7 +63,7 @@ model Organization {
 model AuditorScope {
   id        String       @id @default(cuid())
   userId    String
-  user      User         @relation("AuditorScopeUser", fields: [userId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   orgId     String
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   framework String // framework key, e.g. "dpdp" | "sebi_cscrf"
@@ -83,7 +83,7 @@ model AuditFinding {
   framework   String
   controlCode String? // UniversalControl.code the finding is about (null = framework-level)
   authorId    String
-  author      User         @relation("AuditFindingAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  author      User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
   severity    String       @default("medium") // low | medium | high
   status      String       @default("open") // open | acknowledged | resolved
   title       String
@@ -99,8 +99,6 @@ model User {
   id                   String        @id @default(cuid())
   name                 String?
   email                String        @unique
-  // OAuth profile picture URL (populated by Google / Microsoft sign-in).
-  image                String?
   passwordHash         String?
   role                 Role          @default(MEMBER)
   orgId                String?
@@ -110,25 +108,18 @@ model User {
   layoutPref           String        @default("cards")
   emailVerified        DateTime?
   consentAt            DateTime?
-  // Timestamp the user accepted the Terms & Conditions (GDPR/DPDP evidence).
-  termsAcceptedAt      DateTime?
   // Consultant client capacity (S41): max client orgs they may hold.
   // null = unlimited (so existing consultants aren't capped at 0).
   consultantMaxClients Int?
   // Retail Store Manager workspace (EN-10): the single StoreLocation a
   // STORE_MANAGER is scoped to. null for all other roles.
   storeLocationId      String?
-  // Failed-login tracking: count + lockout expiry for brute-force defense.
-  failedLoginCount     Int           @default(0)
-  lockedUntil          DateTime?
   createdAt            DateTime      @default(now())
-  updatedAt            DateTime      @updatedAt
 
   accounts           Account[]
   sessions           Session[]
   auditLogs          AuditLog[]
   verificationTokens VerificationToken[]
-  revokedTokens      RevokedToken[]
   consentRecords     ConsentRecord[]
 
   // GovernanceOps back-relations
@@ -137,11 +128,10 @@ model User {
   consultantEngagements ClientEngagement[] @relation("consultantEngagements")
 
   // External-auditor (read-only) per-framework scopes + authored findings
-  auditorScopes AuditorScope[] @relation("AuditorScopeUser")
-  auditFindings AuditFinding[] @relation("AuditFindingAuthor")
+  auditorScopes AuditorScope[]
+  auditFindings AuditFinding[]
 
   @@index([orgId])
-  @@index([email, lockedUntil])
 }
 
 // ── DPDP consent ledger ──────────────────────────────────────
@@ -205,20 +195,6 @@ model VerificationToken {
   user       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([identifier, token])
-}
-
-
-// JWT revocation blocklist — DB-backed so it survives restarts and works
-// across multiple app instances without Redis.
-model RevokedToken {
-  id        String   @id @default(cuid())
-  jti       String   @unique
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-
-  @@index([expiresAt])
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -365,7 +341,7 @@ enum PolicyType {
   audit_policy
 }
 
-enum AssessmentDomain {
+enum Domain {
   consent
   rights
   breach
@@ -400,21 +376,14 @@ enum AssignmentKind {
 
 // ── Billing ──────────────────────────────────────────────────
 model Plan {
-  id           String  @id @default(cuid())
-  key          PlanKey @unique
-  name         String
-  priceMonthly Int     @default(0) // paise
-  priceAnnual  Int     @default(0)
-  currency     String  @default("INR")
-  seatLimit    Int     @default(1)
-  features     Json // feature flags: { ai:true, governance:true, frameworks:[...], ... }
-  // Razorpay plan ids — set in the Razorpay dashboard after creating the plan
-  // product. Leave null to fall back to one-time orders via /api/billing/subscribe
-  // (the cheaper integration path). When set, subscriptions route through
-  // razorpay.subscriptions.create which enables auto-renewal.
-  razorpayPlanIdMonthly String?
-  razorpayPlanIdAnnual  String?
-
+  id            String         @id @default(cuid())
+  key           PlanKey        @unique
+  name          String
+  priceMonthly  Int            @default(0) // paise
+  priceAnnual   Int            @default(0)
+  currency      String         @default("INR")
+  seatLimit     Int            @default(1)
+  features      Json // feature flags: { ai:true, governance:true, frameworks:[...], ... }
   subscriptions Subscription[]
 }
 
@@ -426,7 +395,7 @@ model Subscription {
   plan                   Plan               @relation(fields: [planKey], references: [key])
   status                 SubscriptionStatus @default(trialing)
   billingCycle           BillingCycle       @default(monthly)
-  seats               Int                @default(1)
+  seatsUsed              Int                @default(1)
   currentPeriodEnd       DateTime?
   // Optional expiry for a manual Super-Admin comp grant: when set and past, the
   // org's paid entitlement auto-lapses to Free. null = perpetual (the default,
@@ -435,18 +404,6 @@ model Subscription {
   compExpiresAt          DateTime?
   razorpaySubscriptionId String?            @unique
   createdAt              DateTime           @default(now())
-}
-
-// Payment webhook idempotency — records every payment.captured so replays
-// (Razorpay retries, duplicate events) are harmless.
-model PaymentEvent {
-  id         String   @id @default(cuid())
-  order_id   String
-  payment_id String   @unique
-  event      String
-  amount     Int
-  notes      Json?
-  createdAt  DateTime @default(now())
 }
 
 // ── Universal Control Library + Framework Engine ─────────────
@@ -658,8 +615,6 @@ model AssessmentItem {
   notes               String?           @db.Text
   aiGenerated         Boolean           @default(false)
   order               Int               @default(0)
-  createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
 
   evidence        Evidence[]
   remediationTask RemediationTask?
@@ -856,12 +811,12 @@ model DataFlowStorage {
 }
 
 model DomainAssessment {
-  id            String           @id @default(cuid())
+  id            String     @id @default(cuid())
   assessmentId  String
-  assessment    Assessment       @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
-  domain        AssessmentDomain
+  assessment    Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  domain        Domain
   responses     Json
-  maturityScore Int              @default(0)
+  maturityScore Int        @default(0)
 
   @@unique([assessmentId, domain])
 }

@@ -100,6 +100,8 @@ export function setCsrfCookie(
     process.env.COOLIFY_URL !== undefined ||
     (reqHeaders?.get("forwarded")?.toLowerCase().includes("proto=https") ??
       false) ||
+    (reqHeaders?.get("x-forwarded-proto")?.toLowerCase().includes("https") ??
+      false) ||
     (reqHeaders?.get("cf-visitor")?.includes('"scheme":"https"') ?? false);
 
   const sameSite: "strict" | "lax" | "none" =

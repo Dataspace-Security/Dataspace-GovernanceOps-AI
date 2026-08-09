@@ -2,11 +2,10 @@
 // and the rule engine. Catalogs are reference lists; they seed as Json on a
 // single Framework-agnostic record set the app can read.
 
-// PlanKey is a Prisma enum defined in schema.prisma but not exported by the
-// generated client when not referenced in a model field. Use inline type.
+import type { PlanKey } from "@prisma/client";
 
 export type PlanSeed = {
-  key: "free" | "starter" | "professional" | "enterprise" | "consultant";
+  key: PlanKey;
   name: string;
   priceMonthly: number; // paise
   priceAnnual: number; // paise
