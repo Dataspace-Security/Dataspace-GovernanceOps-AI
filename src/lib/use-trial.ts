@@ -22,13 +22,13 @@ export function useTrialInfo() {
 
         if (cancelled) return;
 
-        const data = await res.json() as { plan?: PlanInfo };
-        if (!data.plan) return;
+        const plan = (await res.json()) as PlanInfo;
+        if (!plan) return;
 
-        const isTrialingNow = data.plan.status === "trialing";
+        const isTrialingNow = plan.status === "trialing";
 
-        if (isTrialingNow && data.plan.trialEndsAt) {
-          const end = new Date(data.plan.trialEndsAt);
+        if (isTrialingNow && plan.trialEndsAt) {
+          const end = new Date(plan.trialEndsAt);
           const now = new Date();
           const diff = end.getTime() - now.getTime();
           const dayMs = 1000 * 60 * 60 * 24;

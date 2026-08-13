@@ -13,6 +13,7 @@ export interface CheckpointDefinition {
     departments?: string[];
     dataCategories?: string[];
     processingActivities?: string[];
+    thirdPartyTypes?: string[];
     frameworks?: string[];
   };
   guidance?: string;
@@ -435,7 +436,50 @@ export function isCheckpointApplicable(
     return true;
   }
 
-  // Check each scope field independently — ANY overlap in ANY field is sufficient.
+  const scopeMatch = appliesToMatch(checkpoint, scope);
+  const frameworkMatch =
+    hasFrameworks &&
+    checkpoint.appliesTo.frameworks &&
+    checkpoint.appliesTo.frameworks.some(
+      (f) => frameworkIds.some((fid) => fid.toLowerCase() === f.toLowerCase()),
+    );
+
+  // No filters at all — everything applies.
+  if (!hasScope && !hasFrameworks) {
+    return true;
+  }
+
+  // When both scope and framework filters are active, use AND logic
+  // (framework narrows the results). When only one filter is active,
+  // use that single match.
+  if (hasScope && hasFrameworks) return Boolean(scopeMatch && frameworkMatch);
+  if (hasScope) return Boolean(scopeMatch);
+  if (hasFrameworks) return Boolean(frameworkMatch);
+
+  return false;
+}
+
+/**
+ * Returns true if the checkpoint's appliesTo matches the given scope
+ * via OR logic across all scope fields (any overlap in any field).
+ */
+function appliesToMatch(
+  checkpoint: CheckpointDefinition,
+  scope: {
+    departments?: string[];
+    dataCategories?: string[];
+    processingActivities?: string[];
+    thirdPartyTypes?: string[];
+  },
+): boolean {
+  const hasScope =
+    scope.departments?.length ||
+    scope.dataCategories?.length ||
+    scope.processingActivities?.length ||
+    scope.thirdPartyTypes?.length;
+
+  if (!hasScope) return true;
+
   if (
     scope.departments &&
     scope.departments.length > 0 &&
@@ -472,20 +516,9 @@ export function isCheckpointApplicable(
   if (
     scope.thirdPartyTypes &&
     scope.thirdPartyTypes.length > 0 &&
-    checkpoint.appliesTo.frameworks &&
-    checkpoint.appliesTo.frameworks.some(
+    checkpoint.appliesTo.thirdPartyTypes &&
+    checkpoint.appliesTo.thirdPartyTypes.some(
       (t) => scope.thirdPartyTypes!.some((s) => s.toLowerCase() === t.toLowerCase()),
-    )
-  ) {
-    return true;
-  }
-
-  // Framework match — independent of scope (case-insensitive).
-  if (
-    hasFrameworks &&
-    checkpoint.appliesTo.frameworks &&
-    checkpoint.appliesTo.frameworks.some(
-      (f) => frameworkIds.some((fid) => fid.toLowerCase() === f.toLowerCase()),
     )
   ) {
     return true;
