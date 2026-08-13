@@ -33,18 +33,30 @@ export function statusFromEvent(
 
 /**
  * True when a subscription grants paid features RIGHT NOW: an active/trialing
- * status AND, for manual comp grants with an expiry set, not yet past that date.
+ * status AND, for manual comp grants with an expiry set, not yet past that date,
+ * AND, for trial subscriptions, not yet past the trial end date.
  * `compExpiresAt` is null for every normal (Razorpay / perpetual comp) grant, so
  * this only ever lapses a grant a Super Admin deliberately time-boxed.
+ * `trialEndsAt` is null for every non-trial subscription, so this only lapses
+ * signup trials after the 15-day window expires.
  */
 export function grantIsActive(
-  sub: { status: string; compExpiresAt?: Date | string | null },
+  sub: {
+    status: string;
+    compExpiresAt?: Date | string | null;
+    trialEndsAt?: Date | string | null;
+  },
   now: Date,
 ): boolean {
   if (!grantsPaidPlan(sub.status)) return false;
   if (sub.compExpiresAt) {
     const end = new Date(sub.compExpiresAt).getTime();
     if (Number.isFinite(end) && end <= now.getTime()) return false;
+  }
+  // NEW: trial expiry check — a signup trial lapses after trialEndsAt.
+  if (sub.trialEndsAt) {
+    const trialEnd = new Date(sub.trialEndsAt).getTime();
+    if (Number.isFinite(trialEnd) && trialEnd <= now.getTime()) return false;
   }
   return true;
 }

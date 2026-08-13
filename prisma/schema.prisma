@@ -428,6 +428,10 @@ model Subscription {
   billingCycle           BillingCycle       @default(monthly)
   seats               Int                @default(1)
   currentPeriodEnd       DateTime?
+  // 15-day free trial expiry for new signups. null = no trial (existing grants
+  // or Razorpay-activated subscriptions). When set and past, grantIsActive
+  // returns false and the org falls back to Free.
+  trialEndsAt            DateTime?
   // Optional expiry for a manual Super-Admin comp grant: when set and past, the
   // org's paid entitlement auto-lapses to Free. null = perpetual (the default,
   // so existing grants are never affected). Distinct from currentPeriodEnd,

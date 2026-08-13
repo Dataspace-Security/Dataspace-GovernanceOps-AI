@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole, ForbiddenError } from "@/lib/session";
 import { activateSubscription, getOrgPlan } from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
+import { prisma } from "@/lib/prisma";
 
 const schema = z.object({
   planKey: z.enum([
@@ -40,6 +41,14 @@ export async function POST(req: Request) {
     parsed.data.planKey,
     cycle,
   );
+  // Clear stale trialEndsAt on manual plan change so the org doesn't keep
+  // lingering trial status after selecting a paid plan.
+  if (sub.trialEndsAt) {
+    await prisma.subscription.update({
+      where: { id: sub.id },
+      data: { trialEndsAt: null },
+    });
+  }
   await writeAudit(user.id, "billing.change", user.orgId, {
     from: current.key,
     to: parsed.data.planKey,

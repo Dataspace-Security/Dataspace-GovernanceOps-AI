@@ -88,6 +88,21 @@ export async function POST(req: Request) {
       data: { name: data.orgName, billingEmail: email },
     });
 
+    // 15-day free trial: new orgs get a "starter" subscription in trialing status.
+    const trialEndsAt = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000);
+    const starterPlan = await prisma.plan.findUnique({ where: { key: "starter" } });
+    const trialSeats = starterPlan?.seatLimit ?? 5;
+    await tx.subscription.create({
+      data: {
+        orgId: org.id,
+        planKey: "starter",
+        status: "trialing",
+        billingCycle: "monthly",
+        seats: trialSeats,
+        trialEndsAt,
+      },
+    });
+
     return tx.user.create({
       data: {
         name: data.name,

@@ -58,6 +58,23 @@ x-app: &app-base
     - app-net
   logging: *default-logging
 
+# ── Migration base (shared build) ──────────────────────────
+# Uses the Dockerfile "builder" stage which has prisma CLI, schema, and
+# migrations installed. Runs migrate-and-grant.mjs which:
+#   1. prisma migrate deploy  — apply committed migration files
+#   2. prisma db push         — sync any remaining schema drift (additive-only)
+#   3. GRANT privileges       — ensure app user has DML on all tables
+x-migrate: &migrate-base
+  build:
+    context: .
+    dockerfile: Dockerfile
+    target: builder
+  working_dir: /app
+  entrypoint: ["node", "scripts/migrate-and-grant.mjs"]
+  networks:
+    - app-net
+  logging: *default-logging
+
 # ══════════════════════════════════════════════════════════
 #  SERVICES
 # ══════════════════════════════════════════════════════════
@@ -115,23 +132,6 @@ services:
       retries: 10
       start_period: 30s
     profiles: ["production"]
-
-  # ── Migration base (shared build) ────────────────────────
-  # Uses the Dockerfile "builder" stage which has prisma CLI, schema, and
-  # migrations installed. Runs migrate-and-grant.mjs which:
-  #   1. prisma migrate deploy  — apply committed migration files
-  #   2. prisma db push         — sync any remaining schema drift (additive-only)
-  #   3. GRANT privileges       — ensure app user has DML on all tables
-  x-migrate: &migrate-base
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: builder
-    working_dir: /app
-    entrypoint: ["node", "scripts/migrate-and-grant.mjs"]
-    networks:
-      - app-net
-    logging: *default-logging
 
   # ── Migration runner — default profile ───────────────────
   # Usage: docker compose --profile migrate run --rm migrate

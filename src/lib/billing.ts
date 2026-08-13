@@ -34,11 +34,12 @@ export type ResolvedPlan = {
   key: PlanKey;
   name: string;
   features: PlanFeatures;
-  status: string; // active | trialing | free
+  status: string; // active | trialing | free | past_due
   billingCycle: string | null;
   seatLimit: number;
   seats: number;
   currentPeriodEnd: Date | null;
+  trialEndsAt: Date | null;
 };
 
 /** Boolean features that gate a paid module, and the lowest plan that unlocks them. */
@@ -72,6 +73,7 @@ export async function getOrgPlan(orgId: string): Promise<ResolvedPlan> {
       seatLimit: sub.plan.seatLimit,
       seats: sub.seats,
       currentPeriodEnd: sub.currentPeriodEnd,
+      trialEndsAt: sub.trialEndsAt,
     };
   }
 
@@ -87,6 +89,7 @@ export async function getOrgPlan(orgId: string): Promise<ResolvedPlan> {
     seatLimit: free?.seatLimit ?? 2,
     seats: sub?.seats ?? 0,
     currentPeriodEnd: null,
+    trialEndsAt: null,
   };
 }
 
@@ -132,7 +135,7 @@ export async function activateSubscription(
   planKey: PlanKey,
   billingCycle: "monthly" | "annual",
   razorpaySubscriptionId?: string,
-  opts?: { compExpiresAt?: Date | null },
+  opts?: { compExpiresAt?: Date | null; trialEndsAt?: Date | null },
 ) {
   const end = new Date();
   if (billingCycle === "annual") end.setFullYear(end.getFullYear() + 1);
@@ -145,6 +148,13 @@ export async function activateSubscription(
       ? { compExpiresAt: opts.compExpiresAt }
       : {};
 
+  // Only touch trialEndsAt when the caller explicitly passes it (signup flow).
+  // Razorpay/webhook callers omit opts, so the field remains null.
+  const trialEndsAt =
+    opts && "trialEndsAt" in opts
+      ? { trialEndsAt: opts.trialEndsAt }
+      : {};
+
   return prisma.subscription.upsert({
     where: { orgId },
     update: {
@@ -153,6 +163,7 @@ export async function activateSubscription(
       status: "active",
       currentPeriodEnd: end,
       ...comp,
+      ...trialEndsAt,
       ...(razorpaySubscriptionId ? { razorpaySubscriptionId } : {}),
     },
     create: {
@@ -162,6 +173,7 @@ export async function activateSubscription(
       status: "active",
       currentPeriodEnd: end,
       ...comp,
+      ...trialEndsAt,
       razorpaySubscriptionId,
     },
   });

@@ -52,11 +52,23 @@ function MicrosoftIcon({ className }: { className?: string }) {
   );
 }
 
+// Auth.js bounces a failed sign-in back here as ?error=<AuthError.type>.
+// Types it does not consider client-safe (a failed OAuth token exchange, an
+// adapter fault) arrive masked as "Configuration", so anything unmapped falls
+// back to a generic message — the real cause is only ever in the server log.
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  OAuthAccountNotLinked: "errorAccountNotLinked",
+  AccountNotLinked: "errorAccountNotLinked",
+  OAuthCallbackError: "errorOAuthCallback",
+  AccessDenied: "errorAccessDenied",
+};
+
 function LoginInner() {
   const t = useTranslations("Auth");
   const router = useRouter();
   const params = useSearchParams();
   const verified = params.get("verified");
+  const authError = params.get("error");
   // Prefill from ?email= (e.g. redirected here from signup when the account
   // already exists) so the user only needs to enter their password.
   const { data: session } = useSession();
@@ -109,6 +121,11 @@ function LoginInner() {
         {verified === "invalid" && (
           <p className="bg-danger/15 text-danger mt-4 rounded-md px-3 py-2 text-sm">
             {t("verifiedInvalid")}
+          </p>
+        )}
+        {authError && (
+          <p className="bg-danger/15 text-danger mt-4 rounded-md px-3 py-2 text-sm">
+            {t(AUTH_ERROR_MESSAGES[authError] ?? "errorGeneric")}
           </p>
         )}
 

@@ -27,6 +27,11 @@ type CurrentVM = {
   currentPeriodEnd: string | null;
   features: PlanFeatures;
 };
+type TrialInfoVM = {
+  isTrialing: boolean;
+  daysRemaining: number | null;
+  expired: boolean;
+};
 function featureList(f: PlanFeatures): string[] {
   const out: string[] = [];
   out.push(
@@ -50,9 +55,11 @@ function featureList(f: PlanFeatures): string[] {
 export function BillingPortal({
   current,
   plans,
+  trialInfo,
 }: {
   current: CurrentVM | null;
   plans: PlanVM[];
+  trialInfo?: TrialInfoVM;
 }) {
   const router = useRouter();
   const [cycle, setCycle] = useState<"monthly" | "annual">(
@@ -122,7 +129,18 @@ export function BillingPortal({
 
   return (
     <div className="mt-8 space-y-8">
-      {/* Current plan */}
+      {/* Trial countdown / expired notice */}
+      {trialInfo && trialInfo.isTrialing && trialInfo.daysRemaining !== null && trialInfo.daysRemaining > 0 && (
+        <div className="bg-primary/10 border-primary/30 rounded-card border p-4 text-sm">
+          <strong>Free trial:</strong> {trialInfo.daysRemaining} day{trialInfo.daysRemaining === 1 ? "" : "s"} remaining — choose a plan before your trial ends to keep access.
+        </div>
+      )}
+      {/* Trial expired notice — shows when the org had a trial that lapsed */}
+      {trialInfo && trialInfo.expired && (
+        <div className="bg-destructive/10 border-destructive/30 rounded-card border p-4 text-sm text-destructive">
+          <strong>Trial expired — on Free plan.</strong> Choose a plan below to unlock full access.
+        </div>
+      )}
       {current && (
         <Card className="border-primary/30 bg-accent/30">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -231,6 +249,57 @@ export function BillingPortal({
             </Card>
           );
         })}
+      </div>
+
+      {/* Plan comparison */}
+      <div>
+        <h2 className="mb-3 text-lg font-bold">Plan comparison</h2>
+        <div className="border-border bg-card overflow-x-auto rounded-card border">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-border border-b">
+                <th className="p-3 text-left font-semibold">Feature</th>
+                {plans.map((p) => (
+                  <th key={p.key} className="p-3 text-left font-semibold">
+                    {p.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-border border-b">
+                <td className="p-3 font-medium">Assessments</td>
+                {plans.map((p) => (
+                  <td key={p.key} className="p-3">
+                    {p.features.assessments === "unlimited"
+                      ? "Unlimited"
+                      : p.features.assessments ?? 1}
+                  </td>
+                ))}
+              </tr>
+              {[
+                { key: "ai", label: "AI Copilot" },
+                { key: "governance", label: "Governance modules" },
+                { key: "frameworkAddOns", label: "Framework add-ons" },
+                { key: "approvals", label: "Approval workflows" },
+                { key: "sso", label: "SSO" },
+                { key: "branding", label: "Custom branding" },
+                { key: "whiteLabel", label: "White-label" },
+                { key: "multiClient", label: "Multi-client" },
+                { key: "consultant", label: "Consultant workspace" },
+              ].map((row) => (
+                <tr key={row.key} className="border-border border-b last:border-0">
+                  <td className="p-3 font-medium">{row.label}</td>
+                  {plans.map((p) => (
+                    <td key={p.key} className="p-3">
+                      {p.features[row.key as keyof PlanFeatures] ? "✓" : "—"}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

@@ -102,3 +102,43 @@ export type ActionPlanEntry = {
   dueInDays: number;
   blocked: boolean;
 };
+
+export type RemediationPriority = "critical" | "high" | "medium" | "low";
+export type RemediationStatus =
+  | "pending"
+  | "in_progress"
+  | "completed"
+  | "overdue";
+
+export interface RemediationItem {
+  id: string;
+  title: string;
+  description: string;
+  priority: RemediationPriority;
+  status: RemediationStatus;
+  dueDate: Date | null;
+  effort: number; // story points
+  linkedRiskId?: string;
+  category: string;
+  assignee?: string;
+  createdAt: Date;
+}
+
+export interface RemediationScore {
+  total: number;
+  completed: number;
+  inProgress: number;
+  pending: number;
+  overdue: number;
+  completionPercentage: number;
+  totalEffort: number;
+  completedEffort: number;
+  byPriority: Record<RemediationPriority, number>;
+  byCategory: Record<string, number>;
+  criticalRemaining: number;
+  nextDeadline: Date | null;
+}
+
+export interface PrioritizedRemediation extends RemediationItem {
+  score: number; // lower = higher priority
+}
