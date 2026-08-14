@@ -21,11 +21,6 @@ export type PlanFeatures = {
   branding?: boolean;
   whiteLabel?: boolean;
   multiClient?: boolean;
-  consultant?: boolean;
-  /**
-   * Multi-entity (Option B) — number of franchise sub-tenant orgs a brand's
-   * designated DPO may oversee from the Group cockpit. 0/absent = feature off.
-   */
   managedEntities?: number;
   reports?: string[];
 };
@@ -52,8 +47,6 @@ export const FEATURE_MIN_PLAN: Record<string, PlanKey> = {
   monitoring: "enterprise",
   sso: "enterprise",
   branding: "enterprise",
-  whiteLabel: "consultant",
-  multiClient: "consultant",
 };
 
 /** Resolve the org's effective plan (falls back to Free). */

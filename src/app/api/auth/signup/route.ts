@@ -88,18 +88,16 @@ export async function POST(req: Request) {
       data: { name: data.orgName, billingEmail: email },
     });
 
-    // 15-day free trial: new orgs get a "starter" subscription in trialing status.
-    const trialEndsAt = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000);
-    const starterPlan = await prisma.plan.findUnique({ where: { key: "starter" } });
-    const trialSeats = starterPlan?.seatLimit ?? 5;
+    // New orgs start on Free — no automatic trial. Users can upgrade or start
+    // a 15-day Pro trial from /billing when they're ready.
+    const starterPlan = await prisma.plan.findUnique({ where: { key: "free" } });
     await tx.subscription.create({
       data: {
         orgId: org.id,
-        planKey: "starter",
-        status: "trialing",
+        planKey: "free",
+        status: "active",
         billingCycle: "monthly",
-        seats: trialSeats,
-        trialEndsAt,
+        seats: starterPlan?.seatLimit ?? 2,
       },
     });
 

@@ -6,7 +6,7 @@
 // generated client when not referenced in a model field. Use inline type.
 
 export type PlanSeed = {
-  key: "free" | "starter" | "professional" | "enterprise" | "consultant";
+  key: "free" | "starter" | "professional" | "enterprise";
   name: string;
   priceMonthly: number; // paise
   priceAnnual: number; // paise
@@ -86,32 +86,6 @@ export const PLANS: PlanSeed[] = [
       managedEntities: 250,
       reports: ["pdf", "xlsx", "docx"],
       consultant: false,
-    },
-  },
-  {
-    key: "consultant",
-    name: "Consultant / Partner",
-    priceMonthly: 0, // custom / sales-led
-    priceAnnual: 0,
-    seatLimit: 1000,
-    features: {
-      assessments: "unlimited",
-      // SEBI CSCRF is a separate product — sold a-la-carte via FrameworkEntitlement, never bundled with a DPDP plan.
-      frameworks: ["dpdp"],
-      frameworkAddOns: true,
-      ai: true,
-      governance: true,
-      approvals: true,
-      // Partner tier is a superset of Enterprise — include every Enterprise
-      // capability so it sits at the top of the free ⊂ … ⊂ consultant chain.
-      dpoCopilot: true,
-      monitoring: true,
-      sso: true,
-      branding: true,
-      whiteLabel: true,
-      multiClient: true,
-      reports: ["pdf", "xlsx", "docx"],
-      consultant: true,
     },
   },
 ];

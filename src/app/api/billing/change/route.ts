@@ -11,7 +11,6 @@ const schema = z.object({
     "starter",
     "professional",
     "enterprise",
-    "consultant",
   ]),
 });
 

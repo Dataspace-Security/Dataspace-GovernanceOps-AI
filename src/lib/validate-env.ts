@@ -25,6 +25,13 @@ const WARN_IN_PROD = [
   "RAZORPAY_KEY_ID",
   "RAZORPAY_KEY_SECRET",
   "RAZORPAY_WEBHOOK_SECRET",
+  "CASHFREE_APP_ID",
+  "CASHFREE_SECRET_KEY",
+  "CASHFREE_WEBHOOK_SECRET",
+  "PHONEPE_CLIENT_ID",
+  "PHONEPE_CLIENT_SECRET",
+  "PHONEPE_WEBHOOK_SECRET",
+  "PAYMENT_PROVIDER",
 ] as const;
 
 // Detect placeholder / example values that look real but aren't.

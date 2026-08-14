@@ -11,6 +11,7 @@ type PlanInfo = {
 export function useTrialInfo() {
   const [isTrialing, setIsTrialing] = useState(false);
   const [daysRemaining, setDaysRemaining] = useState<number | null>(null);
+  const [planKey, setPlanKey] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -24,6 +25,8 @@ export function useTrialInfo() {
 
         const plan = (await res.json()) as PlanInfo;
         if (!plan) return;
+
+        setPlanKey(plan.key);
 
         const isTrialingNow = plan.status === "trialing";
 
@@ -53,5 +56,5 @@ export function useTrialInfo() {
     };
   }, []);
 
-  return { isTrialing, daysRemaining };
+  return { isTrialing, daysRemaining, planKey };
 }

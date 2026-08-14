@@ -2,23 +2,25 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
-import { paymentsEnabled } from "@/lib/razorpay";
-import { createOrder } from "@/lib/razorpay";
 import { activateSubscription } from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
+import { getActiveProvider, getAvailableProviders, getProvider } from "@/lib/payments";
 
 const schema = z.object({
-  planKey: z.enum(["free", "starter", "professional", "enterprise"]),
+  planKey: z.enum(["starter", "professional", "enterprise"]),
   billingCycle: z.enum(["monthly", "annual"]).default("monthly"),
+  provider: z.enum(["razorpay", "cashfree", "phonepe"]).optional(),
 });
 
 /**
  * POST /api/billing/subscribe
  *
  * Flow:
- * 1. When payments are enabled + plan price > 0 → create a Razorpay order,
- *    return order id + public key so the client can open Checkout.
- * 2. Otherwise (no keys, or plan is free) → dev-activate immediately.
+ * 1. Pick a payment provider (request body > env var default > razorpay).
+ * 2. If the provider is enabled and plan price > 0 → create an order via
+ *    the provider adapter, return order data + provider key so the client
+ *    can open the matching checkout.
+ * 3. Otherwise (no keys, or plan is free) → dev-activate immediately.
  */
 export async function POST(req: Request) {
   const user = await requireRole("ADMIN");
@@ -29,7 +31,7 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid request" }, { status: 422 });
   }
-  const { planKey, billingCycle } = parsed.data;
+  const { planKey, billingCycle, provider: requestedProvider } = parsed.data;
 
   const plan = await prisma.plan.findUnique({ where: { key: planKey } });
   if (!plan) {
@@ -39,11 +41,28 @@ export async function POST(req: Request) {
   const price =
     billingCycle === "annual" ? plan.priceAnnual : plan.priceMonthly;
 
-  // When Razorpay is configured and the plan is paid, create an order for
-  // the Checkout widget to consume.
-  if (paymentsEnabled && price > 0) {
+  // Decide which provider to use: request override > active provider.
+  const active = getActiveProvider();
+  const providerKey = requestedProvider ?? active;
+  const available = getAvailableProviders().find((p) => p.key === providerKey);
+  const isAvailable = available?.enabled ?? false;
+
+  // When provider is configured and the plan is paid, create an order.
+  if (isAvailable && price > 0) {
     const receipt = `sub_${planKey}_${billingCycle}_${Date.now()}`;
-    const order = await createOrder({
+    const adapter = await getProvider(providerKey);
+
+    // Look up billing contact for the order's customer details.
+    const org = await prisma.organization.findUnique({
+      where: { id: user.orgId },
+      select: { billingEmail: true, name: true },
+    });
+    const userRow = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { name: true, email: true },
+    });
+
+    const order = await adapter.createOrder({
       amount: price,
       receipt,
       notes: {
@@ -51,17 +70,26 @@ export async function POST(req: Request) {
         planKey,
         billingCycle,
       },
+      customer: {
+        id: user.orgId,
+        name: userRow?.name ?? org?.name ?? "Customer",
+        email: org?.billingEmail ?? userRow?.email ?? "",
+      },
     });
+
     await writeAudit(user.id, "billing.order_created", user.orgId, {
       planKey,
       billingCycle,
-      orderId: order.id,
+      provider: providerKey,
+      orderId: order.orderId,
     });
+
     return NextResponse.json({
-      orderId: order.id,
+      orderId: order.orderId,
       amount: order.amount,
       currency: order.currency,
-      key: order.keyId,
+      provider: providerKey,
+      checkoutData: order.checkoutData,
       planKey,
       billingCycle,
       devActivated: false,
@@ -73,6 +101,12 @@ export async function POST(req: Request) {
   await writeAudit(user.id, "billing.dev_activated", user.orgId, {
     planKey,
     billingCycle,
+    provider: providerKey,
   });
-  return NextResponse.json({ planKey, billingCycle, devActivated: true });
+  return NextResponse.json({
+    planKey,
+    billingCycle,
+    provider: providerKey,
+    devActivated: true,
+  });
 }

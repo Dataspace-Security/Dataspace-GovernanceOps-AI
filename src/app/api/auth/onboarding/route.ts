@@ -51,6 +51,7 @@ export async function POST(req: Request) {
       where: { id: session.user.id },
       data: {
         orgId: org.id,
+        role: "ADMIN",
         ...(name && name.trim() ? { name: name.trim() } : {}),
       },
       select: { id: true, name: true, email: true, role: true, orgId: true },

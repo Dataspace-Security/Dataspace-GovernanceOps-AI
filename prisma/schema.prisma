@@ -261,7 +261,6 @@ enum PlanKey {
   starter
   professional
   enterprise
-  consultant
 }
 
 enum SubscriptionStatus {
