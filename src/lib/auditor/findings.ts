@@ -1,31 +1,13 @@
+import "server-only";
+
 import { prisma } from "@/lib/prisma";
+import { AuditFindingView } from "./findings-types";
 
 /**
  * Audit findings — the one write path an external auditor has. Severities and
  * statuses are validated here (and in the API zod schema). Findings are authored
  * by the auditor and visible read-only to the org.
  */
-
-export const FINDING_SEVERITIES = ["low", "medium", "high"] as const;
-export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
-
-export const FINDING_STATUSES = ["open", "acknowledged", "resolved"] as const;
-export type FindingStatus = (typeof FINDING_STATUSES)[number];
-
-export type AuditFindingView = {
-  id: string;
-  framework: string;
-  controlCode: string | null;
-  severity: string;
-  status: string;
-  title: string;
-  detail: string;
-  authorName: string;
-  authorId: string;
-  mine: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-};
 
 /** Findings for an org + framework, newest first; `mine` flags the viewer's. */
 export async function listFindings(

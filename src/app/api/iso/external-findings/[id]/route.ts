@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireOrg } from "@/lib/compliance/tenant";
 import { hasFrameworkEntitlement } from "@/lib/entitlements";
-import { FINDING_STATUSES } from "@/lib/auditor/findings";
+import { FINDING_STATUSES } from "@/lib/auditor/findings-types";
 import { writeAudit } from "@/lib/audit";
 
 const patchSchema = z.object({

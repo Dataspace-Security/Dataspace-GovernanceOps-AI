@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { authorizeAuditorFramework } from "@/lib/auditor";
-import { FINDING_SEVERITIES } from "@/lib/auditor/findings";
+import { FINDING_SEVERITIES } from "@/lib/auditor/findings-types";
 import { writeAudit } from "@/lib/audit";
 
 const createSchema = z.object({

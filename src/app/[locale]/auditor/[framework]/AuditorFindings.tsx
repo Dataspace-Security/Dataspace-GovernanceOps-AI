@@ -7,7 +7,7 @@ import {
   FINDING_SEVERITIES,
   FINDING_STATUSES,
   type AuditFindingView,
-} from "@/lib/auditor/findings";
+} from "@/lib/auditor/findings-types";
 import { Plus, Trash2, Pencil } from "lucide-react";
 import { csrfHeaders } from "@/lib/csrf";
 
