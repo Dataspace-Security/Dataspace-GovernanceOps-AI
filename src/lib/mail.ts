@@ -136,16 +136,28 @@ export function verificationEmail(link: string) {
 export function invitationEmail(
   name: string,
   orgName: string,
-  signupLink: string,
+  link: string,
+  inviterName?: string,
 ) {
-  return {
-    subject: `You've been invited to ${orgName} on Dataspace GovernanceOps AI`,
-    html: `<p>Hi ${escapeHtml(name)},</p>
-<p>You have been added to <strong>${escapeHtml(orgName)}</strong> on Dataspace GovernanceOps AI.</p>
-<p>Use the link below to set up your account:</p>
-<p><a href="${signupLink}">Accept invitation</a></p>
-<p>This link expires in 7 days. If you were not expecting this invitation, you can safely ignore this email.</p>`,
-  };
+  const inviter = inviterName
+    ? `${inviterName} has invited you`
+    : "You have been invited";
+  const subject = `${orgName} — ${inviter} to join`;
+  const html = `<!DOCTYPE html>
+<html>
+<body style="font-family: system-ui, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #1a1a1a;">
+  <h2>You're invited to ${escapeHtml(orgName)}</h2>
+  <p>Hi ${escapeHtml(name)},</p>
+  <p>${escapeHtml(inviter)} to join <strong>${escapeHtml(orgName)}</strong> on Dataspace GovernanceOps AI.</p>
+  <p style="margin: 32px 0;">
+    <a href="${link}" style="background: #2563eb; color: #fff; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: 600;">
+      Accept Invitation
+    </a>
+  </p>
+  <p style="color: #666; font-size: 14px;">This link expires in 7 days. If you didn't expect this invitation, you can ignore this email.</p>
+</body>
+</html>`;
+  return { subject, html };
 }
 
 /** Payment receipt for a subscription plan purchase. */

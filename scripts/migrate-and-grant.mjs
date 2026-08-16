@@ -10,7 +10,13 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, writeFileSync, unlinkSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+  unlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -35,7 +41,21 @@ function run(args, env = {}, timeoutMs = 120000) {
   });
 }
 
-function runSql(sql, label, timeoutMs = 30000) {
+function runQuiet(args, env = {}, timeoutMs = 30000) {
+  execFileSync(process.execPath, [...PRISMA, ...args], {
+    stdio: "pipe",
+    timeout: timeoutMs,
+    env: { ...process.env, ...env },
+  });
+}
+
+// Every caller is a fixup for a database built by the older migration history.
+// Steps 5 and 6 hand-build tables whose shape predates the current
+// schema.prisma -- the PaymentEvent they create has paymentId/razorpayEventId/
+// type where the schema now has payment_id/order_id/event -- so running them
+// against a database that already matches the schema corrupts it.
+function repairSql(sql, label, timeoutMs = 30000) {
+  if (SKIP_REPAIRS) return;
   const tmp = join(tmpdir(), `migrate-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.sql`);
   writeFileSync(tmp, sql);
   try {
@@ -48,28 +68,133 @@ function runSql(sql, label, timeoutMs = 30000) {
   }
 }
 
+// Absence of _prisma_migrations means the database has never been bootstrapped.
+// The committed history cannot build the schema from zero -- migration
+// 20260724000000 uses an enum value no earlier migration creates, and
+// ALTER TYPE ADD VALUE cannot be used in the transaction that adds it -- so a
+// fresh database is built from schema.prisma instead.
+function isFreshDatabase() {
+  const tmp = join(tmpdir(), `probe-${Date.now()}.sql`);
+  writeFileSync(tmp, 'SELECT 1 FROM "_prisma_migrations" LIMIT 1;');
+  try {
+    runQuiet(["db", "execute", "--file", tmp, ...SCHEMA], { DATABASE_URL: MIGRATION_URL }, 20000);
+    return false;
+  } catch {
+    return true;
+  } finally {
+    try { unlinkSync(tmp); } catch {}
+  }
+}
+
+// Exit code 0 means the live database already has the shape schema.prisma
+// describes. Anything else (a real difference, or an error we cannot classify)
+// falls back to running the repairs, which is the historical behaviour.
+function matchesSchema() {
+  try {
+    runQuiet(
+      [
+        "migrate",
+        "diff",
+        "--from-schema-datasource",
+        "prisma/schema.prisma",
+        "--to-schema-datamodel",
+        "prisma/schema.prisma",
+        "--exit-code",
+      ],
+      { DATABASE_URL: MIGRATION_URL },
+      60000,
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function migrationNames() {
+  if (!existsSync("prisma/migrations")) return [];
+  return readdirSync("prisma/migrations", { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+}
+
+// Read straight from schema.prisma so this can never drift out of sync with it.
+function enumsFromSchema() {
+  const src = readFileSync("prisma/schema.prisma", "utf8");
+  const out = {};
+  for (const [, name, body] of src.matchAll(/enum\s+(\w+)\s*\{([^}]*)\}/g)) {
+    out[name] = body
+      .split("\n")
+      .map((line) => line.replace(/\/\/.*$/, "").trim())
+      .filter(Boolean);
+  }
+  return out;
+}
+
+// =====================================================================
+// Step 0: Bootstrap an empty database straight from schema.prisma
+// =====================================================================
+const FRESH = isFreshDatabase();
+
+if (FRESH) {
+  console.log("\n[migrate] Step 0 - empty database, building schema from schema.prisma");
+  try {
+    run(
+      ["db", "push", "--accept-data-loss", "--skip-generate", ...SCHEMA],
+      { DATABASE_URL: MIGRATION_URL },
+      180000,
+    );
+  } catch (err) {
+    console.error("[migrate] FATAL: initial db push failed.", err.message || err);
+    process.exit(1);
+  }
+  for (const name of migrationNames()) {
+    try {
+      runQuiet(["migrate", "resolve", "--applied", name, ...SCHEMA], { DATABASE_URL: MIGRATION_URL });
+      console.log(`[migrate] recorded as applied: ${name}`);
+    } catch (err) {
+      console.warn(`[migrate] WARN: could not record ${name} -- ${err.message || err}`);
+    }
+  }
+}
+
+const SKIP_REPAIRS = matchesSchema();
+console.log(
+  SKIP_REPAIRS
+    ? "[migrate] Database matches schema.prisma - skipping legacy repair steps"
+    : "[migrate] Database predates current schema.prisma - repair steps enabled",
+);
+
 // =====================================================================
 // Step 1: Sync enums by ADD VALUE (idempotent)
 // =====================================================================
 console.log("\n[migrate] Step 1/8 - sync enum values");
 
-const ENUMS_TO_ADD = {
-  EvidenceStatus: ["uploaded"],
-  MaturityLevel: ["L1_ad_hoc", "L2_developing", "L3_managed", "L4_measured", "L5_optimized"],
-  RiskRating:    ["low", "med", "high"],
-  IncidentStatus: ["open", "investigating", "contained", "resolved", "closed"],
-  AssignmentKind: ["assessment", "task"],
-  RemediationStatus: ["open", "in_progress", "blocked", "closed"],
-};
+// Enum types whose values have drifted across releases. Only the names are
+// listed here -- the values are read from schema.prisma, because adding a value
+// the schema does not declare makes the db push in Step 4 fail trying to drop it.
+const ENUMS_TO_SYNC = [
+  "EvidenceStatus",
+  "MaturityLevel",
+  "RiskRating",
+  "IncidentStatus",
+  "AssignmentKind",
+  "RemediationStatus",
+];
 
-for (const [typeName, values] of Object.entries(ENUMS_TO_ADD)) {
-  for (const v of values) {
-    runSql(
-      `ALTER TYPE "${typeName}" ADD VALUE IF NOT EXISTS '${v}';`,
-      `${typeName}.add ${v}`,
-      15000,
-    );
+const schemaEnums = enumsFromSchema();
+
+for (const typeName of ENUMS_TO_SYNC) {
+  const values = schemaEnums[typeName];
+  if (!values || values.length === 0) {
+    console.warn(`[migrate] WARN: ${typeName} not found in schema.prisma -- skipping`);
+    continue;
   }
+  repairSql(
+    values.map((v) => `ALTER TYPE "${typeName}" ADD VALUE IF NOT EXISTS '${v}';`).join("\n"),
+    `${typeName}.sync [${values.join(", ")}]`,
+    15000,
+  );
 }
 
 // =====================================================================
@@ -77,7 +202,7 @@ for (const [typeName, values] of Object.entries(ENUMS_TO_ADD)) {
 // =====================================================================
 console.log("\n[migrate] Step 2/8 - fix index/constraint conflicts");
 
-runSql(
+repairSql(
   `ALTER TABLE "RegulatoryUpdateAck" DROP CONSTRAINT IF EXISTS "uq_regack_org_update";
    CREATE UNIQUE INDEX IF NOT EXISTS "uq_regack_org_update" ON "RegulatoryUpdateAck"("orgId", "regulatoryUpdateId");`,
   "RegulatoryUpdateAck.fix constraint/index conflict",
@@ -115,40 +240,39 @@ try {
 // =====================================================================
 console.log("\n[migrate] Step 5/8 - column additions and fixes (after db push)");
 
-runSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "departments" TEXT[];', "AssessmentScope.departments");
-runSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "dataCategories" TEXT[];', "AssessmentScope.dataCategories");
-runSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "processingActivities" TEXT[];', "AssessmentScope.processingActivities");
-runSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "thirdPartyTypes" TEXT[];', "AssessmentScope.thirdPartyTypes");
+repairSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "departments" TEXT[];', "AssessmentScope.departments");
+repairSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "dataCategories" TEXT[];', "AssessmentScope.dataCategories");
+repairSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "processingActivities" TEXT[];', "AssessmentScope.processingActivities");
+repairSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "thirdPartyTypes" TEXT[];', "AssessmentScope.thirdPartyTypes");
 
-runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "orgId" TEXT NOT NULL DEFAULT \'\';', "RemediationTask.orgId");
-runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "title" TEXT NOT NULL DEFAULT \'Untitled\';', "RemediationTask.title");
-runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "description" TEXT;', "RemediationTask.description");
-runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "closedAt" TIMESTAMP;', "RemediationTask.closedAt");
-runSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "evidenceId" TEXT;', "RemediationTask.evidenceId");
-runSql('ALTER TABLE "RemediationTask" ALTER COLUMN "orgId" DROP DEFAULT;', "RemediationTask.orgId drop default");
-runSql('ALTER TABLE "RemediationTask" ALTER COLUMN "title" DROP DEFAULT;', "RemediationTask.title drop default");
-runSql('ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "ownerUserId";', "RemediationTask.drop ownerUserId");
-runSql('ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "note";', "RemediationTask.drop note");
+repairSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "orgId" TEXT NOT NULL DEFAULT \'\';', "RemediationTask.orgId");
+repairSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "title" TEXT NOT NULL DEFAULT \'Untitled\';', "RemediationTask.title");
+repairSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "description" TEXT;', "RemediationTask.description");
+repairSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "closedAt" TIMESTAMP;', "RemediationTask.closedAt");
+repairSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "evidenceId" TEXT;', "RemediationTask.evidenceId");
+repairSql('ALTER TABLE "RemediationTask" ALTER COLUMN "orgId" DROP DEFAULT;', "RemediationTask.orgId drop default");
+repairSql('ALTER TABLE "RemediationTask" ALTER COLUMN "title" DROP DEFAULT;', "RemediationTask.title drop default");
+repairSql('ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "ownerUserId";', "RemediationTask.drop ownerUserId");
+repairSql('ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "note";', "RemediationTask.drop note");
 
-runSql('ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "termsAcceptedAt" TIMESTAMP;', "User.termsAcceptedAt");
+repairSql('ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "termsAcceptedAt" TIMESTAMP;', "User.termsAcceptedAt");
 
-// Drop the old "seats" column if it exists (was renamed to seatsUsed)
-runSql('ALTER TABLE "Subscription" DROP COLUMN IF EXISTS "seats";', "Subscription.drop seats");
-runSql("ALTER TABLE \"Subscription\" ADD COLUMN IF NOT EXISTS \"billingCycle\" TEXT DEFAULT 'monthly';", "Subscription.billingCycle");
-runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "compExpiresAt" TIMESTAMP;', "Subscription.compExpiresAt");
-runSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "razorpaySubscriptionId" TEXT;', "Subscription.razorpaySubscriptionId");
+repairSql('ALTER TABLE "Subscription" DROP COLUMN IF EXISTS "seatsUsed";', "Subscription.drop seatsUsed");
+repairSql("ALTER TABLE \"Subscription\" ADD COLUMN IF NOT EXISTS \"billingCycle\" TEXT DEFAULT 'monthly';", "Subscription.billingCycle");
+repairSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "compExpiresAt" TIMESTAMP;', "Subscription.compExpiresAt");
+repairSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "razorpaySubscriptionId" TEXT;', "Subscription.razorpaySubscriptionId");
 
-runSql('ALTER TABLE "Payment" ADD COLUMN IF NOT EXISTS "paymentEventId" TEXT;', "Payment.paymentEventId");
+repairSql('ALTER TABLE "Payment" ADD COLUMN IF NOT EXISTS "paymentEventId" TEXT;', "Payment.paymentEventId");
 
-runSql('ALTER TABLE "RegulatoryUpdateAck" DROP COLUMN IF EXISTS "regulatoryUpdateId";', "RegulatoryUpdateAck.drop regulatoryUpdateId");
+repairSql('ALTER TABLE "RegulatoryUpdateAck" DROP COLUMN IF EXISTS "regulatoryUpdateId";', "RegulatoryUpdateAck.drop regulatoryUpdateId");
 
 // =====================================================================
 // Step 6: Create tables that need fresh shape
 // =====================================================================
 console.log("\n[migrate] Step 6/8 - creating tables with correct shape");
 
-runSql('DROP TABLE IF EXISTS "ConsultantLicense" CASCADE;', "ConsultantLicense.drop");
-runSql(
+repairSql('DROP TABLE IF EXISTS "ConsultantLicense" CASCADE;', "ConsultantLicense.drop");
+repairSql(
   `CREATE TABLE "ConsultantLicense" (
     "id" TEXT NOT NULL DEFAULT gen_random_uuid()::text,
     "consultantUserId" TEXT NOT NULL,
@@ -162,8 +286,8 @@ runSql(
   "ConsultantLicense.create",
 );
 
-runSql('DROP TABLE IF EXISTS "TaskAssignment" CASCADE;', "TaskAssignment.drop");
-runSql(
+repairSql('DROP TABLE IF EXISTS "TaskAssignment" CASCADE;', "TaskAssignment.drop");
+repairSql(
   `CREATE TABLE "TaskAssignment" (
     id TEXT NOT NULL DEFAULT gen_random_uuid()::text,
     "orgId" TEXT NOT NULL,
@@ -180,8 +304,8 @@ runSql(
   "TaskAssignment.create",
 );
 
-runSql('DROP TABLE IF EXISTS "PaymentEvent" CASCADE;', "PaymentEvent.drop");
-runSql(
+repairSql('DROP TABLE IF EXISTS "PaymentEvent" CASCADE;', "PaymentEvent.drop");
+repairSql(
   `CREATE TABLE "PaymentEvent" (
     id TEXT NOT NULL DEFAULT gen_random_uuid()::text,
     "paymentId" TEXT NOT NULL,
@@ -198,7 +322,7 @@ runSql(
   "PaymentEvent.create",
 );
 
-runSql(
+repairSql(
   `CREATE TABLE IF NOT EXISTS "FrameworkEntitlement" (
     "id" TEXT NOT NULL DEFAULT gen_random_uuid()::text,
     "orgId" TEXT NOT NULL,
@@ -216,7 +340,7 @@ runSql(
   "FrameworkEntitlement.create",
 );
 
-runSql(
+repairSql(
   `CREATE TABLE IF NOT EXISTS "MaturityResult" (
     id TEXT NOT NULL DEFAULT gen_random_uuid()::text,
     assessmentId TEXT NOT NULL UNIQUE,

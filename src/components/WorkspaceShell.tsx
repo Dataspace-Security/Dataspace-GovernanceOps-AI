@@ -45,6 +45,8 @@ import {
   hubForPath,
 } from "./workspace-hubs";
 import { WorkspaceHubTabs } from "./WorkspaceHubTabs";
+import { TrialBanner } from "./TrialBanner";
+import { useTrialInfo } from "@/lib/use-trial";
 
 type NavItem = {
   href: string;
@@ -274,6 +276,8 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     .map((s) => s[0]?.toUpperCase())
     .join("");
 
+  const { isTrialing, daysRemaining, planKey } = useTrialInfo();
+
   // `iconOnly` collapses the desktop nav to an icon rail (mobile drawer always
   // shows full labels).
   const renderNav = (iconOnly: boolean) => (
@@ -335,6 +339,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <TrialBanner show={isTrialing} daysRemaining={daysRemaining} planKey={planKey} />
       {/* Full-width aubergine context band — workspace identity strip */}
       <header className="bg-band text-band-foreground border-band-border sticky top-0 z-40 flex h-[var(--topbar-height)] shrink-0 items-center gap-2 border-b px-3 sm:gap-3 sm:px-4">
         {/* Mobile menu */}

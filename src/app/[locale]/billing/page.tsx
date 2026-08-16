@@ -1,6 +1,7 @@
 import { requireRole } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { getOrgPlan, type PlanFeatures } from "@/lib/billing";
+import { getTrialInfo } from "@/lib/trial";
 import { Section } from "@/components/ui";
 import { BillingPortal } from "./BillingPortal";
 
@@ -14,6 +15,15 @@ export default async function BillingPage() {
   const plans = await prisma.plan.findMany({
     orderBy: { priceMonthly: "asc" },
   });
+
+  // Raw subscription for trial detection — getOrgPlan falls back to Free once
+  // the trial grant is inactive, which would hide "trial expired" state.
+  const rawSub = orgId
+    ? await prisma.subscription.findUnique({ where: { orgId } })
+    : null;
+  const trialInfo = rawSub
+    ? getTrialInfo(rawSub)
+    : { isTrialing: false, daysRemaining: null, expired: false };
 
   return (
     <Section>
@@ -46,6 +56,7 @@ export default async function BillingPage() {
           seatLimit: p.seatLimit,
           features: p.features as PlanFeatures,
         }))}
+        trialInfo={trialInfo}
       />
     </Section>
   );

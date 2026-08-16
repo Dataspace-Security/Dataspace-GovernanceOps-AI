@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { requireRole } from "@/lib/security";
 import { requireOrg } from "@/lib/compliance/tenant";
 import { createAssessment } from "@/lib/compliance/engine";
 import { canCreateAssessment } from "@/lib/billing";
@@ -25,6 +26,7 @@ const schema = z.object({
 
 /** Classify + run rule engine + create the assessment and its items. */
 export async function POST(req: Request) {
+  await requireRole("ADMIN");
   const { user, orgId } = await requireOrg();
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
