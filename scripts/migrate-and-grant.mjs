@@ -252,7 +252,15 @@ repairSql(
   15000,
 );
 
-// Step 2e: Convert columns back to new PlanKey type
+// Step 2e: Drop the TEXT default on planKey — Postgres cannot auto-cast
+// a text default ('free'::text) to the new PlanKey enum.
+repairSql(
+  `ALTER TABLE "Subscription" ALTER COLUMN "planKey" DROP DEFAULT;`,
+  "Subscription.planKey drop default",
+  15000,
+);
+
+// Step 2f: Convert columns back to new PlanKey type
 repairSql(
   `ALTER TABLE "Plan" ALTER COLUMN "key" TYPE "PlanKey" USING "key"::"PlanKey";`,
   "PlanKey.Plan.key -> PlanKey",
@@ -261,6 +269,13 @@ repairSql(
 repairSql(
   `ALTER TABLE "Subscription" ALTER COLUMN "planKey" TYPE "PlanKey" USING "planKey"::"PlanKey";`,
   "PlanKey.Subscription.planKey -> PlanKey",
+  15000,
+);
+
+// Step 2g: Re-add the enum default now that the column is the right type
+repairSql(
+  `ALTER TABLE "Subscription" ALTER COLUMN "planKey" SET DEFAULT 'free'::"PlanKey";`,
+  "Subscription.planKey set PlanKey default",
   15000,
 );
 
