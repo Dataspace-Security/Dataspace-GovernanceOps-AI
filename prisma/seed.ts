@@ -1,4 +1,4 @@
-import { PrismaClient, type PlanKey } from "@prisma/client";
+import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import {
   seedGovernanceOps,
@@ -58,65 +58,6 @@ async function seedConsentPurposes() {
       create: p,
     });
   }
-}
-
-async function seedPlans() {
-  const plans = [
-    {
-      key: "free",
-      name: "Free",
-      priceMonthly: 0,
-      priceAnnual: 0,
-      currency: "INR",
-      seatLimit: 1,
-      features: { ai: false, governance: false, frameworks: [], export: false },
-    },
-    {
-      key: "starter",
-      name: "Starter",
-      priceMonthly: 49900,
-      priceAnnual: 499000,
-      currency: "INR",
-      seatLimit: 5,
-      features: { ai: false, governance: true, frameworks: ["dpdp"], export: false },
-    },
-    {
-      key: "professional",
-      name: "Professional",
-      priceMonthly: 149900,
-      priceAnnual: 1499000,
-      currency: "INR",
-      seatLimit: 25,
-      features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001"], export: true },
-    },
-    {
-      key: "enterprise",
-      name: "Enterprise",
-      priceMonthly: 499900,
-      priceAnnual: 4999000,
-      currency: "INR",
-      seatLimit: 999,
-      features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001", "sebi_cscrf"], export: true },
-    },
-    {
-      key: "consultant",
-      name: "Consultant",
-      priceMonthly: 99900,
-      priceAnnual: 999000,
-      currency: "INR",
-      seatLimit: 999,
-      features: { ai: true, governance: true, frameworks: ["dpdp", "iso_27001", "sebi_cscrf"], export: true, multiOrg: true },
-    },
-  ];
-
-  for (const plan of plans) {
-    await prisma.plan.upsert({
-      where: { key: plan.key as PlanKey },
-      update: { ...plan, key: plan.key as PlanKey },
-      create: { ...plan, key: plan.key as PlanKey },
-    });
-  }
-  console.info(`  Plans seeded: ${plans.length}`);
 }
 
 async function seedUsers() {
@@ -297,23 +238,25 @@ async function seedDemoAllAccess(clientOrgIds: string[]) {
     },
   });
 
-  // Active Consultant subscription → every plan feature is unlocked.
+  // Active subscription → all plan features unlocked for demo org.
   const periodEnd = new Date();
   periodEnd.setFullYear(periodEnd.getFullYear() + 1);
   await prisma.subscription.upsert({
     where: { orgId: org.id },
     update: {
-      planKey: "consultant",
+      planKey: "enterprise",
       status: "active",
       billingCycle: "annual",
       currentPeriodEnd: periodEnd,
+      seatsUsed: 10,
     },
     create: {
       orgId: org.id,
-      planKey: "consultant",
+      planKey: "enterprise",
       status: "active",
       billingCycle: "annual",
       currentPeriodEnd: periodEnd,
+      seatsUsed: 10,
     },
   });
 
@@ -340,15 +283,14 @@ async function seedDemoAllAccess(clientOrgIds: string[]) {
 async function main() {
   console.info("Seeding consent purposes…");
   await seedConsentPurposes();
-  console.info("Seeding plans…");
-  await seedPlans();
-  console.info("Seeding demo users…");
-  await seedUsers();
-  console.info("Seeding GovernanceOps control library…");
+  // Plans must exist before any Subscription can reference them.
+  console.info("Seeding GovernanceOps control library (incl. SaaS plans)…");
   const grc = await seedGovernanceOps(prisma);
   console.info(
     `GovernanceOps seeded: ${grc.controls} controls · ${grc.questions} questions · ${grc.mappings} DPDP mappings · ${grc.dependencies} dependencies · ${grc.plans} plans · ${grc.catalogs} catalogs.`,
   );
+  console.info("Seeding demo users & subscriptions…");
+  await seedUsers();
   // SEBI CSCRF is a standalone framework with its own native SEBI-* controls —
   // it is NOT crosswalked onto the DPDP control library (the two are independent
   // products). Seed only the standalone control set.

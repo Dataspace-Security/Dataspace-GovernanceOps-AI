@@ -21,11 +21,6 @@ export type PlanFeatures = {
   branding?: boolean;
   whiteLabel?: boolean;
   multiClient?: boolean;
-  consultant?: boolean;
-  /**
-   * Multi-entity (Option B) — number of franchise sub-tenant orgs a brand's
-   * designated DPO may oversee from the Group cockpit. 0/absent = feature off.
-   */
   managedEntities?: number;
   reports?: string[];
 };
@@ -34,11 +29,12 @@ export type ResolvedPlan = {
   key: PlanKey;
   name: string;
   features: PlanFeatures;
-  status: string; // active | trialing | free
+  status: string; // active | trialing | free | past_due
   billingCycle: string | null;
   seatLimit: number;
   seats: number;
   currentPeriodEnd: Date | null;
+  trialEndsAt: Date | null;
 };
 
 /** Boolean features that gate a paid module, and the lowest plan that unlocks them. */
@@ -51,8 +47,6 @@ export const FEATURE_MIN_PLAN: Record<string, PlanKey> = {
   monitoring: "enterprise",
   sso: "enterprise",
   branding: "enterprise",
-  whiteLabel: "consultant",
-  multiClient: "consultant",
 };
 
 /** Resolve the org's effective plan (falls back to Free). */
@@ -70,8 +64,9 @@ export async function getOrgPlan(orgId: string): Promise<ResolvedPlan> {
       status: sub.status,
       billingCycle: sub.billingCycle,
       seatLimit: sub.plan.seatLimit,
-      seats: sub.seats,
+      seats: sub.seatsUsed,
       currentPeriodEnd: sub.currentPeriodEnd,
+      trialEndsAt: sub.trialEndsAt,
     };
   }
 
@@ -85,8 +80,9 @@ export async function getOrgPlan(orgId: string): Promise<ResolvedPlan> {
     status: "free",
     billingCycle: null,
     seatLimit: free?.seatLimit ?? 2,
-    seats: sub?.seats ?? 0,
+    seats: sub?.seatsUsed ?? 0,
     currentPeriodEnd: null,
+    trialEndsAt: null,
   };
 }
 
@@ -132,7 +128,7 @@ export async function activateSubscription(
   planKey: PlanKey,
   billingCycle: "monthly" | "annual",
   razorpaySubscriptionId?: string,
-  opts?: { compExpiresAt?: Date | null },
+  opts?: { compExpiresAt?: Date | null; trialEndsAt?: Date | null },
 ) {
   const end = new Date();
   if (billingCycle === "annual") end.setFullYear(end.getFullYear() + 1);
@@ -145,6 +141,13 @@ export async function activateSubscription(
       ? { compExpiresAt: opts.compExpiresAt }
       : {};
 
+  // Only touch trialEndsAt when the caller explicitly passes it (signup flow).
+  // Razorpay/webhook callers omit opts, so the field remains null.
+  const trialEndsAt =
+    opts && "trialEndsAt" in opts
+      ? { trialEndsAt: opts.trialEndsAt }
+      : {};
+
   return prisma.subscription.upsert({
     where: { orgId },
     update: {
@@ -153,6 +156,7 @@ export async function activateSubscription(
       status: "active",
       currentPeriodEnd: end,
       ...comp,
+      ...trialEndsAt,
       ...(razorpaySubscriptionId ? { razorpaySubscriptionId } : {}),
     },
     create: {
@@ -162,6 +166,7 @@ export async function activateSubscription(
       status: "active",
       currentPeriodEnd: end,
       ...comp,
+      ...trialEndsAt,
       razorpaySubscriptionId,
     },
   });

@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import type { AssessmentDomain } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireGovernance } from "@/lib/compliance/governanceGate";
 import { domainScore } from "@/lib/governance";
 import { writeAudit } from "@/lib/audit";
+
+type Domain = "consent" | "rights" | "breach";
 
 const DOMAINS = ["consent", "rights", "breach"] as const;
 
@@ -30,7 +31,7 @@ export async function GET(
     where: {
       assessmentId_domain: {
         assessmentId: id,
-        domain: domain as AssessmentDomain,
+        domain: domain as Domain,
       },
     },
   });
@@ -64,13 +65,13 @@ export async function PUT(
     where: {
       assessmentId_domain: {
         assessmentId: id,
-        domain: domain as AssessmentDomain,
+        domain: domain as Domain,
       },
     },
     update: { responses: parsed.data.responses, maturityScore: score },
     create: {
       assessmentId: id,
-      domain: domain as AssessmentDomain,
+      domain: domain as Domain,
       responses: parsed.data.responses,
       maturityScore: score,
     },

@@ -29,7 +29,7 @@ export function SignupClient() {
     setForm((f) => ({ ...f, [key]: value }));
   }
 
-  async function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!form.consent) {
       toast.error(t("consentRequired"));
@@ -50,8 +50,6 @@ export function SignupClient() {
     setLoading(false);
 
     if (!res.ok) {
-      // Surface the first field-level validation message (breached password,
-      // reserved org name, etc.) when the API returns structured issues.
       const fieldErrors = data.issues?.fieldErrors as
         Record<string, string[]> | undefined;
       const firstFieldError = fieldErrors
@@ -61,8 +59,6 @@ export function SignupClient() {
       return;
     }
 
-    // Already-registered path: guide the user to log in instead of silently
-    // succeeding. The API returns { ok: true, existing: true }.
     if (data.existing) {
       toast(t("alreadyRegistered"));
       router.push(`/login?email=${encodeURIComponent(form.email)}`);
@@ -85,8 +81,6 @@ export function SignupClient() {
       return;
     }
     toast.success(t("welcome"));
-    // A fresh org has no assessments yet — land on the framework catalog so
-    // the first step (pick DPDP / SEBI workspace) is obvious.
     router.push("/frameworks");
     router.refresh();
   }
@@ -96,7 +90,6 @@ export function SignupClient() {
 
   return (
     <div className="flex min-h-screen bg-background">
-      {/* Left: Form */}
       <div className="flex w-full flex-col justify-center px-6 py-12 sm:px-12 lg:w-1/2 xl:px-24">
         <div className="mx-auto w-full max-w-sm lg:max-w-md">
           <Link href="/" className="mb-10 inline-block">
@@ -152,7 +145,7 @@ export function SignupClient() {
               minLength={8}
               value={form.password}
               onChange={(e) => update("password", e.target.value)}
-              className="focus-visible:border-primary focus-visible:ring-primary/20 bg-background w-full rounded-lg border border-border/80 px-4 py-3 text-sm outline-none transition-all focus-visible:ring-4"
+              className={inputCls}
             />
             <p className="text-muted-foreground mt-1 text-xs">
               {t("passwordHint")}
@@ -206,13 +199,12 @@ export function SignupClient() {
         </p>
         </div>
       </div>
-      
-      {/* Right: Branding Panel */}
+
       <div className="hidden lg:flex w-1/2 flex-col items-center justify-center bg-primary/5 relative overflow-hidden border-l border-border/50">
         <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: "radial-gradient(circle at center, var(--primary) 1px, transparent 1px)", backgroundSize: "24px 24px" }} />
         <div className="absolute top-[-10%] left-[-10%] h-[40vw] w-[40vw] rounded-full bg-primary/20 blur-[120px]" />
-        <div className="absolute bottom-[-10%] right-[-10%] h-[30vw] w-[30vw] rounded-full bg-accent/20 blur-[100px]" />
-        
+        <div className="absolute bottom-[-10%] right-[-10%] h-[40vw] w-[40vw] rounded-full bg-accent/20 blur-[120px]" />
+
         <div className="relative z-10 p-12 max-w-lg text-center">
           <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5 text-sm font-bold text-primary mb-6 shadow-sm">
             Get Started
@@ -222,7 +214,7 @@ export function SignupClient() {
             <span className="text-primary">Simplified.</span>
           </h2>
           <p className="text-muted-foreground text-lg leading-relaxed">
-            Create an account to automate ISO 27001, SOC 2, and DPDP readiness without the spreadsheets.
+            Create an account to automate DPDP, SEBI, and ISO 27001 compliance without the spreadsheets.
           </p>
         </div>
       </div>

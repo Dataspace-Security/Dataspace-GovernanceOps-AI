@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/session";
-import { hasRole } from "@/lib/utils";
+import { requireApiRole } from "@/lib/session";
 
 const schema = z.object({
   controlId: z.string().min(1),
@@ -11,10 +10,14 @@ const schema = z.object({
   lastReviewedAt: z.string().datetime().nullable().optional(),
 });
 
-/** Upsert per-org control ownership (Admin/DPO only, audited). */
+/** Upsert per-org control ownership (Admin only, audited). */
 export async function PATCH(req: Request) {
-  const user = await requireUser();
-  if (!user.orgId || !hasRole(user.role, "ADMIN")) {
+  const result = await requireApiRole("ADMIN");
+  if ("error" in result) {
+    return NextResponse.json({ error: result.error }, { status: result.status });
+  }
+  const user = result.user;
+  if (!user.orgId) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

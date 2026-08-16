@@ -29,7 +29,10 @@ export const ISO_27001_FRAMEWORK = {
 };
 
 export type IsoTheme =
-  "organizational" | "people" | "physical" | "technological";
+  | "organizational"
+  | "people"
+  | "physical"
+  | "technological";
 
 export const ISO_THEME: Record<IsoTheme, { label: string; annex: string }> = {
   organizational: { label: "Organizational", annex: "A.5" },
@@ -41,7 +44,11 @@ export const ISO_THEME: Record<IsoTheme, { label: string; annex: string }> = {
 export type IsoControlType = "preventive" | "detective" | "corrective";
 export type IsoProperty = "confidentiality" | "integrity" | "availability";
 export type IsoConcept =
-  "identify" | "protect" | "detect" | "respond" | "recover";
+  | "identify"
+  | "protect"
+  | "detect"
+  | "respond"
+  | "recover";
 
 export type IsoControl = {
   /** Public Annex A identifier, e.g. "A.5.1". */

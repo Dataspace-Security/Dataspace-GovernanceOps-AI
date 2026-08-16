@@ -1,30 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import toast from "react-hot-toast";
-import { Check, CreditCard, ChevronDown } from "lucide-react";
+import { Check, CreditCard } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
 import { formatPrice, cn } from "@/lib/utils";
 import type { PlanFeatures } from "@/lib/billing";
+import type { PaymentProviderKey, PaymentProviderConfig } from "@/lib/payments";
+import { getAvailableProviders } from "@/lib/payments";
 import { csrfHeaders } from "@/lib/csrf";
-import type { PaymentProviderKey } from "@/lib/payments";
-
-declare global {
-  interface Window {
-    Razorpay?: new (opts: unknown) => {
-      open(): void;
-      on(event: string, cb: () => void): void;
-    };
-    Cashfree?: (opts: { mode: "sandbox" | "production" }) => {
-      checkout: (opts: {
-        paymentSessionId: string;
-        returnUrl?: string;
-        redirectTarget?: "_self" | "_modal" | "_blank";
-      }) => void;
-    };
-  }
-}
 
 type PlanVM = {
   key: string;
@@ -44,10 +29,10 @@ type CurrentVM = {
   currentPeriodEnd: string | null;
   features: PlanFeatures;
 };
-type ProviderInfo = {
-  key: PaymentProviderKey;
-  label: string;
-  enabled: boolean;
+type TrialInfoVM = {
+  isTrialing: boolean;
+  daysRemaining: number | null;
+  expired: boolean;
 };
 
 function featureList(f: PlanFeatures): string[] {
@@ -70,47 +55,51 @@ function featureList(f: PlanFeatures): string[] {
   return out;
 }
 
-function loadScript(id: string, src: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (typeof window === "undefined") return resolve(false);
-    const existing = document.getElementById(id);
-    if (existing) return resolve(true);
-    const script = document.createElement("script");
-    script.id = id;
-    script.src = src;
-    script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
-
 export function BillingPortal({
   current,
   plans,
-  providers,
-  activeProvider,
+  trialInfo,
 }: {
   current: CurrentVM | null;
   plans: PlanVM[];
-  providers: ProviderInfo[];
-  activeProvider: PaymentProviderKey;
+  trialInfo?: TrialInfoVM;
 }) {
   const router = useRouter();
   const [cycle, setCycle] = useState<"monthly" | "annual">(
     (current?.billingCycle as "monthly" | "annual") ?? "monthly",
   );
   const [busy, setBusy] = useState<string | null>(null);
-  const [provider, setProvider] = useState<PaymentProviderKey>(activeProvider);
+  const [trialBusy, setTrialBusy] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState<PaymentProviderKey>(
+    getAvailableProviders().find((p) => p.enabled)?.key ?? "razorpay",
+  );
 
-  // Lock provider to an enabled one if the saved one became unavailable.
-  useEffect(() => {
-    const enabled = providers.filter((p) => p.enabled);
-    if (enabled.length === 0) return;
-    if (!enabled.some((p) => p.key === provider)) {
-      setProvider(enabled[0].key);
+  const availableProviders: PaymentProviderConfig[] = getAvailableProviders();
+
+  async function startTrial() {
+    setTrialBusy(true);
+    try {
+      const res = await fetch("/api/billing/start-trial", {
+        method: "POST",
+        credentials: "include",
+        headers: csrfHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error ?? "Could not start trial");
+      }
+      toast.success(
+        data.alreadyTrialing
+          ? "Trial already active."
+          : "15-day Professional trial started.",
+      );
+      router.refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not start trial.");
+    } finally {
+      setTrialBusy(false);
     }
-  }, [providers, provider]);
+  }
 
   async function choose(planKey: string) {
     setBusy(planKey);
@@ -119,7 +108,11 @@ export function BillingPortal({
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json", ...csrfHeaders() },
-        body: JSON.stringify({ planKey, billingCycle: cycle, provider }),
+        body: JSON.stringify({
+          planKey,
+          billingCycle: cycle,
+          provider: selectedProvider,
+        }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -133,62 +126,16 @@ export function BillingPortal({
         return;
       }
 
-      // Branch on provider.
-      if (data.provider === "razorpay") {
-        const loaded = await loadScript(
-          "razorpay-sdk",
-          "https://checkout.razorpay.com/v1/checkout.js",
-        );
-        if (!loaded || !window.Razorpay) {
-          throw new Error("Failed to load Razorpay SDK");
-        }
-        const rzp = new window.Razorpay({
-          key: data.checkoutData?.key ?? "",
-          amount: data.amount,
-          currency: data.currency ?? "INR",
-          name: "DPDP Academy",
-          description: `${data.planKey} · ${data.billingCycle}`,
-          order_id: data.orderId,
-          theme: { color: "#0f172a" },
-          handler: () => {
-            toast.success("Payment successful — activating plan…");
-            router.refresh();
-          },
-        });
-        rzp.on("payment.failed", () => {
-          toast.error("Payment failed or was cancelled.");
-        });
-        rzp.open();
-        return;
-      }
+      const providerKey = data.provider ?? "razorpay";
 
-      if (data.provider === "cashfree") {
-        const loaded = await loadScript(
-          "cashfree-sdk",
-          "https://sdk.cashfree.com/js/v3/cashfree.js",
-        );
-        if (!loaded || !window.Cashfree) {
-          throw new Error("Failed to load Cashfree SDK");
-        }
-        const mode =
-          process.env.NEXT_PUBLIC_CASHFREE_MODE === "production"
-            ? "production"
-            : "sandbox";
-        const cf = window.Cashfree({ mode });
-        const paymentSessionId = (data.checkoutData?.paymentSessionId ??
-          "") as string;
-        if (!paymentSessionId) {
-          throw new Error("Cashfree: missing paymentSessionId");
-        }
-        cf.checkout({
-          paymentSessionId,
-          returnUrl: `${window.location.origin}/billing?order_id=${data.orderId}`,
-          redirectTarget: "_self",
-        });
-        return;
+      // Load the provider's checkout SDK and open the modal.
+      if (providerKey === "razorpay") {
+        await loadRazorpayCheckout(data);
+      } else if (providerKey === "cashfree") {
+        await loadCashfreeCheckout(data);
+      } else if (providerKey === "phonepe") {
+        await loadPhonePeCheckout(data);
       }
-
-      toast.error(`Provider "${data.provider}" is not yet supported on the client.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not change plan.");
     } finally {
@@ -196,9 +143,172 @@ export function BillingPortal({
     }
   }
 
+  async function loadRazorpayCheckout(data: {
+    checkoutData: Record<string, unknown>;
+    amount: number;
+    currency: string;
+    planKey: string;
+    billingCycle: string;
+  }) {
+    await new Promise<void>((resolve) => {
+      if (typeof window === "undefined") return resolve();
+      const existing = document.getElementById("razorpay-sdk");
+      if (existing) return resolve();
+      const script = document.createElement("script");
+      script.id = "razorpay-sdk";
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => resolve();
+      document.body.appendChild(script);
+    });
+
+    // @ts-expect-error — Razorpay is injected by the SDK script.
+    const rzp = new window.Razorpay({
+      key: (data.checkoutData.key as string) ?? "",
+      amount: data.amount,
+      currency: data.currency ?? "INR",
+      name: "DPDP Academy",
+      description: `${data.planKey} · ${data.billingCycle}`,
+      order_id: data.checkoutData.order_id as string,
+      theme: { color: "#0f172a" },
+      handler: () => {
+        toast.success("Payment successful — activating plan…");
+        router.refresh();
+      },
+    });
+    rzp.on("payment.failed", () => {
+      toast.error("Payment failed or was cancelled.");
+    });
+    rzp.open();
+  }
+
+  async function loadCashfreeCheckout(data: {
+    checkoutData: { paymentSessionId: string };
+    amount: number;
+    currency: string;
+  }) {
+    await new Promise<void>((resolve) => {
+      if (typeof window === "undefined") return resolve();
+      const existing = document.getElementById("cashfree-sdk");
+      if (existing) return resolve();
+      const script = document.createElement("script");
+      script.id = "cashfree-sdk";
+      script.src = "https://sdk.cashfree.com/js/v1/cashfree.js";
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => resolve();
+      document.body.appendChild(script);
+    });
+
+    const cashfree = (
+      window as unknown as { Cashfree: { init: (cfg: unknown) => unknown } }
+    ).Cashfree;
+    if (cashfree) {
+      const instance = cashfree.init({
+        mode: process.env.NODE_ENV === "production" ? "production" : "sandbox",
+        paymentSessionId: data.checkoutData.paymentSessionId,
+      });
+      try {
+        (instance as { redirect: () => void }).redirect();
+      } catch {
+        toast.error("Could not open Cashfree checkout.");
+      }
+    } else {
+      toast.error("Cashfree SDK failed to load.");
+    }
+  }
+
+  async function loadPhonePeCheckout(data: {
+    checkoutData: { redirectUrl: string };
+  }) {
+    // PhonePe uses a redirect-based flow — navigate to the redirect URL.
+    if (typeof window !== "undefined" && data.checkoutData.redirectUrl) {
+      window.location.href = data.checkoutData.redirectUrl as string;
+    }
+  }
+
+  const activePlanCount = plans.filter((p) => p.key !== "free").length;
+
   return (
     <div className="mt-8 space-y-8">
-      {/* Current plan */}
+      {/* Payment Provider Toggle */}
+      {availableProviders.length > 1 && (
+        <div className="flex items-center justify-center">
+          <div className="border-border bg-card inline-flex items-center gap-1 rounded-full border p-1">
+            <CreditCard className="text-muted-foreground ml-2 h-4 w-4" />
+            {availableProviders.map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                disabled={!p.enabled}
+                onClick={() => p.enabled && setSelectedProvider(p.key)}
+                className={cn(
+                  "rounded-full px-4 py-1.5 text-sm font-semibold capitalize transition",
+                  selectedProvider === p.key && !p.enabled
+                    ? "opacity-100"
+                    : p.enabled
+                      ? "text-muted-foreground hover:text-foreground"
+                      : "text-muted-foreground/50 cursor-not-allowed",
+                  selectedProvider === p.key
+                    ? "bg-primary text-primary-foreground"
+                    : "",
+                )}
+                title={
+                  p.enabled
+                    ? undefined
+                    : `${p.label} is not configured`
+                }
+              >
+                {p.label}
+                {!p.enabled && (
+                  <span className="ml-1 text-xs opacity-60">(off)</span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Current plan notice for enterprise/other paid plans */}
+      {current &&
+        current.status !== "trialing" &&
+        (() => {
+          if (current.key === "free")
+            return null;
+          if (
+            !["free", "starter", "professional"].includes(current.key)
+          ) {
+            return (
+              <div className="bg-accent/50 border-border rounded-card border p-4 text-sm">
+                Already on <strong>{current.name}</strong>.{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    // future: downgrade logic
+                  }}
+                  className="text-primary underline"
+                >
+                  View available plans
+                </button>
+              </div>
+            );
+          }
+          return null;
+        })()}
+
+      {/* Trial notice */}
+      {trialInfo && trialInfo.isTrialing && trialInfo.daysRemaining !== null && trialInfo.daysRemaining > 0 && (
+        <div className="bg-primary/10 border-primary/30 rounded-card border p-4 text-sm">
+          <strong>Free trial:</strong> {trialInfo.daysRemaining} day{trialInfo.daysRemaining === 1 ? "" : "s"} remaining — choose a plan before your trial ends to keep access.
+        </div>
+      )}
+      {trialInfo && trialInfo.expired && (
+        <div className="bg-destructive/10 border-destructive/30 rounded-card border p-4 text-sm text-destructive">
+          <strong>Trial expired — on Free plan.</strong> Choose a plan below to unlock full access.
+        </div>
+      )}
+
       {current && (
         <Card className="border-primary/30 bg-accent/30">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -228,111 +338,152 @@ export function BillingPortal({
       )}
 
       {/* Cycle toggle */}
-      <div className="flex items-center justify-center">
-        <div className="border-border bg-card inline-flex rounded-full border p-1 text-sm font-semibold">
-          {(["monthly", "annual"] as const).map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setCycle(c)}
-              className={cn(
-                "rounded-full px-4 py-1.5 capitalize transition",
-                cycle === c
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground",
-              )}
-            >
-              {c}
-              {c === "annual" && (
-                <span className="ml-1 text-xs">(2 months free)</span>
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Provider selector — only show when more than one provider is enabled */}
-      {providers.filter((p) => p.enabled).length > 1 && (
-        <div className="flex items-center justify-center gap-3">
-          <span className="text-muted-foreground flex items-center gap-2 text-sm font-medium">
-            <CreditCard className="h-4 w-4" />
-            Pay with
-          </span>
-          <div className="relative">
-            <select
-              value={provider}
-              onChange={(e) => setProvider(e.target.value as PaymentProviderKey)}
-              className="border-border bg-card text-foreground appearance-none rounded-lg border px-4 py-2 pr-9 text-sm font-semibold shadow-sm focus:outline-none"
-            >
-              {providers
-                .filter((p) => p.enabled)
-                .map((p) => (
-                  <option key={p.key} value={p.key}>
-                    {p.label}
-                  </option>
-                ))}
-            </select>
-            <ChevronDown className="text-muted-foreground pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2" />
+      {activePlanCount > 1 && (
+        <div className="flex items-center justify-center">
+          <div className="border-border bg-card inline-flex rounded-full border p-1 text-sm font-semibold">
+            {(["monthly", "annual"] as const).map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCycle(c)}
+                className={cn(
+                  "rounded-full px-4 py-1.5 capitalize transition",
+                  cycle === c
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground",
+                )}
+              >
+                {c}
+                {c === "annual" && (
+                  <span className="ml-1 text-xs">(2 months free)</span>
+                )}
+              </button>
+            ))}
           </div>
         </div>
       )}
 
       {/* Plan grid */}
-      <div className="grid gap-5 lg:grid-cols-3 xl:grid-cols-5">
-        {plans.map((p) => {
-          const price = cycle === "annual" ? p.priceAnnual : p.priceMonthly;
-          const isCurrent = current?.key === p.key;
-          const custom = price === 0 && p.key !== "free";
-          return (
-            <Card
-              key={p.key}
-              className={cn(
-                "flex flex-col",
-                isCurrent && "border-primary border-2",
-              )}
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold">{p.name}</h3>
-                {isCurrent && <Badge variant="default">Current</Badge>}
-              </div>
-              <p className="mt-2 text-2xl font-extrabold">
-                {p.key === "free"
-                  ? "Free"
-                  : custom
+      <div
+        className={cn(
+          "grid gap-5",
+          activePlanCount === 3
+            ? "lg:grid-cols-3"
+            : "lg:grid-cols-2",
+        )}
+      >
+        {plans
+          .filter((p) => p.key !== "free")
+          .map((p) => {
+            const price =
+              cycle === "annual" ? p.priceAnnual : p.priceMonthly;
+            const isCurrent = current?.key === p.key;
+            const isCustom = price === 0;
+            return (
+              <Card
+                key={p.key}
+                className={cn(
+                  "flex flex-col",
+                  isCurrent && "border-primary border-2",
+                )}
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-bold">{p.name}</h3>
+                  {isCurrent && (
+                    <Badge variant="default">Current</Badge>
+                  )}
+                </div>
+                <p className="mt-2 text-2xl font-extrabold">
+                  {isCustom
                     ? "Custom"
                     : formatPrice(price)}
-                {!custom && p.key !== "free" && (
-                  <span className="text-muted-foreground text-sm font-normal">
-                    /{cycle === "annual" ? "yr" : "mo"}
-                  </span>
-                )}
-              </p>
-              <ul className="mt-4 flex-1 space-y-1.5 text-sm">
-                {featureList(p.features).map((feat) => (
-                  <li key={feat} className="flex items-center gap-1.5">
-                    <Check className="text-success h-4 w-4 shrink-0" /> {feat}
-                  </li>
-                ))}
-              </ul>
-              <Button
-                onClick={() => choose(p.key)}
-                disabled={isCurrent || busy !== null}
-                variant={isCurrent ? "outline" : "primary"}
-                className="mt-5"
-              >
-                {isCurrent
-                  ? "Current plan"
-                  : busy === p.key
-                    ? "Working…"
-                    : custom
-                      ? "Contact sales"
-                      : p.key === "free"
-                        ? "Downgrade to Free"
+                  {!isCustom && (
+                    <span className="text-muted-foreground text-sm font-normal">
+                      /{cycle === "annual" ? "yr" : "mo"}
+                    </span>
+                  )}
+                </p>
+                <ul className="mt-4 flex-1 space-y-1.5 text-sm">
+                  {featureList(p.features).map((feat) => (
+                    <li key={feat} className="flex items-center gap-1.5">
+                      <Check className="text-success h-4 w-4 shrink-0" />{" "}
+                      {feat}
+                    </li>
+                  ))}
+                </ul>
+                <Button
+                  onClick={() => choose(p.key)}
+                  disabled={isCurrent || busy !== null}
+                  variant={isCurrent ? "outline" : "primary"}
+                  className="mt-5"
+                >
+                  {isCurrent
+                    ? "Current plan"
+                    : busy === p.key
+                      ? "Working…"
+                      : isCustom
+                        ? "Contact sales"
                         : "Choose plan"}
-              </Button>
-            </Card>
-          );
-        })}
+                </Button>
+              </Card>
+            );
+          })}
+      </div>
+
+      {/* Plan comparison table */}
+      <div>
+        <h2 className="mb-3 text-lg font-bold">Plan comparison</h2>
+        <div className="border-border bg-card overflow-x-auto rounded-card border">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-border border-b">
+                <th className="p-3 text-left font-semibold">Feature</th>
+                {plans
+                  .filter((p) => p.key !== "free")
+                  .map((p) => (
+                    <th key={p.key} className="p-3 text-left font-semibold">
+                      {p.name}
+                    </th>
+                  ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-border border-b">
+                <td className="p-3 font-medium">Assessments</td>
+                {plans
+                  .filter((p) => p.key !== "free")
+                  .map((p) => (
+                    <td key={p.key} className="p-3">
+                      {p.features.assessments === "unlimited"
+                        ? "Unlimited"
+                        : p.features.assessments ?? 1}
+                    </td>
+                  ))}
+              </tr>
+              {[
+                { key: "ai", label: "AI Copilot" },
+                { key: "governance", label: "Governance modules" },
+                { key: "frameworkAddOns", label: "Framework add-ons" },
+                { key: "approvals", label: "Approval workflows" },
+                { key: "sso", label: "SSO" },
+                { key: "branding", label: "Custom branding" },
+                { key: "whiteLabel", label: "White-label" },
+                { key: "multiClient", label: "Multi-client" },
+              ].map((row) => (
+                <tr key={row.key} className="border-border border-b last:border-0">
+                  <td className="p-3 font-medium">{row.label}</td>
+                  {plans
+                    .filter((p) => p.key !== "free")
+                    .map((p) => (
+                      <td key={p.key} className="p-3">
+                        {p.features[row.key as keyof PlanFeatures] ? "✓" : "—"}
+                      </td>
+                    ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

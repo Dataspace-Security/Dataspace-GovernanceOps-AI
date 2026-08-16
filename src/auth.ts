@@ -173,6 +173,12 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
       // Disable dangerous email-based account linking to prevent
       // pre-emption / unverified-email account takeover.
       allowDangerousEmailAccountLinking: false,
+      // Auth.js defaults OIDC providers to PKCE only. Adding `state` binds the
+      // callback to the browser session that began it, so a replayed or stale
+      // authorize URL is rejected here with a precise InvalidCheck instead of
+      // being exchanged and bounced back by Google as an opaque
+      // `invalid_grant: Bad Request`.
+      checks: ["pkce", "state"],
     }),
   );
 }
@@ -185,6 +191,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // when AUTH_URL doesn't match the request's Host header.
   trustHost: true,
   adapter: PrismaAdapter(prisma),
+  // Auth.js's built-in pages are unbranded and answer /api/auth/error with a
+  // bare HTTP 500 for any server-side failure, leaving the user on a dead end.
+  // Route both to the app's own localized login screen (next-intl rewrites
+  // /login -> /<locale>/login and preserves ?error=). Which key is used is
+  // decided by the thrown error's `kind`: CallbackRouteError -> `error`,
+  // OAuthAccountNotLinked and other SignInErrors -> `signIn`.
+  pages: {
+    signIn: "/login",
+    error: "/login",
+  },
   session: {
     strategy: "jwt",
     maxAge: SESSION_MAX_AGE_S,

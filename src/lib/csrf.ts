@@ -73,16 +73,46 @@ export function getStableCsrfToken(uid: string): string {
 export function setCsrfCookie(
   response: CookieWritableResponse,
   existingToken?: string,
+  reqHeaders?: Headers,
 ): void {
   const token = existingToken ?? generateCsrfToken();
   const isProd = process.env.NODE_ENV === "production";
+
+  // When behind a reverse proxy (Coolify, Vercel, Cloudflare, nginx, etc.)
+  // the app may receive cross-origin requests (Razorpay iframe, analytics,
+  // embedded surfaces).  Lax cookies are stripped on cross-origin POSTs, so
+  // JavaScript cannot read the token and the double-submit check fails.
+  // Detect the proxy at runtime via the standard X-Forwarded-Proto header
+  // (set by every major reverse proxy when it terminates TLS) and switch
+  // to SameSite=None + Secure so the cookie survives cross-origin delivery.
+  // Detect proxy/runtime production via multiple signals:
+  // - Vercel / Coolify platform env vars
+  // - Coolify-specific env vars (not COOLIFY=1, which Coolify never sets)
+  // - Standard Forwarded header (e.g. "proto=https" from traefik/nginx/Caddy)
+  // - CF-Visitor header (Cloudflare tunnel — always HTTPS)
+  // When any of these are present, assume we're behind a TLS-terminating
+  // reverse proxy and use SameSite=None + Secure so the cookie survives
+  // cross-origin delivery from the proxy's perspective.
+  const viaProxy =
+    process.env.VERCEL === "1" ||
+    process.env.NEXT_PUBLIC_VERCEL_URL !== undefined ||
+    process.env.COOLIFY_RESOURCE_UUID !== undefined ||
+    process.env.COOLIFY_URL !== undefined ||
+    (reqHeaders?.get("forwarded")?.toLowerCase().includes("proto=https") ??
+      false) ||
+    (reqHeaders?.get("x-forwarded-proto")?.toLowerCase().includes("https") ??
+      false) ||
+    (reqHeaders?.get("cf-visitor")?.includes('"scheme":"https"') ?? false);
+
+  const sameSite: "strict" | "lax" | "none" =
+    isProd && viaProxy ? "none" : "lax";
 
   if (response.cookies?.set) {
     response.cookies.set({
       name: COOKIE_NAME,
       value: token,
       path: "/",
-      sameSite: "lax",
+      sameSite,
       secure: isProd,
       maxAge: COOKIE_MAX_AGE,
     });
@@ -94,7 +124,7 @@ export function setCsrfCookie(
     [
       `${COOKIE_NAME}=${token}`,
       "Path=/",
-      "SameSite=Lax",
+      `SameSite=${sameSite === "none" ? "None" : "Lax"}`,
       isProd ? "Secure" : "",
       `Max-Age=${COOKIE_MAX_AGE}`,
     ]

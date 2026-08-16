@@ -14,6 +14,7 @@ export default async function PricingPage() {
   const user = await getCurrentUser();
   const plans = await prisma.plan.findMany({
     orderBy: { priceMonthly: "asc" },
+    where: { key: { not: "free" } },
   });
 
   return (

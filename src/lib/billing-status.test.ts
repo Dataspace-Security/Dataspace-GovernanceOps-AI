@@ -78,6 +78,62 @@ describe("grantIsActive (manual comp-grant expiry)", () => {
   });
 });
 
+describe("grantIsActive (trial expiry)", () => {
+  const now = new Date("2026-06-14T00:00:00Z");
+  const future = new Date("2026-12-31T00:00:00Z");
+  const past = new Date("2026-01-01T00:00:00Z");
+
+  it("treats a non-trial subscription (no trialEndsAt) like grantsPaidPlan", () => {
+    expect(grantIsActive({ status: "active", trialEndsAt: null }, now)).toBe(
+      true,
+    );
+    expect(grantIsActive({ status: "active" }, now)).toBe(true);
+    expect(
+      grantIsActive({ status: "canceled", trialEndsAt: null }, now),
+    ).toBe(false);
+  });
+
+  it("keeps a trialing subscription valid until trialEndsAt passes", () => {
+    expect(
+      grantIsActive({ status: "trialing", trialEndsAt: future }, now),
+    ).toBe(true);
+  });
+
+  it("lapses a trialing subscription once trialEndsAt is in the past", () => {
+    expect(
+      grantIsActive({ status: "trialing", trialEndsAt: past }, now),
+    ).toBe(false);
+  });
+
+  it("lapses a trialing subscription on the exact expiry moment (boundary)", () => {
+    const boundary = new Date(now.getTime());
+    expect(
+      grantIsActive({ status: "trialing", trialEndsAt: boundary }, now),
+    ).toBe(false);
+  });
+
+  it("accepts ISO-string trial end dates (as they arrive from the DB/JSON)", () => {
+    expect(
+      grantIsActive(
+        { status: "trialing", trialEndsAt: past.toISOString() },
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      grantIsActive(
+        { status: "trialing", trialEndsAt: future.toISOString() },
+        now,
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores trialEndsAt when status already re-gates (e.g. canceled)", () => {
+    expect(
+      grantIsActive({ status: "canceled", trialEndsAt: future }, now),
+    ).toBe(false);
+  });
+});
+
 describe("razorpayModeFor", () => {
   it("detects live / test / disabled", () => {
     expect(razorpayModeFor("rzp_live_abc", "sec")).toBe("live");

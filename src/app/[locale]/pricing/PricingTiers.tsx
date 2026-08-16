@@ -67,7 +67,7 @@ export function PricingTiers({
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid gap-5 lg:grid-cols-3">
         {tiers.map((t) => {
           const price = cycle === "annual" ? t.priceAnnual : t.priceMonthly;
           const custom = price === 0 && t.key !== "free";

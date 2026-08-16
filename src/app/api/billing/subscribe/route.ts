@@ -4,12 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
 import { activateSubscription } from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
-import {
-  getActiveProvider,
-  getAvailableProviders,
-  getProvider,
-  type PaymentProviderKey,
-} from "@/lib/payments";
+import { getActiveProvider, getAvailableProviders, getProvider } from "@/lib/payments";
 
 const schema = z.object({
   planKey: z.enum(["starter", "professional", "enterprise"]),
@@ -48,8 +43,7 @@ export async function POST(req: Request) {
 
   // Decide which provider to use: request override > active provider.
   const active = getActiveProvider();
-  const providerKey: PaymentProviderKey =
-    (requestedProvider as PaymentProviderKey | undefined) ?? active;
+  const providerKey = requestedProvider ?? active;
   const available = getAvailableProviders().find((p) => p.key === providerKey);
   const isAvailable = available?.enabled ?? false;
 
@@ -57,12 +51,6 @@ export async function POST(req: Request) {
   if (isAvailable && price > 0) {
     const receipt = `sub_${planKey}_${billingCycle}_${Date.now()}`;
     const adapter = await getProvider(providerKey);
-    if (!adapter) {
-      return NextResponse.json(
-        { error: `Payment provider "${providerKey}" adapter not available` },
-        { status: 500 },
-      );
-    }
 
     // Look up billing contact for the order's customer details.
     const org = await prisma.organization.findUnique({

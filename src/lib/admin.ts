@@ -1,15 +1,13 @@
-import { getCurrentUser } from "@/lib/session";
-import { hasRole } from "@/lib/utils";
 import type { Role } from "@prisma/client";
+import { requireApiRole } from "@/lib/session";
 
-/** Resolves the current admin user or returns a 4xx reason. */
+/**
+ * Resolves the current admin user or returns a 4xx reason.
+ * Delegates to the centralized requireApiRole so orgless roles are handled
+ * consistently and forbidden attempts are audit-logged.
+ */
 export async function requireAdminApi(min: Role = "ADMIN") {
-  const user = await getCurrentUser();
-  if (!user) return { error: "Unauthorized", status: 401 as const };
-  if (!hasRole(user.role, min)) {
-    return { error: "Forbidden", status: 403 as const };
-  }
-  return { user };
+  return requireApiRole(min);
 }
 
 export function isSuper(role: Role) {

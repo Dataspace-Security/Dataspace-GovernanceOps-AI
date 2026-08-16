@@ -1,7 +1,7 @@
 import { requireRole } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { getOrgPlan, type PlanFeatures } from "@/lib/billing";
-import { getAvailableProviders, getActiveProvider } from "@/lib/payments";
+import { getTrialInfo } from "@/lib/trial";
 import { Section } from "@/components/ui";
 import { BillingPortal } from "./BillingPortal";
 
@@ -16,12 +16,14 @@ export default async function BillingPage() {
     orderBy: { priceMonthly: "asc" },
   });
 
-  const providers = getAvailableProviders().map((p) => ({
-    key: p.key as "razorpay" | "cashfree" | "phonepe",
-    label: p.label,
-    enabled: p.enabled,
-  }));
-  const activeProvider = getActiveProvider();
+  // Raw subscription for trial detection — getOrgPlan falls back to Free once
+  // the trial grant is inactive, which would hide "trial expired" state.
+  const rawSub = orgId
+    ? await prisma.subscription.findUnique({ where: { orgId } })
+    : null;
+  const trialInfo = rawSub
+    ? getTrialInfo(rawSub)
+    : { isTrialing: false, daysRemaining: null, expired: false };
 
   return (
     <Section>
@@ -54,8 +56,7 @@ export default async function BillingPage() {
           seatLimit: p.seatLimit,
           features: p.features as PlanFeatures,
         }))}
-        providers={providers}
-        activeProvider={activeProvider}
+        trialInfo={trialInfo}
       />
     </Section>
   );
