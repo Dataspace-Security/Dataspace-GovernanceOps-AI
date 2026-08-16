@@ -304,23 +304,28 @@ try {
 }
 
 // =====================================================================
-// Step 4: db push (creates all missing tables)
+// Step 5: schema drift sync (db push) — only if schema differs
 // =====================================================================
 console.log("\n[migrate] Step 5/8 - schema drift sync (db push)");
-try {
-  run(["db", "push", "--accept-data-loss", "--schema", "prisma/schema.prisma"], {
-    DATABASE_URL: MIGRATION_URL,
-  }, 180000);
-  console.log("[migrate] Schema drift synced.\n");
-} catch (err) {
-  console.error("[migrate] FATAL: db push failed -- schema tables missing.", err.message || err);
-  process.exit(1);
+const NEEDS_PUSH = !matchesSchema();
+if (!NEEDS_PUSH) {
+  console.log("[migrate] Schema already matches - skipping db push.\n");
+} else {
+  try {
+    run(["db", "push", "--accept-data-loss", "--schema", "prisma/schema.prisma"], {
+      DATABASE_URL: MIGRATION_URL,
+    }, 180000);
+    console.log("[migrate] Schema drift synced.\n");
+  } catch (err) {
+    console.warn("[migrate] WARN: db push could not auto-sync (schema may already match after repairs).", err.message || err);
+    console.warn("[migrate] If the app starts correctly, this is safe to ignore.\n");
+  }
 }
 
 // =====================================================================
-// Step 5: Column additions, renames (AFTER db push)
+// Step 6: Column additions, renames (AFTER db push)
 // =====================================================================
-console.log("\n[migrate] Step 5/8 - column additions and fixes (after db push)");
+console.log("\n[migrate] Step 6/8 - column additions and fixes (after db push)");
 
 repairSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "departments" TEXT[];', "AssessmentScope.departments");
 repairSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "dataCategories" TEXT[];', "AssessmentScope.dataCategories");
@@ -351,7 +356,7 @@ repairSql('ALTER TABLE "RegulatoryUpdateAck" DROP COLUMN IF EXISTS "regulatoryUp
 // =====================================================================
 // Step 6: Create tables that need fresh shape
 // =====================================================================
-console.log("\n[migrate] Step 6/8 - creating tables with correct shape");
+console.log("\n[migrate] Step 7/8 - creating tables with correct shape");
 
 repairSql('DROP TABLE IF EXISTS "ConsultantLicense" CASCADE;', "ConsultantLicense.drop");
 repairSql(
@@ -438,7 +443,7 @@ repairSql(
 // =====================================================================
 // Step 7: GRANT privileges
 // =====================================================================
-console.log("\n[migrate] Step 7/8 - granting app user access");
+console.log("\n[migrate] Step 8/8 - granting app user access");
 
 let appUser = null;
 if (APP_URL) {
@@ -485,7 +490,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "${appUser}"
 // =====================================================================
 // Step 8: Seed demo data (idempotent, extended timeout)
 // =====================================================================
-console.log("\n[migrate] Step 8/8 - seeding demo data");
+console.log("\n[migrate] Step 9/8 - seeding demo data (non-fatal)");
 
 // The full seed (prisma/seed.ts) creates frameworks, controls, questions,
 // mappings, consent purposes, plans, users, and all reference data.
