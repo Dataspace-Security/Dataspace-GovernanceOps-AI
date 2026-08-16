@@ -66,7 +66,7 @@ export interface ProviderAdapter {
 
 /** Active provider selector — reads from env, defaults to razorpay. */
 export function getActiveProvider(): PaymentProviderKey {
-  const raw = process.env.PAYMENT_PROVIDER?.toLowerCase().trim();
+  const raw = process.env.PAYMENT_PROVIDER?.toLowerCase()?.trim();
   if (raw === "cashfree" || raw === "phonepe" || raw === "razorpay") {
     return raw;
   }
