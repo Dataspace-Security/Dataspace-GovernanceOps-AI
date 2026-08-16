@@ -72,7 +72,7 @@ export async function POST(req: Request) {
   const paymentId = data.payment_id as string | undefined;
   const paymentAmount = Number(data.payment_amount ?? 0);
   const orderMeta = data.order_meta as Record<string, string> | undefined;
-  const notes = orderMeta?.notes ?? {};
+  const notes = (orderMeta?.notes as Record<string, string> | undefined) ?? {};
 
   const planKey = notes.planKey;
   const billingCycle = notes.billingCycle;
@@ -137,7 +137,6 @@ export async function POST(req: Request) {
         payment_id: paymentId,
         event: eventType,
         amount: Math.round(paymentAmount * 100),
-        provider: "cashfree",
         notes: { planKey, billingCycle } as never,
       },
     });
