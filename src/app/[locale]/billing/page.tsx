@@ -57,7 +57,7 @@ export default async function BillingPage() {
               }
             : null
         }
-        plans={plans.map((p) => ({
+        plans={plans.map((p: { key: string; name: string; priceMonthly: number; priceAnnual: number; seatLimit: number; features: string | Buffer | null }) => ({
           key: p.key,
           name: p.name,
           priceMonthly: p.priceMonthly,

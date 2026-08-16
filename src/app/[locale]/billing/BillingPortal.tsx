@@ -190,6 +190,7 @@ export function BillingPortal({
     currency: string;
     planKey: string;
     billingCycle: string;
+    orderId: string;
   }) {
     await loadScript(
       "razorpay-sdk",
@@ -259,7 +260,7 @@ export function BillingPortal({
         <div className="flex items-center justify-center">
           <div className="border-border bg-card inline-flex items-center gap-1 rounded-full border p-1">
             <CreditCard className="text-muted-foreground ml-2 h-4 w-4" />
-            {availableProviders.map((p) => (
+            {providers.map((p) => (
               <button
                 key={p.key}
                 type="button"
