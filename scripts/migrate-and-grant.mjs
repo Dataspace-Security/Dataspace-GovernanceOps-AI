@@ -216,22 +216,20 @@ repairSql(
 // prisma db execute cannot handle dollar-quoted PL/pgSQL.
 //
 // Step 2a: Remove the Plan row using 'consultant' (Plan.key is UNIQUE,
-// so remapping to 'professional' would collide).
+// so remapping to 'professional' would collide). Cast to text to bypass
+// the orphaned enum value that Prisma's comparison cannot match.
 repairSql(
-  `DELETE FROM "Plan" WHERE key='consultant';`,
+  `DELETE FROM "Plan" WHERE key::text='consultant';`,
   "PlanKey.delete consultant plan row",
   15000,
 );
 
-// Step 2b: Convert PlanKey columns from enum to TEXT (one table at a time)
+// Step 2b: Convert Plan.key from enum to TEXT (one table at a time).
+// Subscription.planKey does not exist yet — db push in Step 4 will create it
+// with the correct enum type, so no conversion needed there.
 repairSql(
   `ALTER TABLE "Plan" ALTER COLUMN "key" TYPE TEXT USING "key"::text;`,
   "PlanKey.Plan.key -> TEXT",
-  15000,
-);
-repairSql(
-  `ALTER TABLE "Subscription" ALTER COLUMN "planKey" TYPE TEXT USING "planKey"::text;`,
-  "PlanKey.Subscription.planKey -> TEXT",
   15000,
 );
 
@@ -243,15 +241,10 @@ repairSql(
   15000,
 );
 
-// Step 2d: Convert columns back to new PlanKey type
+// Step 2d: Convert Plan.key back to new PlanKey type
 repairSql(
   `ALTER TABLE "Plan" ALTER COLUMN "key" TYPE "PlanKey" USING "key"::"PlanKey";`,
   "PlanKey.Plan.key -> PlanKey",
-  15000,
-);
-repairSql(
-  `ALTER TABLE "Subscription" ALTER COLUMN "planKey" TYPE "PlanKey" USING "planKey"::"PlanKey";`,
-  "PlanKey.Subscription.planKey -> PlanKey",
   15000,
 );
 
