@@ -224,16 +224,27 @@ repairSql(
   15000,
 );
 
-// Step 2b: Convert Plan.key from enum to TEXT (one table at a time).
-// Subscription.planKey does not exist yet — db push in Step 4 will create it
-// with the correct enum type, so no conversion needed there.
+// Step 2b: Add planKey to Subscription as TEXT with a default (db push
+// in Step 4 cannot add a required column to a table with existing rows).
+repairSql(
+  `ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "planKey" TEXT DEFAULT 'free';`,
+  "Subscription.add planKey column",
+  15000,
+);
+
+// Step 2c: Convert PlanKey columns from enum to TEXT
 repairSql(
   `ALTER TABLE "Plan" ALTER COLUMN "key" TYPE TEXT USING "key"::text;`,
   "PlanKey.Plan.key -> TEXT",
   15000,
 );
+repairSql(
+  `ALTER TABLE "Subscription" ALTER COLUMN "planKey" TYPE TEXT USING "planKey"::text;`,
+  "PlanKey.Subscription.planKey -> TEXT",
+  15000,
+);
 
-// Step 2c: Drop old type, create new one matching schema.prisma
+// Step 2d: Drop old type, create new one matching schema.prisma
 repairSql(
   `DROP TYPE IF EXISTS "PlanKey" CASCADE;
    CREATE TYPE "PlanKey" AS ENUM ('free', 'starter', 'professional', 'enterprise');`,
@@ -241,10 +252,15 @@ repairSql(
   15000,
 );
 
-// Step 2d: Convert Plan.key back to new PlanKey type
+// Step 2e: Convert columns back to new PlanKey type
 repairSql(
   `ALTER TABLE "Plan" ALTER COLUMN "key" TYPE "PlanKey" USING "key"::"PlanKey";`,
   "PlanKey.Plan.key -> PlanKey",
+  15000,
+);
+repairSql(
+  `ALTER TABLE "Subscription" ALTER COLUMN "planKey" TYPE "PlanKey" USING "planKey"::"PlanKey";`,
+  "PlanKey.Subscription.planKey -> PlanKey",
   15000,
 );
 
