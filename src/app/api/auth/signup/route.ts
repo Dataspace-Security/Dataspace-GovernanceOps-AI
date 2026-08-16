@@ -97,7 +97,7 @@ export async function POST(req: Request) {
         planKey: "free",
         status: "active",
         billingCycle: "monthly",
-        seats: starterPlan?.seatLimit ?? 2,
+        seatsUsed: starterPlan?.seatLimit ?? 2,
       },
     });
 

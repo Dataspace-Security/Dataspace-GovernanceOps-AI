@@ -46,9 +46,9 @@ export async function POST(req: Request) {
     const memberCount = await prisma.user.count({
       where: { orgId: user.orgId, role: { not: "SUPER_ADMIN" } },
     });
-    if (memberCount >= sub.seats) {
+    if (memberCount >= sub.seatsUsed) {
       return NextResponse.json(
-        { error: `Seat limit reached (${sub.seats}). Upgrade your plan to add more members.` },
+        { error: `Seat limit reached (${sub.seatsUsed}). Upgrade your plan to add more members.` },
         { status: 403 },
       );
     }

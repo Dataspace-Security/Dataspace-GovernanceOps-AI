@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import type { Domain } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireGovernance } from "@/lib/compliance/governanceGate";
 import { domainScore } from "@/lib/governance";
 import { writeAudit } from "@/lib/audit";
+
+type Domain = "consent" | "rights" | "breach";
 
 const DOMAINS = ["consent", "rights", "breach"] as const;
 

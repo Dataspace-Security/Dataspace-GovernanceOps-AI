@@ -238,23 +238,25 @@ async function seedDemoAllAccess(clientOrgIds: string[]) {
     },
   });
 
-  // Active Consultant subscription → every plan feature is unlocked.
+  // Active subscription → all plan features unlocked for demo org.
   const periodEnd = new Date();
   periodEnd.setFullYear(periodEnd.getFullYear() + 1);
   await prisma.subscription.upsert({
     where: { orgId: org.id },
     update: {
-      planKey: "consultant",
+      planKey: "enterprise",
       status: "active",
       billingCycle: "annual",
       currentPeriodEnd: periodEnd,
+      seatsUsed: 10,
     },
     create: {
       orgId: org.id,
-      planKey: "consultant",
+      planKey: "enterprise",
       status: "active",
       billingCycle: "annual",
       currentPeriodEnd: periodEnd,
+      seatsUsed: 10,
     },
   });
 
