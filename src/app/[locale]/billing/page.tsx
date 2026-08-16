@@ -1,6 +1,7 @@
 import { requireRole } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { getOrgPlan, type PlanFeatures } from "@/lib/billing";
+import { getAvailableProviders, getActiveProvider } from "@/lib/payments";
 import { Section } from "@/components/ui";
 import { BillingPortal } from "./BillingPortal";
 
@@ -14,6 +15,13 @@ export default async function BillingPage() {
   const plans = await prisma.plan.findMany({
     orderBy: { priceMonthly: "asc" },
   });
+
+  const providers = getAvailableProviders().map((p) => ({
+    key: p.key as "razorpay" | "cashfree" | "phonepe",
+    label: p.label,
+    enabled: p.enabled,
+  }));
+  const activeProvider = getActiveProvider();
 
   return (
     <Section>
@@ -46,6 +54,8 @@ export default async function BillingPage() {
           seatLimit: p.seatLimit,
           features: p.features as PlanFeatures,
         }))}
+        providers={providers}
+        activeProvider={activeProvider}
       />
     </Section>
   );

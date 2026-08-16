@@ -1,13 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { Check } from "lucide-react";
+import { Check, CreditCard, ChevronDown } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
 import { formatPrice, cn } from "@/lib/utils";
 import type { PlanFeatures } from "@/lib/billing";
 import { csrfHeaders } from "@/lib/csrf";
+import type { PaymentProviderKey } from "@/lib/payments";
+
+declare global {
+  interface Window {
+    Razorpay?: new (opts: unknown) => {
+      open(): void;
+      on(event: string, cb: () => void): void;
+    };
+    Cashfree?: (opts: { mode: "sandbox" | "production" }) => {
+      checkout: (opts: {
+        paymentSessionId: string;
+        returnUrl?: string;
+        redirectTarget?: "_self" | "_modal" | "_blank";
+      }) => void;
+    };
+  }
+}
 
 type PlanVM = {
   key: string;
@@ -27,6 +44,12 @@ type CurrentVM = {
   currentPeriodEnd: string | null;
   features: PlanFeatures;
 };
+type ProviderInfo = {
+  key: PaymentProviderKey;
+  label: string;
+  enabled: boolean;
+};
+
 function featureList(f: PlanFeatures): string[] {
   const out: string[] = [];
   out.push(
@@ -47,18 +70,47 @@ function featureList(f: PlanFeatures): string[] {
   return out;
 }
 
+function loadScript(id: string, src: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined") return resolve(false);
+    const existing = document.getElementById(id);
+    if (existing) return resolve(true);
+    const script = document.createElement("script");
+    script.id = id;
+    script.src = src;
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 export function BillingPortal({
   current,
   plans,
+  providers,
+  activeProvider,
 }: {
   current: CurrentVM | null;
   plans: PlanVM[];
+  providers: ProviderInfo[];
+  activeProvider: PaymentProviderKey;
 }) {
   const router = useRouter();
   const [cycle, setCycle] = useState<"monthly" | "annual">(
     (current?.billingCycle as "monthly" | "annual") ?? "monthly",
   );
   const [busy, setBusy] = useState<string | null>(null);
+  const [provider, setProvider] = useState<PaymentProviderKey>(activeProvider);
+
+  // Lock provider to an enabled one if the saved one became unavailable.
+  useEffect(() => {
+    const enabled = providers.filter((p) => p.enabled);
+    if (enabled.length === 0) return;
+    if (!enabled.some((p) => p.key === provider)) {
+      setProvider(enabled[0].key);
+    }
+  }, [providers, provider]);
 
   async function choose(planKey: string) {
     setBusy(planKey);
@@ -67,7 +119,7 @@ export function BillingPortal({
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json", ...csrfHeaders() },
-        body: JSON.stringify({ planKey, billingCycle: cycle }),
+        body: JSON.stringify({ planKey, billingCycle: cycle, provider }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -81,38 +133,62 @@ export function BillingPortal({
         return;
       }
 
-      // Load the Razorpay Checkout SDK if not already present, then open.
-      await new Promise<void>((resolve) => {
-        if (typeof window === "undefined") return resolve();
-        const existing = document.getElementById("razorpay-sdk");
-        if (existing) return resolve();
-        const script = document.createElement("script");
-        script.id = "razorpay-sdk";
-        script.src = "https://checkout.razorpay.com/v1/checkout.js";
-        script.async = true;
-        script.onload = () => resolve();
-        script.onerror = () => resolve();
-        document.body.appendChild(script);
-      });
+      // Branch on provider.
+      if (data.provider === "razorpay") {
+        const loaded = await loadScript(
+          "razorpay-sdk",
+          "https://checkout.razorpay.com/v1/checkout.js",
+        );
+        if (!loaded || !window.Razorpay) {
+          throw new Error("Failed to load Razorpay SDK");
+        }
+        const rzp = new window.Razorpay({
+          key: data.checkoutData?.key ?? "",
+          amount: data.amount,
+          currency: data.currency ?? "INR",
+          name: "DPDP Academy",
+          description: `${data.planKey} · ${data.billingCycle}`,
+          order_id: data.orderId,
+          theme: { color: "#0f172a" },
+          handler: () => {
+            toast.success("Payment successful — activating plan…");
+            router.refresh();
+          },
+        });
+        rzp.on("payment.failed", () => {
+          toast.error("Payment failed or was cancelled.");
+        });
+        rzp.open();
+        return;
+      }
 
-      // @ts-expect-error — Razorpay is injected by the SDK script.
-      const rzp = new window.Razorpay({
-        key: data.key,
-        amount: data.amount,
-        currency: data.currency ?? "INR",
-        name: "DPDP Academy",
-        description: `${data.planKey} · ${data.billingCycle}`,
-        order_id: data.orderId,
-        theme: { color: "#0f172a" },
-        handler: () => {
-          toast.success("Payment successful — activating plan…");
-          router.refresh();
-        },
-      });
-      rzp.on("payment.failed", () => {
-        toast.error("Payment failed or was cancelled.");
-      });
-      rzp.open();
+      if (data.provider === "cashfree") {
+        const loaded = await loadScript(
+          "cashfree-sdk",
+          "https://sdk.cashfree.com/js/v3/cashfree.js",
+        );
+        if (!loaded || !window.Cashfree) {
+          throw new Error("Failed to load Cashfree SDK");
+        }
+        const mode =
+          process.env.NEXT_PUBLIC_CASHFREE_MODE === "production"
+            ? "production"
+            : "sandbox";
+        const cf = window.Cashfree({ mode });
+        const paymentSessionId = (data.checkoutData?.paymentSessionId ??
+          "") as string;
+        if (!paymentSessionId) {
+          throw new Error("Cashfree: missing paymentSessionId");
+        }
+        cf.checkout({
+          paymentSessionId,
+          returnUrl: `${window.location.origin}/billing?order_id=${data.orderId}`,
+          redirectTarget: "_self",
+        });
+        return;
+      }
+
+      toast.error(`Provider "${data.provider}" is not yet supported on the client.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not change plan.");
     } finally {
@@ -174,6 +250,32 @@ export function BillingPortal({
           ))}
         </div>
       </div>
+
+      {/* Provider selector — only show when more than one provider is enabled */}
+      {providers.filter((p) => p.enabled).length > 1 && (
+        <div className="flex items-center justify-center gap-3">
+          <span className="text-muted-foreground flex items-center gap-2 text-sm font-medium">
+            <CreditCard className="h-4 w-4" />
+            Pay with
+          </span>
+          <div className="relative">
+            <select
+              value={provider}
+              onChange={(e) => setProvider(e.target.value as PaymentProviderKey)}
+              className="border-border bg-card text-foreground appearance-none rounded-lg border px-4 py-2 pr-9 text-sm font-semibold shadow-sm focus:outline-none"
+            >
+              {providers
+                .filter((p) => p.enabled)
+                .map((p) => (
+                  <option key={p.key} value={p.key}>
+                    {p.label}
+                  </option>
+                ))}
+            </select>
+            <ChevronDown className="text-muted-foreground pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2" />
+          </div>
+        </div>
+      )}
 
       {/* Plan grid */}
       <div className="grid gap-5 lg:grid-cols-3 xl:grid-cols-5">
