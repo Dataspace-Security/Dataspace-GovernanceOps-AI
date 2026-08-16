@@ -2,6 +2,7 @@ import { requireRole } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { getOrgPlan, type PlanFeatures } from "@/lib/billing";
 import { getTrialInfo } from "@/lib/trial";
+import { getActiveProvider, getAvailableProviders } from "@/lib/payments";
 import { Section } from "@/components/ui";
 import { BillingPortal } from "./BillingPortal";
 
@@ -24,6 +25,14 @@ export default async function BillingPage() {
   const trialInfo = rawSub
     ? getTrialInfo(rawSub)
     : { isTrialing: false, daysRemaining: null, expired: false };
+
+  // Compute provider availability on the server (has access to env vars).
+  const providers = getAvailableProviders().map((p) => ({
+    key: p.key,
+    label: p.label,
+    enabled: p.enabled,
+  }));
+  const activeProvider = getActiveProvider();
 
   return (
     <Section>
@@ -56,6 +65,8 @@ export default async function BillingPage() {
           seatLimit: p.seatLimit,
           features: p.features as PlanFeatures,
         }))}
+        providers={providers}
+        activeProvider={activeProvider}
         trialInfo={trialInfo}
       />
     </Section>

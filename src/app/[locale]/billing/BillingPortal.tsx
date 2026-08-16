@@ -1,15 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import toast from "react-hot-toast";
-import { Check, CreditCard } from "lucide-react";
+import { Check, CreditCard, ChevronDown } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
 import { formatPrice, cn } from "@/lib/utils";
 import type { PlanFeatures } from "@/lib/billing";
 import type { PaymentProviderKey, PaymentProviderConfig } from "@/lib/payments";
-import { getAvailableProviders } from "@/lib/payments";
+import { getAvailableProviders, getActiveProvider } from "@/lib/payments";
 import { csrfHeaders } from "@/lib/csrf";
+
+declare global {
+  interface Window {
+    Razorpay?: new (opts: unknown) => {
+      open(): void;
+      on(event: string, cb: () => void): void;
+    };
+    Cashfree?: (opts: { mode: "sandbox" | "production" }) => {
+      checkout: (opts: {
+        paymentSessionId: string;
+        returnUrl?: string;
+        redirectTarget?: "_self" | "_modal" | "_blank";
+      }) => void;
+    };
+  }
+}
 
 type PlanVM = {
   key: string;
@@ -55,14 +71,33 @@ function featureList(f: PlanFeatures): string[] {
   return out;
 }
 
+function loadScript(id: string, src: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined") return resolve(false);
+    const existing = document.getElementById(id);
+    if (existing) return resolve(true);
+    const script = document.createElement("script");
+    script.id = id;
+    script.src = src;
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 export function BillingPortal({
   current,
   plans,
   trialInfo,
+  providers,
+  activeProvider,
 }: {
   current: CurrentVM | null;
   plans: PlanVM[];
   trialInfo?: TrialInfoVM;
+  providers: Array<{ key: string; label: string; enabled: boolean }>;
+  activeProvider: string;
 }) {
   const router = useRouter();
   const [cycle, setCycle] = useState<"monthly" | "annual">(
@@ -70,11 +105,17 @@ export function BillingPortal({
   );
   const [busy, setBusy] = useState<string | null>(null);
   const [trialBusy, setTrialBusy] = useState(false);
-  const [selectedProvider, setSelectedProvider] = useState<PaymentProviderKey>(
-    getAvailableProviders().find((p) => p.enabled)?.key ?? "razorpay",
-  );
+  const [selectedProvider, setSelectedProvider] = useState<string>(activeProvider);
 
-  const availableProviders: PaymentProviderConfig[] = getAvailableProviders();
+  // Sync selectedProvider when activeProvider changes.
+  useEffect(() => {
+    const available = providers.filter((p) => p.enabled);
+    if (available.find((p) => p.key === activeProvider)) {
+      setSelectedProvider(activeProvider);
+    }
+  }, [activeProvider, providers]);
+
+  const enabledProviders = providers.filter((p) => p.enabled);
 
   async function startTrial() {
     setTrialBusy(true);
@@ -150,18 +191,10 @@ export function BillingPortal({
     planKey: string;
     billingCycle: string;
   }) {
-    await new Promise<void>((resolve) => {
-      if (typeof window === "undefined") return resolve();
-      const existing = document.getElementById("razorpay-sdk");
-      if (existing) return resolve();
-      const script = document.createElement("script");
-      script.id = "razorpay-sdk";
-      script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.async = true;
-      script.onload = () => resolve();
-      script.onerror = () => resolve();
-      document.body.appendChild(script);
-    });
+    await loadScript(
+      "razorpay-sdk",
+      "https://checkout.razorpay.com/v1/checkout.js",
+    );
 
     // @ts-expect-error — Razorpay is injected by the SDK script.
     const rzp = new window.Razorpay({
@@ -170,7 +203,7 @@ export function BillingPortal({
       currency: data.currency ?? "INR",
       name: "DPDP Academy",
       description: `${data.planKey} · ${data.billingCycle}`,
-      order_id: data.checkoutData.order_id as string,
+      order_id: (data.checkoutData.order_id as string) ?? data.orderId,
       theme: { color: "#0f172a" },
       handler: () => {
         toast.success("Payment successful — activating plan…");
@@ -185,21 +218,11 @@ export function BillingPortal({
 
   async function loadCashfreeCheckout(data: {
     checkoutData: { paymentSessionId: string };
-    amount: number;
-    currency: string;
   }) {
-    await new Promise<void>((resolve) => {
-      if (typeof window === "undefined") return resolve();
-      const existing = document.getElementById("cashfree-sdk");
-      if (existing) return resolve();
-      const script = document.createElement("script");
-      script.id = "cashfree-sdk";
-      script.src = "https://sdk.cashfree.com/js/v1/cashfree.js";
-      script.async = true;
-      script.onload = () => resolve();
-      script.onerror = () => resolve();
-      document.body.appendChild(script);
-    });
+    await loadScript(
+      "cashfree-sdk",
+      "https://sdk.cashfree.com/js/v1/cashfree.js",
+    );
 
     const cashfree = (
       window as unknown as { Cashfree: { init: (cfg: unknown) => unknown } }
@@ -222,7 +245,6 @@ export function BillingPortal({
   async function loadPhonePeCheckout(data: {
     checkoutData: { redirectUrl: string };
   }) {
-    // PhonePe uses a redirect-based flow — navigate to the redirect URL.
     if (typeof window !== "undefined" && data.checkoutData.redirectUrl) {
       window.location.href = data.checkoutData.redirectUrl as string;
     }
@@ -233,7 +255,7 @@ export function BillingPortal({
   return (
     <div className="mt-8 space-y-8">
       {/* Payment Provider Toggle */}
-      {availableProviders.length > 1 && (
+      {enabledProviders.length > 1 && (
         <div className="flex items-center justify-center">
           <div className="border-border bg-card inline-flex items-center gap-1 rounded-full border p-1">
             <CreditCard className="text-muted-foreground ml-2 h-4 w-4" />
@@ -300,7 +322,7 @@ export function BillingPortal({
       {/* Trial notice */}
       {trialInfo && trialInfo.isTrialing && trialInfo.daysRemaining !== null && trialInfo.daysRemaining > 0 && (
         <div className="bg-primary/10 border-primary/30 rounded-card border p-4 text-sm">
-          <strong>Free trial:</strong> {trialInfo.daysRemaining} day{trialInfo.daysRemaining === 1 ? "" : "s"} remaining — choose a plan before your trial ends to keep access.
+          <strong>Free trial:</strong> {trialInfo.daysRemaining} day{trialInfo.daysRemaining === 1 ? "" : "s"} remaining — choose a plan below to keep access.
         </div>
       )}
       {trialInfo && trialInfo.expired && (
