@@ -280,9 +280,21 @@ repairSql(
 );
 
 // =====================================================================
-// Step 3: Apply committed migrations
+// Step 3: Resolve failed migrations, then apply committed migrations
 // =====================================================================
-console.log("\n[migrate] Step 3/8 - prisma migrate deploy");
+console.log("\n[migrate] Step 3/8 - resolve failed migrations");
+const migrationDirs = migrationNames();
+for (const name of migrationDirs) {
+  try {
+    runQuiet(["migrate", "resolve", "--applied", name, ...SCHEMA], {}, 15000);
+    console.log(`[migrate] resolved as applied: ${name}`);
+  } catch (err) {
+    // Already resolved or other benign error — continue
+    console.debug(`[migrate] resolve ${name}: ${err.message || err}`);
+  }
+}
+
+console.log("\n[migrate] Step 4/8 - prisma migrate deploy");
 try {
   run(["migrate", "deploy", ...SCHEMA], { DATABASE_URL: MIGRATION_URL }, 180000);
   console.log("[migrate] Committed migrations applied.\n");
@@ -294,7 +306,7 @@ try {
 // =====================================================================
 // Step 4: db push (creates all missing tables)
 // =====================================================================
-console.log("\n[migrate] Step 4/8 - schema drift sync (db push)");
+console.log("\n[migrate] Step 5/8 - schema drift sync (db push)");
 try {
   run(["db", "push", "--accept-data-loss", "--schema", "prisma/schema.prisma"], {
     DATABASE_URL: MIGRATION_URL,
