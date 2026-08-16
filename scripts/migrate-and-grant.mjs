@@ -198,7 +198,7 @@ for (const typeName of ENUMS_TO_SYNC) {
 }
 
 // =====================================================================
-// Step 2: Fix index/constraint naming conflicts
+// Step 2: Fix index/constraint naming conflicts + orphaned enum types
 // =====================================================================
 console.log("\n[migrate] Step 2/8 - fix index/constraint conflicts");
 
@@ -207,6 +207,54 @@ repairSql(
    CREATE UNIQUE INDEX IF NOT EXISTS "uq_regack_org_update" ON "RegulatoryUpdateAck"("orgId", "regulatoryUpdateId");`,
   "RegulatoryUpdateAck.fix constraint/index conflict",
   15000,
+);
+
+// PlanKey enum recreation: DB has 'consultant' but schema doesn't
+// (free, starter, professional, enterprise). Postgres cannot DROP VALUE
+// from an enum, so we recreate the type. Uses a single DO block that
+// captures column refs before dropping the old type.
+repairSql(
+  `UPDATE "Plan" SET key='professional' WHERE key='consultant';
+   UPDATE "Subscription" SET "planKey"='professional' WHERE "planKey"='consultant';`,
+  "PlanKey.remap consultant → professional",
+  15000,
+);
+
+repairSql(
+  `DO $$
+DECLARE
+  col record;
+  tbl_names text[] := ARRAY[]::text[];
+  col_names text[] := ARRAY[]::text[];
+BEGIN
+  -- Capture columns using PlanKey before dropping the type
+  FOR col IN
+    SELECT a.attrelid::regclass::text AS tbl, a.attname AS cname
+    FROM pg_attribute a
+    JOIN pg_type t ON a.atttypid = t.oid
+    WHERE t.typname = 'PlanKey' AND a.attnum > 0 AND NOT a.attisdropped
+    ORDER BY a.attrelid::regclass::text, a.attname
+  LOOP
+    tbl_names := array_append(tbl_names, col.tbl);
+    col_names := array_append(col_names, col.cname);
+  END LOOP;
+
+  -- Convert all PlanKey columns to TEXT
+  FOR i IN 1..array_length(tbl_names, 1) LOOP
+    EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE TEXT USING %I::text', tbl_names[i], col_names[i], col_names[i]);
+  END LOOP;
+
+  -- Drop old type, create new one matching schema.prisma
+  DROP TYPE IF EXISTS "PlanKey" CASCADE;
+  CREATE TYPE "PlanKey" AS ENUM ('free', 'starter', 'professional', 'enterprise');
+
+  -- Convert columns back to new PlanKey type
+  FOR i IN 1..array_length(tbl_names, 1) LOOP
+    EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE "PlanKey" USING %I::"PlanKey"', tbl_names[i], col_names[i], col_names[i]);
+  END LOOP;
+END $$;`,
+  "PlanKey.recreate enum without consultant",
+  30000,
 );
 
 // =====================================================================
