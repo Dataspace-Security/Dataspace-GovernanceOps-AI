@@ -214,9 +214,9 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       icon: Users,
       show: isConsultant,
     },
-    // Option B — multi-entity Group oversight. Shown to admins; the page itself
-    // gates on the managedEntities plan cap (FeatureUpsell when not enabled).
-    { href: "/group", label: t("group"), icon: Building2, show: isAdmin },
+    // Option B — multi-entity Group oversight. Commented out: Enterprise-only
+    // feature, page shows upsell gate. Uncomment when group oversight is ready.
+    // { href: "/group", label: t("group"), icon: Building2, show: isAdmin },
     { href: "/billing", label: t("billing"), icon: CreditCard, show: isAdmin },
     { href: "/admin", label: t("admin"), icon: Settings, show: isAdmin },
   ];
