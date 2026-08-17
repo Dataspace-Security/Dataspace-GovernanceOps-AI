@@ -11,9 +11,9 @@ export default async function AdminAnalyticsPage() {
     await Promise.all([
       prisma.organization.count(),
       prisma.user.count(),
-      prisma.subscription.count({ where: { status: "active" } }),
+      prisma.subscription.count({ where: { status: "active", planKey: { not: "free" } } }),
       prisma.subscription.count({ where: { status: "trialing" } }),
-      prisma.subscription.count({ where: { status: "free" } }),
+      prisma.subscription.count({ where: { planKey: "free" } }),
       prisma.framework.count({ where: { isActive: true } }),
     ]);
 
@@ -42,7 +42,7 @@ export default async function AdminAnalyticsPage() {
           <p className="mt-1 text-3xl font-bold">{subTrialing}</p>
         </div>
         <div className="rounded-btn border border-border p-5">
-          <p className="text-muted-foreground text-sm">Free</p>
+          <p className="text-muted-foreground text-sm">Free plan</p>
           <p className="mt-1 text-3xl font-bold">{subFree}</p>
         </div>
         <div className="rounded-btn border border-border p-5">
