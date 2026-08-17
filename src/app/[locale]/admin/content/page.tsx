@@ -1,27 +1,21 @@
 import { requireRole } from "@/lib/session";
-import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminContentPage() {
-  const admin = await requireRole("ADMIN");
-
-  const [courses, modules] = await Promise.all([
-    prisma.course.count(),
-    prisma.module.count(),
-  ]);
+  await requireRole("ADMIN");
 
   return (
     <div>
       <PageHeader
         eyebrow="CMS"
         title="Content"
-        subtitle={`${courses} courses, ${modules} modules across the platform.`}
+        subtitle="Course and module management coming soon."
       />
       <div className="mt-6 text-sm text-muted-foreground">
-        Course and module editor coming soon. Content is managed through the
-        framework catalog and onboarding flows.
+        Content is managed through the framework catalog and onboarding
+        flows. The course editor will be available in a future release.
       </div>
     </div>
   );
