@@ -27,7 +27,7 @@ export const FRAMEWORK_PRODUCTS: FrameworkProduct[] = [
     description:
       "India's Digital Personal Data Protection Act — consent, data-principal rights, breach notification, and data-fiduciary obligations.",
     whoMustComply: ["Any business processing personal data of Indians"],
-    controls: 28,
+    controls: 54,
     effortDays: 30,
     readinessDays: 60,
     priceInr: 0,
