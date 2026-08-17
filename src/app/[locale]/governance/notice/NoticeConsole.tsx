@@ -25,15 +25,17 @@ const emptyText = (language: string): NoticeTextRow => ({
 
 export function NoticeConsole({
   summary,
+  locale,
 }: {
   summary: {
     notice: PrivacyNoticeRow | null;
     readiness: PrivacyNoticeReadiness;
   };
+  locale: string;
 }) {
   return (
     <div className="mt-6 flex flex-col gap-4">
-      <PublishBar notice={summary.notice} readiness={summary.readiness} />
+      <PublishBar notice={summary.notice} readiness={summary.readiness} locale={locale} />
       <Editor notice={summary.notice} />
     </div>
   );
@@ -42,9 +44,11 @@ export function NoticeConsole({
 function PublishBar({
   notice,
   readiness,
+  locale,
 }: {
   notice: PrivacyNoticeRow | null;
   readiness: PrivacyNoticeReadiness;
+  locale: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -73,7 +77,7 @@ function PublishBar({
 
   const publicUrl =
     notice?.publicToken && notice.publicEnabled
-      ? `${typeof window !== "undefined" ? window.location.origin : ""}/notice/${notice.publicToken}`
+      ? `${typeof window !== "undefined" ? window.location.origin : ""}/${locale}/notice/${notice.publicToken}`
       : null;
 
   return (

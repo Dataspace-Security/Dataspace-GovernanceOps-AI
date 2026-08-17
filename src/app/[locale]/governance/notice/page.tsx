@@ -1,4 +1,4 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { FileText } from "lucide-react";
 import { requireUser } from "@/lib/session";
 import { hasPlanFeature, upgradePlanFor } from "@/lib/billing";
@@ -31,7 +31,10 @@ export default async function NoticePage() {
     );
   }
 
-  const summary = await getPrivacyNoticeSummary(user.orgId);
+  const [summary, locale] = await Promise.all([
+    getPrivacyNoticeSummary(user.orgId),
+    getLocale(),
+  ]);
 
   return (
     <Section>
@@ -41,7 +44,7 @@ export default async function NoticePage() {
         title="Privacy notice"
         subtitle="Publish the itemised notice every data principal must receive — the personal data and purposes, how to exercise rights and withdraw consent, and how to complain to the Board — in English and any Eighth-Schedule language."
       />
-      <NoticeConsole summary={summary} />
+      <NoticeConsole summary={summary} locale={locale} />
     </Section>
   );
 }
