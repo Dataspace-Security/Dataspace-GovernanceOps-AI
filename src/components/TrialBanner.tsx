@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { usePathname, Link } from "@/i18n/navigation";
+import { csrfHeaders } from "@/lib/csrf";
 
 interface TrialBannerProps {
   /** Days remaining on trial. Null = no trial / not showing. */
@@ -15,6 +16,8 @@ interface TrialBannerProps {
 
 export function TrialBanner({ daysRemaining, show, planKey }: TrialBannerProps) {
   const [mounted, setMounted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const pathname = usePathname();
   const t = useTranslations("Billing");
 
@@ -28,6 +31,28 @@ export function TrialBanner({ daysRemaining, show, planKey }: TrialBannerProps) 
 
   const isFree = planKey === "free" || planKey === undefined;
 
+  async function handleStartTrial() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/billing/start-trial", {
+        method: "POST",
+        credentials: "include",
+        headers: csrfHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error ?? "Could not start trial");
+      }
+      // Hard reload so the layout re-fetches the subscription and shows the
+      // countdown banner instead of the "Start a trial" CTA.
+      window.location.reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not start trial.");
+      setBusy(false);
+    }
+  }
+
   // Non-trial (Free) — show "have access" CTA
   if (!show || daysRemaining === null || daysRemaining <= 0) {
     if (isFree) {
@@ -37,13 +62,18 @@ export function TrialBanner({ daysRemaining, show, planKey }: TrialBannerProps) 
             <span>
               <strong>Professional plan:</strong>{" "}
               Start a <strong>15-day free trial</strong> — no credit card required.
+              {error && (
+                <span className="ml-2 text-destructive">— {error}</span>
+              )}
             </span>
-            <Link
-              href="/api/billing/start-trial"
-              className="text-primary font-medium hover:no-underline underline"
+            <button
+              type="button"
+              onClick={handleStartTrial}
+              disabled={busy}
+              className="text-primary font-medium hover:no-underline underline disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Start trial
-            </Link>
+              {busy ? "Starting…" : "Start trial"}
+            </button>
           </div>
         </div>
       );
