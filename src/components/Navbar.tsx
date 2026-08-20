@@ -112,7 +112,7 @@ export function Navbar() {
         ...(isConsultant ? [{ href: "/consultant", label: t("clients") }] : []),
         ...(isAdmin
           ? [
-              { href: "/approvals", label: t("approvals") },
+              // { href: "/approvals", label: t("approvals") },
               { href: "/billing", label: t("billing") },
               { href: "/admin", label: t("admin") },
             ]

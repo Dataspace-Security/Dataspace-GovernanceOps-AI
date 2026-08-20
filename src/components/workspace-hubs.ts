@@ -247,22 +247,22 @@ export const DPDP_HUBS: WorkspaceHub[] = [
     href: "/action-center",
     tabs: [],
   },
-  {
-    // key: "approvals",
-    // label: "Approvals",
-    // labelKey: "approvals",
-    // href: "/approvals",
-    // tabs: [],
-    // adminOnly: true,
-  },
-  {
-    // key: "board",
-    // label: "Board",
-    // labelKey: "board",
-    // href: "/board",
-    // tabs: [],
-    // adminOnly: true,
-  },
+  // {
+  //   key: "approvals",
+  //   label: "Approvals",
+  //   labelKey: "approvals",
+  //   href: "/approvals",
+  //   tabs: [],
+  //   adminOnly: true,
+  // },
+  // {
+  //   key: "board",
+  //   label: "Board",
+  //   labelKey: "board",
+  //   href: "/board",
+  //   tabs: [],
+  //   adminOnly: true,
+  // },
 ];
 
 const inPath = (pathname: string, base: string) =>
