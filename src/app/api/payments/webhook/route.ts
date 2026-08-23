@@ -11,6 +11,7 @@ import {
 } from "@/lib/mail";
 import { writeAudit } from "@/lib/audit";
 import { getActiveProvider } from "@/lib/payments";
+import { buildPaymentEventNotes } from "@/lib/payments/payment-history";
 
 /**
  * Multi-provider payment webhook.
@@ -165,9 +166,12 @@ async function handleRazorpayWebhook(raw: string) {
 
   if (event.event === "payment.captured" || event.event === "order.paid") {
     if (kind === "sub") {
-      // sub_<planKey>_<cycle>_<ts>
-      const [, planKey, cycle] = order.receipt.split("_");
-      const orgId = order.notes.orgId;
+      // New format: sub_<planKey>_<cycle>_<timestamp>_<orgId>
+      // Legacy format: sub_<planKey>_<cycle>_<ts> (orgId from notes)
+      const parts = order.receipt.split("_");
+      const planKey = parts[1];
+      const cycle = parts[2];
+      const orgId = parts[4] ?? (order.notes as Record<string, string> | undefined)?.orgId;
       if (!orgId || !planKey || !cycle) {
         return NextResponse.json({ ok: true, missing: true });
       }
@@ -175,6 +179,7 @@ async function handleRazorpayWebhook(raw: string) {
         orgId,
         planKey as Parameters<typeof activateSubscription>[1],
         cycle as "monthly" | "annual",
+        "razorpay",
       );
       const plan = await prisma.plan.findUnique({
         where: { key: planKey as never },
@@ -201,11 +206,33 @@ async function handleRazorpayWebhook(raw: string) {
           console.error("[payments/webhook] receipt email failed", e),
         );
       }
+
+      // Persist rich payment history.
+      const periodStart = new Date();
+      const periodEnd = new Date();
+      if (cycle === "annual") periodEnd.setFullYear(periodEnd.getFullYear() + 1);
+      else periodEnd.setMonth(periodEnd.getMonth() + 1);
+
+      await prisma.paymentEvent.create({
+        data: {
+          order_id: payment.order_id!,
+          payment_id: payment.id!,
+          event: event.event ?? "unknown",
+          amount: payment.amount ?? 0,
+          notes: buildPaymentEventNotes({
+            ...(order.notes as Record<string, unknown>),
+            orgId,
+            provider: "razorpay",
+            planKey,
+            billingCycle: cycle,
+            periodStart: periodStart.toISOString(),
+            periodEnd: periodEnd.toISOString(),
+          }) as never,
+        },
+      });
     } else if (kind === "fwk") {
-      // fwk_<frameworkKey>_<mode>_<ts>
-      const [, frameworkKey, mode] = order.receipt.split("_");
-      const orgId = order.notes.orgId;
-      if (!orgId || !frameworkKey || !mode) {
+      const [, frameworkKey, mode, , fwkOrgId] = order.receipt.split("_");
+      if (!fwkOrgId || !frameworkKey || !mode) {
         return NextResponse.json({ ok: true, missing: true });
       }
       const now = Date.now();
@@ -215,19 +242,19 @@ async function handleRazorpayWebhook(raw: string) {
           ? new Date(now + 14 * DAY_MS)
           : new Date(now + 365 * DAY_MS);
       await grantFrameworkEntitlement(
-        orgId,
+        fwkOrgId,
         frameworkKey,
         mode === "trial" ? "trial" : "purchase",
         expiresAt,
         mode === "trial" ? "trialing" : "active",
       );
       const org = await prisma.organization.findUnique({
-        where: { id: orgId },
+        where: { id: fwkOrgId },
       });
       await writeAudit(
         null,
         "framework.payment.captured",
-        `${orgId}:${frameworkKey}`,
+        `${fwkOrgId}:${frameworkKey}`,
         {
           mode,
           paymentId: payment.id,
@@ -246,18 +273,35 @@ async function handleRazorpayWebhook(raw: string) {
           console.error("[payments/webhook] framework receipt failed", e),
         );
       }
-    }
-  }
 
-  await prisma.paymentEvent.create({
-    data: {
-      order_id: payment.order_id!,
-      payment_id: payment.id!,
-      event: event.event ?? "unknown",
-      amount: payment.amount ?? 0,
-      notes: order.notes as never,
-    },
-  });
+      // Persist framework purchase payment event.
+      await prisma.paymentEvent.create({
+        data: {
+          order_id: payment.order_id!,
+          payment_id: payment.id!,
+          event: event.event ?? "unknown",
+          amount: payment.amount ?? 0,
+          notes: buildPaymentEventNotes({
+            ...(order.notes as Record<string, unknown>),
+            orgId: fwkOrgId,
+            provider: "razorpay",
+            planKey: frameworkKey,
+          }) as never,
+        },
+      });
+    }
+  } else {
+    // Non-captured events: record generically.
+    await prisma.paymentEvent.create({
+      data: {
+        order_id: payment.order_id!,
+        payment_id: payment.id!,
+        event: event.event ?? "unknown",
+        amount: payment.amount ?? 0,
+        notes: order.notes as never,
+      },
+    });
+  }
 
   return NextResponse.json({ ok: true });
 }
@@ -307,11 +351,13 @@ async function handleCashfreeWebhook(raw: string) {
     event.type === "PAYMENT_SUCCESS_WEBHOOK" &&
     (kind === "sub" || kind === "fwk")
   ) {
-    const orgId = await resolveCashfreeOrgId(order.order_id);
+    // receipt: sub_<planKey>_<cycle>_<timestamp>_<orgId>
+    const parts = receipt.split("_");
+    const orgId = parts[4] ?? null;
     if (!orgId) return NextResponse.json({ ok: true, missing: true });
 
     if (kind === "sub") {
-      const [, planKey, cycle] = receipt.split("_");
+      const [, planKey, cycle] = parts;
       if (!planKey || !cycle) {
         return NextResponse.json({ ok: true, missing: true });
       }
@@ -319,7 +365,14 @@ async function handleCashfreeWebhook(raw: string) {
         orgId,
         planKey as Parameters<typeof activateSubscription>[1],
         cycle as "monthly" | "annual",
+        "cashfree",
       );
+      const plan = await prisma.plan.findUnique({
+        where: { key: planKey as never },
+      });
+      const org = await prisma.organization.findUnique({
+        where: { id: orgId },
+      });
       await writeAudit(null, "billing.payment.captured", orgId, {
         planKey,
         cycle,
@@ -327,8 +380,43 @@ async function handleCashfreeWebhook(raw: string) {
         cfOrderId: order.cf_order_id,
         cfPaymentId: payment.cf_payment_id,
       });
+      if (plan && org?.billingEmail) {
+        const amountInr = (payment.payment_amount ?? 0) / 100;
+        const { subject, html } = paymentReceiptEmail(
+          plan.name,
+          amountInr,
+          order.order_id ?? "",
+          cycle,
+        );
+        await sendEmail({ to: org.billingEmail, subject, html }).catch((e) =>
+          console.error("[payments/webhook] cashfree receipt failed", e),
+        );
+      }
+
+      // Persist rich payment history.
+      const periodStart = new Date();
+      const periodEnd = new Date();
+      if (cycle === "annual") periodEnd.setFullYear(periodEnd.getFullYear() + 1);
+      else periodEnd.setMonth(periodEnd.getMonth() + 1);
+
+      await prisma.paymentEvent.create({
+        data: {
+          order_id: order.order_id,
+          payment_id: String(payment.cf_payment_id),
+          event: event.type ?? "unknown",
+          amount: Math.round((payment.payment_amount ?? 0) * 100),
+          notes: buildPaymentEventNotes({
+            orgId,
+            provider: "cashfree",
+            planKey,
+            billingCycle: cycle,
+            periodStart: periodStart.toISOString(),
+            periodEnd: periodEnd.toISOString(),
+          }) as never,
+        },
+      });
     } else if (kind === "fwk") {
-      const [, frameworkKey, mode] = receipt.split("_");
+      const [, frameworkKey, mode] = parts;
       if (!frameworkKey || !mode) {
         return NextResponse.json({ ok: true, missing: true });
       }
@@ -359,26 +447,10 @@ async function handleCashfreeWebhook(raw: string) {
     }
   }
 
-  await prisma.paymentEvent.create({
-    data: {
-      order_id: order.order_id,
-      payment_id: String(payment.cf_payment_id),
-      event: event.type ?? "unknown",
-      amount: Math.round((payment.payment_amount ?? 0) * 100),
-      notes: { provider: "cashfree" } as never,
-    },
-  });
-
   return NextResponse.json({ ok: true });
 }
 
-async function resolveCashfreeOrgId(_orderId: string): Promise<string | null> {
-  // Cashfree doesn't echo orgId in webhooks. Production flows persist it in
-  // PaymentEvent.notes (set during createOrder). For now we leave a TODO.
-  return null;
-}
-
-// ── PhonePe handler ─────────────────────────────────────────
+// PhonePe handler ─────────────────────────────────────────
 
 type PhonePeEnvelope = { response?: string };
 type PhonePeEvent = {
@@ -422,12 +494,13 @@ async function handlePhonePeWebhook(raw: string) {
     return NextResponse.json({ ok: true, ignored: true });
   }
 
-  // merchantTransactionId pattern: sub_<planKey>_<cycle>_<ts>__<orgId>
+  // merchantTransactionId pattern: sub_<planKey>_<cycle>_<timestamp>_<orgId>
   const receipt = event.merchantTransactionId;
-  const kind = receipt.split("_")[0];
+  const parts = receipt.split("_");
+  const kind = parts[0];
 
   if (kind === "sub") {
-    const [, planKey, cycle, , orgId] = receipt.split("_");
+    const [, planKey, cycle, , orgId] = parts;
     if (!orgId || !planKey || !cycle) {
       return NextResponse.json({ ok: true, missing: true });
     }
@@ -435,7 +508,14 @@ async function handlePhonePeWebhook(raw: string) {
       orgId,
       planKey as Parameters<typeof activateSubscription>[1],
       cycle as "monthly" | "annual",
+      "phonepe",
     );
+    const plan = await prisma.plan.findUnique({
+      where: { key: planKey as never },
+    });
+    const org = await prisma.organization.findUnique({
+      where: { id: orgId },
+    });
     await writeAudit(null, "billing.payment.captured", orgId, {
       planKey,
       cycle,
@@ -443,8 +523,46 @@ async function handlePhonePeWebhook(raw: string) {
       merchantTransactionId: event.merchantTransactionId,
       transactionId: event.transactionId,
     });
+    if (plan && org?.billingEmail) {
+      const amountInr = (event.amount ?? 0) / 100;
+      const { subject, html } = paymentReceiptEmail(
+        plan.name,
+        amountInr,
+        event.transactionId ?? "",
+        cycle,
+      );
+      await sendEmail({ to: org.billingEmail, subject, html }).catch((e) =>
+        console.error("[payments/webhook] phonepe receipt failed", e),
+      );
+    }
+
+    // Persist rich payment history.
+    const periodStart = new Date();
+    const periodEnd = new Date();
+    if (cycle === "annual") periodEnd.setFullYear(periodEnd.getFullYear() + 1);
+    else periodEnd.setMonth(periodEnd.getMonth() + 1);
+
+    await prisma.paymentEvent.create({
+      data: {
+        order_id: event.merchantTransactionId,
+        payment_id: event.transactionId,
+        event: "phonepe.payment.completed",
+        amount: event.amount ?? 0,
+        notes: buildPaymentEventNotes({
+          orgId,
+          provider: "phonepe",
+          planKey,
+          billingCycle: cycle,
+          periodStart: periodStart.toISOString(),
+          periodEnd: periodEnd.toISOString(),
+          method:
+            (event.paymentInstrument as Record<string, string> | undefined)
+              ?.type ?? undefined,
+        }) as never,
+      },
+    });
   } else if (kind === "fwk") {
-    const [, frameworkKey, mode, , orgId] = receipt.split("_");
+    const [, frameworkKey, mode, , orgId] = parts;
     if (!orgId || !frameworkKey || !mode) {
       return NextResponse.json({ ok: true, missing: true });
     }
@@ -473,16 +591,6 @@ async function handlePhonePeWebhook(raw: string) {
       },
     );
   }
-
-  await prisma.paymentEvent.create({
-    data: {
-      order_id: event.merchantTransactionId,
-      payment_id: event.transactionId,
-      event: "phonepe.payment.completed",
-      amount: event.amount ?? 0,
-      notes: { provider: "phonepe" } as never,
-    },
-  });
 
   return NextResponse.json({ ok: true });
 }

@@ -54,7 +54,7 @@ export async function POST(req: Request) {
   const price = isTrial ? 0 : product.priceInr * 100; // Razorpay expects paise
 
   if (paymentsEnabled && price > 0) {
-    const receipt = `fwk_${frameworkKey}_${mode}_${Date.now()}`;
+    const receipt = `fwk_${frameworkKey}_${mode}_${Date.now()}_${user.orgId}`;
     const order = await createOrder({
       amount: price,
       receipt,

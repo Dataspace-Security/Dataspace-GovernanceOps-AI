@@ -5,6 +5,7 @@ import { activateSubscription } from "@/lib/billing";
 import { sendEmail, paymentReceiptEmail } from "@/lib/mail";
 import { writeAudit } from "@/lib/audit";
 import { getProvider } from "@/lib/payments";
+import { buildPaymentEventNotes } from "@/lib/payments/payment-history";
 
 /**
  * Cashfree payment webhook for subscription payments.
@@ -73,10 +74,13 @@ export async function POST(req: Request) {
   const paymentAmount = Number(data.payment_amount ?? 0);
   const orderMeta = data.order_meta as Record<string, string> | undefined;
   const notes = (orderMeta?.notes as Record<string, string> | undefined) ?? {};
-
-  const planKey = notes.planKey;
-  const billingCycle = notes.billingCycle;
-  const orgId = notes.orgId;
+  // Cashfree doesn't echo notes in webhooks, so parse the receipt / link_id.
+  // Receipt format: sub_<planKey>_<cycle>_<timestamp>_<orgId>
+  const linkNote = (data.order_note ?? data.order_id) as string | undefined;
+  const parts = (linkNote ?? "").split("_");
+  const planKey = notes.planKey ?? parts[1];
+  const billingCycle = notes.billingCycle ?? parts[2];
+  const orgId = notes.orgId ?? parts[4];
 
   if (!orgId || !planKey || !billingCycle) {
     return NextResponse.json({ ok: true, missing: true });
@@ -92,12 +96,19 @@ export async function POST(req: Request) {
     }
   }
 
-  // Activate the subscription.
+  // Activate the subscription (with provider info for billing history).
   await activateSubscription(
     orgId,
     planKey as "starter" | "professional" | "enterprise",
     billingCycle as "monthly" | "annual",
+    "cashfree",
   );
+
+  // Compute the period dates
+  const periodStart = new Date();
+  const periodEnd = new Date();
+  if (billingCycle === "annual") periodEnd.setFullYear(periodEnd.getFullYear() + 1);
+  else periodEnd.setMonth(periodEnd.getMonth() + 1);
 
   // Audit log.
   await writeAudit(null, "billing.payment.captured", orgId, {
@@ -129,7 +140,7 @@ export async function POST(req: Request) {
     );
   }
 
-  // Record for idempotency.
+  // Persist rich payment history (idempotent via payment_id unique constraint).
   if (paymentId) {
     await prisma.paymentEvent.create({
       data: {
@@ -137,7 +148,15 @@ export async function POST(req: Request) {
         payment_id: paymentId,
         event: eventType,
         amount: Math.round(paymentAmount * 100),
-        notes: { planKey, billingCycle } as never,
+        notes: buildPaymentEventNotes({
+          orgId,
+          provider: "cashfree",
+          planKey,
+          billingCycle,
+          periodStart: periodStart.toISOString(),
+          periodEnd: periodEnd.toISOString(),
+          method: (data.payment_method as string | undefined) ?? undefined,
+        }) as never,
       },
     });
   }

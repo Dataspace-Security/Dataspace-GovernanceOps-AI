@@ -1,15 +1,35 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import toast from "react-hot-toast";
-import { Check, CreditCard, ChevronDown } from "lucide-react";
-import { Badge, Button, Card } from "@/components/ui";
+import {
+  Check,
+  CreditCard,
+  Calendar,
+  Receipt,
+  Shield,
+  Headphones,
+  CircleCheck,
+} from "lucide-react";
+import { Button, Card } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
 import { formatPrice, cn } from "@/lib/utils";
 import type { PlanFeatures } from "@/lib/billing";
-import type { PaymentProviderKey, PaymentProviderConfig } from "@/lib/payments";
-import { getAvailableProviders, getActiveProvider } from "@/lib/payments";
 import { csrfHeaders } from "@/lib/csrf";
+
+type PaymentRow = {
+  id: string;
+  date: string;
+  event: string;
+  amount: number;
+  provider: string;
+  method: string | null;
+  planKey: string | null;
+  planName: string;
+  billingCycle: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+};
 
 declare global {
   interface Window {
@@ -35,6 +55,7 @@ type PlanVM = {
   seatLimit: number;
   features: PlanFeatures;
 };
+
 type CurrentVM = {
   key: string;
   name: string;
@@ -45,10 +66,28 @@ type CurrentVM = {
   currentPeriodEnd: string | null;
   features: PlanFeatures;
 };
+
 type TrialInfoVM = {
   isTrialing: boolean;
   daysRemaining: number | null;
   expired: boolean;
+};
+
+const CONSULTANT_PARTNER = {
+  key: "consultant-partner",
+  name: "Consultant / Partner",
+  features: [
+    "Unlimited assessments",
+    "AI Copilot",
+    "Governance modules",
+    "Framework add-ons",
+    "Approval workflows",
+    "SSO",
+    "Custom branding",
+    "PDF + Excel reports",
+    "White-label",
+    "Multi-client workspace",
+  ] as const,
 };
 
 function featureList(f: PlanFeatures): string[] {
@@ -86,28 +125,40 @@ function loadScript(id: string, src: string): Promise<boolean> {
   });
 }
 
+function CurrentRibbon() {
+  return (
+    <div
+      className="pointer-events-none absolute top-5 -right-10 z-10 w-36 rotate-45 bg-primary py-1 text-center text-[10px] font-bold tracking-wider text-primary-foreground shadow-sm"
+      aria-hidden
+    >
+      CURRENT
+    </div>
+  );
+}
+
 export function BillingPortal({
   current,
   plans,
   trialInfo,
   providers,
   activeProvider,
+  paymentHistory = [],
 }: {
   current: CurrentVM | null;
   plans: PlanVM[];
   trialInfo?: TrialInfoVM;
   providers: Array<{ key: string; label: string; enabled: boolean }>;
   activeProvider: string;
+  paymentHistory?: PaymentRow[];
 }) {
   const router = useRouter();
+  const plansRef = useRef<HTMLDivElement>(null);
   const [cycle, setCycle] = useState<"monthly" | "annual">(
     (current?.billingCycle as "monthly" | "annual") ?? "monthly",
   );
   const [busy, setBusy] = useState<string | null>(null);
-  const [trialBusy, setTrialBusy] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState<string>(activeProvider);
 
-  // Sync selectedProvider when activeProvider changes.
   useEffect(() => {
     const available = providers.filter((p) => p.enabled);
     if (available.find((p) => p.key === activeProvider)) {
@@ -116,31 +167,7 @@ export function BillingPortal({
   }, [activeProvider, providers]);
 
   const enabledProviders = providers.filter((p) => p.enabled);
-
-  async function startTrial() {
-    setTrialBusy(true);
-    try {
-      const res = await fetch("/api/billing/start-trial", {
-        method: "POST",
-        credentials: "include",
-        headers: csrfHeaders(),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error ?? "Could not start trial");
-      }
-      toast.success(
-        data.alreadyTrialing
-          ? "Trial already active."
-          : "15-day Professional trial started.",
-      );
-      router.refresh();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not start trial.");
-    } finally {
-      setTrialBusy(false);
-    }
-  }
+  const showProviderToggle = enabledProviders.length > 0;
 
   async function choose(planKey: string) {
     setBusy(planKey);
@@ -168,8 +195,6 @@ export function BillingPortal({
       }
 
       const providerKey = data.provider ?? "razorpay";
-
-      // Load the provider's checkout SDK and open the modal.
       if (providerKey === "razorpay") {
         await loadRazorpayCheckout(data);
       } else if (providerKey === "cashfree") {
@@ -196,7 +221,6 @@ export function BillingPortal({
       "razorpay-sdk",
       "https://checkout.razorpay.com/v1/checkout.js",
     );
-
     // @ts-expect-error — Razorpay is injected by the SDK script.
     const rzp = new window.Razorpay({
       key: (data.checkoutData.key as string) ?? "",
@@ -205,7 +229,7 @@ export function BillingPortal({
       name: "DPDP Academy",
       description: `${data.planKey} · ${data.billingCycle}`,
       order_id: (data.checkoutData.order_id as string) ?? data.orderId,
-      theme: { color: "#0f172a" },
+      theme: { color: "#534ab7" },
       handler: () => {
         toast.success("Payment successful — activating plan…");
         router.refresh();
@@ -218,32 +242,162 @@ export function BillingPortal({
   }
 
   async function loadCashfreeCheckout(data: {
-    checkoutData: { linkUrl: string };
+    checkoutData: { linkUrl?: string; paymentSessionId?: string };
   }) {
     const linkUrl = data.checkoutData.linkUrl;
-    if (!linkUrl) {
-      toast.error("Could not open Cashfree checkout — missing payment link.");
+    if (linkUrl) {
+      window.location.href = linkUrl;
       return;
     }
-    window.location.href = linkUrl;
+    const sessionId = data.checkoutData.paymentSessionId;
+    if (!sessionId) {
+      toast.error("Could not open Cashfree checkout — missing session.");
+      return;
+    }
+    await loadScript(
+      "cashfree-sdk",
+      "https://sdk.cashfree.com/js/v1/cashfree.js",
+    );
+    const mode =
+      process.env.NEXT_PUBLIC_CASHFREE_MODE === "production"
+        ? "production"
+        : "sandbox";
+    const cf = window.Cashfree?.({ mode });
+    cf?.checkout({
+      paymentSessionId: sessionId,
+      redirectTarget: "_modal",
+    });
   }
 
   async function loadPhonePeCheckout(data: {
     checkoutData: { redirectUrl: string };
   }) {
-    if (typeof window !== "undefined" && data.checkoutData.redirectUrl) {
-      window.location.href = data.checkoutData.redirectUrl as string;
+    if (data.checkoutData.redirectUrl) {
+      window.location.href = data.checkoutData.redirectUrl;
     }
   }
 
-  const activePlanCount = plans.filter((p) => p.key !== "free").length;
+  const onPaidPlan =
+    current &&
+    current.key !== "free" &&
+    !["starter", "professional"].includes(current.key);
+
+  function renderPlanCard(plan: PlanVM) {
+    const price = cycle === "annual" ? plan.priceAnnual : plan.priceMonthly;
+    const isCurrent = current?.key === plan.key;
+    const isCustom = price === 0;
+    const features = featureList(plan.features);
+    const ctaLabel = isCurrent
+      ? isCustom
+        ? "Contact plan"
+        : "Current plan"
+      : isCustom
+        ? "Contact plan"
+        : "Choose plan";
+
+    return (
+      <Card
+        key={plan.key}
+        padded
+        className={cn(
+          "relative flex flex-col overflow-hidden transition-shadow",
+          isCurrent
+            ? "border-primary shadow-card ring-1 ring-primary/20"
+            : "border-border hover:shadow-card",
+        )}
+      >
+        {isCurrent && <CurrentRibbon />}
+        <h3 className="text-lg font-bold">{plan.name}</h3>
+        <p className="mt-3 text-3xl font-extrabold tracking-tight">
+          {isCustom ? (
+            "Custom"
+          ) : (
+            <>
+              {formatPrice(price)}
+              <span className="text-muted-foreground ml-1 text-base font-normal">
+                /{cycle === "annual" ? "yr" : "mo"}
+              </span>
+            </>
+          )}
+        </p>
+        <ul className="mt-5 flex-1 space-y-2 text-sm">
+          {features.map((feat) => (
+            <li key={feat} className="flex items-start gap-2">
+              <Check className="text-success mt-0.5 h-4 w-4 shrink-0" />
+              <span>{feat}</span>
+            </li>
+          ))}
+        </ul>
+        <Button
+          onClick={() => {
+            if (isCustom || (isCurrent && isCustom)) {
+              window.location.href =
+                "mailto:sales@dataspace.security?subject=Plan%20enquiry";
+              return;
+            }
+            if (!isCurrent) choose(plan.key);
+          }}
+          disabled={
+            (isCurrent && !isCustom) ||
+            (busy !== null && busy !== plan.key)
+          }
+          variant="secondary"
+          className="mt-6 w-full"
+        >
+          {busy === plan.key ? "Working…" : ctaLabel}
+        </Button>
+      </Card>
+    );
+  }
+
+  function renderConsultantCard() {
+    return (
+      <Card
+        key={CONSULTANT_PARTNER.key}
+        padded
+        className="border-border flex flex-col hover:shadow-card"
+      >
+        <h3 className="text-lg font-bold">{CONSULTANT_PARTNER.name}</h3>
+        <p className="mt-3 text-3xl font-extrabold tracking-tight">Custom</p>
+        <ul className="mt-5 flex-1 space-y-2 text-sm">
+          {CONSULTANT_PARTNER.features.map((feat) => (
+            <li key={feat} className="flex items-start gap-2">
+              <Check className="text-success mt-0.5 h-4 w-4 shrink-0" />
+              <span>{feat}</span>
+            </li>
+          ))}
+        </ul>
+        <Button
+          href="mailto:sales@dataspace.security?subject=Consultant%20%2F%20Partner%20plan"
+          variant="secondary"
+          className="mt-6 w-full"
+        >
+          Contact sales
+        </Button>
+      </Card>
+    );
+  }
+
+  const enterprisePlan = plans.find((p) => p.key === "enterprise");
+  const otherPlans = plans.filter(
+    (p) =>
+      p.key !== "enterprise" &&
+      p.key !== "consultant" &&
+      p.key !== "consultant-partner",
+  );
 
   return (
-    <div className="mt-8 space-y-8">
-      {/* Payment Provider Toggle */}
-      {enabledProviders.length > 1 && (
-        <div className="flex items-center justify-center">
-          <div className="border-border bg-card inline-flex items-center gap-1 rounded-full border p-1">
+    <div className="space-y-8">
+      {/* Header + payment provider toggle */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight">Billing</h1>
+          <p className="text-muted-foreground mt-2">
+            Manage your subscription, plan and seats.
+          </p>
+        </div>
+        {showProviderToggle && (
+          <div className="border-border bg-card inline-flex items-center gap-1 rounded-full border p-1 shadow-sm">
             <CreditCard className="text-muted-foreground ml-2 h-4 w-4" />
             {providers.map((p) => (
               <button
@@ -252,21 +406,16 @@ export function BillingPortal({
                 disabled={!p.enabled}
                 onClick={() => p.enabled && setSelectedProvider(p.key)}
                 className={cn(
-                  "rounded-full px-4 py-1.5 text-sm font-semibold capitalize transition",
-                  selectedProvider === p.key && !p.enabled
-                    ? "opacity-100"
-                    : p.enabled
-                      ? "text-muted-foreground hover:text-foreground"
-                      : "text-muted-foreground/50 cursor-not-allowed",
-                  selectedProvider === p.key
+                  "rounded-full px-4 py-1.5 text-sm font-semibold transition",
+                  !p.enabled && "text-muted-foreground/50 cursor-not-allowed",
+                  p.enabled &&
+                    selectedProvider !== p.key &&
+                    "text-muted-foreground hover:text-foreground",
+                  selectedProvider === p.key && p.enabled
                     ? "bg-primary text-primary-foreground"
                     : "",
                 )}
-                title={
-                  p.enabled
-                    ? undefined
-                    : `${p.label} is not configured`
-                }
+                title={p.enabled ? undefined : `${p.label} is not configured`}
               >
                 {p.label}
                 {!p.enabled && (
@@ -275,95 +424,60 @@ export function BillingPortal({
               </button>
             ))}
           </div>
+        )}
+      </div>
+
+      {/* Current plan banner */}
+      {onPaidPlan && (
+        <div className="rounded-card border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
+          Already on <strong>{current?.name}</strong>.{" "}
+          <button
+            type="button"
+            onClick={() =>
+              plansRef.current?.scrollIntoView({ behavior: "smooth" })
+            }
+            className="text-primary font-medium underline underline-offset-2"
+          >
+            View available plans
+          </button>
         </div>
       )}
 
-      {/* Current plan notice for enterprise/other paid plans */}
-      {current &&
-        current.status !== "trialing" &&
-        (() => {
-          if (current.key === "free")
-            return null;
-          if (
-            !["free", "starter", "professional"].includes(current.key)
-          ) {
-            return (
-              <div className="bg-accent/50 border-border rounded-card border p-4 text-sm">
-                Already on <strong>{current.name}</strong>.{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    // future: downgrade logic
-                  }}
-                  className="text-primary underline"
-                >
-                  View available plans
-                </button>
-              </div>
-            );
-          }
-          return null;
-        })()}
-
-      {/* Trial notice */}
-      {trialInfo && trialInfo.isTrialing && trialInfo.daysRemaining !== null && trialInfo.daysRemaining > 0 && (
-        <div className="bg-primary/10 border-primary/30 rounded-card border p-4 text-sm">
-          <strong>Free trial:</strong> {trialInfo.daysRemaining} day{trialInfo.daysRemaining === 1 ? "" : "s"} remaining — choose a plan below to keep access.
+      {trialInfo?.isTrialing && trialInfo.daysRemaining !== null && trialInfo.daysRemaining > 0 && (
+        <div className="rounded-card border border-primary/30 bg-primary/10 p-4 text-sm">
+          <strong>Free trial:</strong> {trialInfo.daysRemaining} day
+          {trialInfo.daysRemaining === 1 ? "" : "s"} remaining — choose a plan
+          below to keep access.
         </div>
       )}
-      {trialInfo && trialInfo.expired && (
-        <div className="bg-destructive/10 border-destructive/30 rounded-card border p-4 text-sm text-destructive">
-          <strong>Trial expired — on Free plan.</strong> Choose a plan below to unlock full access.
+      {trialInfo?.expired && (
+        <div className="rounded-card border-destructive/30 bg-destructive/10 text-destructive border p-4 text-sm">
+          <strong>Trial expired — on Free plan.</strong> Choose a plan below to
+          unlock full access.
         </div>
       )}
 
-      {current && (
-        <Card className="border-primary/30 bg-accent/30">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-                Current plan
-              </p>
-              <p className="mt-1 text-2xl font-extrabold">{current.name}</p>
-              <p className="text-muted-foreground mt-1 text-sm capitalize">
-                {current.status}
-                {current.billingCycle ? ` · ${current.billingCycle}` : ""}
-                {current.currentPeriodEnd
-                  ? ` · renews ${current.currentPeriodEnd}`
-                  : ""}{" "}
-                · seats {current.seats}/{current.seatLimit}
-              </p>
-            </div>
-            <ul className="grid gap-1 text-sm sm:grid-cols-2">
-              {featureList(current.features).map((feat) => (
-                <li key={feat} className="flex items-center gap-1.5">
-                  <Check className="text-success h-4 w-4" /> {feat}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </Card>
-      )}
-
-      {/* Cycle toggle */}
-      {activePlanCount > 1 && (
-        <div className="flex items-center justify-center">
-          <div className="border-border bg-card inline-flex rounded-full border p-1 text-sm font-semibold">
+      {/* Billing cycle toggle */}
+      {plans.length > 0 && (
+        <div className="flex justify-center">
+          <div className="border-border bg-card inline-flex rounded-full border p-1 text-sm font-semibold shadow-sm">
             {(["monthly", "annual"] as const).map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => setCycle(c)}
                 className={cn(
-                  "rounded-full px-4 py-1.5 capitalize transition",
+                  "rounded-full px-5 py-2 capitalize transition",
                   cycle === c
                     ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground",
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                {c}
+                {c === "monthly" ? "Monthly" : "Annual"}
                 {c === "annual" && (
-                  <span className="ml-1 text-xs">(2 months free)</span>
+                  <span className="ml-1.5 text-xs font-normal opacity-90">
+                    (2 Months Free)
+                  </span>
                 )}
               </button>
             ))}
@@ -371,128 +485,93 @@ export function BillingPortal({
         </div>
       )}
 
-      {/* Plan grid */}
+      {/* Plan cards — mock layout: Enterprise | Consultant | Starter | Professional */}
       <div
-        className={cn(
-          "grid gap-5",
-          activePlanCount === 3
-            ? "lg:grid-cols-3"
-            : "lg:grid-cols-2",
-        )}
+        ref={plansRef}
+        className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4"
       >
-        {plans
-          .filter((p) => p.key !== "free")
-          .map((p) => {
-            const price =
-              cycle === "annual" ? p.priceAnnual : p.priceMonthly;
-            const isCurrent = current?.key === p.key;
-            const isCustom = price === 0;
-            return (
-              <Card
-                key={p.key}
-                className={cn(
-                  "flex flex-col",
-                  isCurrent && "border-primary border-2",
-                )}
-              >
-                <div className="flex items-center justify-between">
-                  <h3 className="text-lg font-bold">{p.name}</h3>
-                  {isCurrent && (
-                    <Badge variant="default">Current</Badge>
-                  )}
-                </div>
-                <p className="mt-2 text-2xl font-extrabold">
-                  {isCustom
-                    ? "Custom"
-                    : formatPrice(price)}
-                  {!isCustom && (
-                    <span className="text-muted-foreground text-sm font-normal">
-                      /{cycle === "annual" ? "yr" : "mo"}
-                    </span>
-                  )}
-                </p>
-                <ul className="mt-4 flex-1 space-y-1.5 text-sm">
-                  {featureList(p.features).map((feat) => (
-                    <li key={feat} className="flex items-center gap-1.5">
-                      <Check className="text-success h-4 w-4 shrink-0" />{" "}
-                      {feat}
-                    </li>
-                  ))}
-                </ul>
-                <Button
-                  onClick={() => choose(p.key)}
-                  disabled={isCurrent || busy !== null}
-                  variant={isCurrent ? "outline" : "primary"}
-                  className="mt-5"
-                >
-                  {isCurrent
-                    ? "Current plan"
-                    : busy === p.key
-                      ? "Working…"
-                      : isCustom
-                        ? "Contact sales"
-                        : "Choose plan"}
-                </Button>
-              </Card>
-            );
-          })}
+        {enterprisePlan && renderPlanCard(enterprisePlan)}
+        {renderConsultantCard()}
+        {otherPlans.map((plan) => renderPlanCard(plan))}
       </div>
 
-      {/* Plan comparison table */}
-      <div>
-        <h2 className="mb-3 text-lg font-bold">Plan comparison</h2>
-        <div className="border-border bg-card overflow-x-auto rounded-card border">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-border border-b">
-                <th className="p-3 text-left font-semibold">Feature</th>
-                {plans
-                  .filter((p) => p.key !== "free")
-                  .map((p) => (
-                    <th key={p.key} className="p-3 text-left font-semibold">
-                      {p.name}
-                    </th>
-                  ))}
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="border-border border-b">
-                <td className="p-3 font-medium">Assessments</td>
-                {plans
-                  .filter((p) => p.key !== "free")
-                  .map((p) => (
-                    <td key={p.key} className="p-3">
-                      {p.features.assessments === "unlimited"
-                        ? "Unlimited"
-                        : p.features.assessments ?? 1}
-                    </td>
-                  ))}
-              </tr>
-              {[
-                { key: "ai", label: "AI Copilot" },
-                { key: "governance", label: "Governance modules" },
-                { key: "frameworkAddOns", label: "Framework add-ons" },
-                { key: "approvals", label: "Approval workflows" },
-                { key: "sso", label: "SSO" },
-                { key: "branding", label: "Custom branding" },
-                { key: "whiteLabel", label: "White-label" },
-                { key: "multiClient", label: "Multi-client" },
-              ].map((row) => (
-                <tr key={row.key} className="border-border border-b last:border-0">
-                  <td className="p-3 font-medium">{row.label}</td>
-                  {plans
-                    .filter((p) => p.key !== "free")
-                    .map((p) => (
-                      <td key={p.key} className="p-3">
-                        {p.features[row.key as keyof PlanFeatures] ? "✓" : "—"}
-                      </td>
-                    ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {/* Trust badges */}
+      <div className="flex flex-wrap items-center justify-center gap-8 pt-2 text-sm text-muted-foreground">
+        <span className="inline-flex items-center gap-2">
+          <Shield className="text-primary h-4 w-4" aria-hidden />
+          Secure &amp; Reliable
+        </span>
+        <span className="inline-flex items-center gap-2">
+          <Headphones className="text-primary h-4 w-4" aria-hidden />
+          7 Day Support
+        </span>
+        <span className="inline-flex items-center gap-2">
+          <CircleCheck className="text-primary h-4 w-4" aria-hidden />
+          Cancel Anytime
+        </span>
       </div>
+
+      {/* Payment history */}
+      {paymentHistory.length > 0 && (
+        <Card>
+          <div className="mb-4 flex items-center gap-2">
+            <Receipt className="text-muted-foreground h-5 w-5" />
+            <h2 className="text-lg font-bold">Payment history</h2>
+          </div>
+          <div className="border-border overflow-x-auto rounded-card border">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-border border-b">
+                  <th className="p-3 text-left font-semibold">Date</th>
+                  <th className="p-3 text-left font-semibold">Provider</th>
+                  <th className="p-3 text-left font-semibold">Plan</th>
+                  <th className="p-3 text-left font-semibold">Cycle</th>
+                  <th className="p-3 text-left font-semibold">Period</th>
+                  <th className="p-3 text-left font-semibold">Method</th>
+                  <th className="p-3 text-right font-semibold">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paymentHistory.map((p) => {
+                  const providerLabel =
+                    p.provider === "cashfree"
+                      ? "Cashfree"
+                      : p.provider === "phonepe"
+                        ? "PhonePe"
+                        : p.provider === "razorpay"
+                          ? "Razorpay"
+                          : p.provider;
+                  return (
+                    <tr
+                      key={p.id}
+                      className="border-border border-b last:border-0"
+                    >
+                      <td className="p-3 whitespace-nowrap">
+                        <span className="flex items-center gap-1.5">
+                          <Calendar className="text-muted-foreground h-3.5 w-3.5" />
+                          {p.date}
+                        </span>
+                      </td>
+                      <td className="p-3 capitalize">{providerLabel}</td>
+                      <td className="p-3 font-medium">{p.planName}</td>
+                      <td className="p-3 capitalize">{p.billingCycle ?? "—"}</td>
+                      <td className="p-3 text-xs whitespace-nowrap">
+                        {p.periodStart && p.periodEnd
+                          ? `${p.periodStart} → ${p.periodEnd}`
+                          : "—"}
+                      </td>
+                      <td className="p-3 capitalize">{p.method ?? "—"}</td>
+                      <td className="p-3 text-right font-mono">
+                        {formatPrice(p.amount)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

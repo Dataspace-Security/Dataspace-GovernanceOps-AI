@@ -55,7 +55,7 @@ export async function POST(req: Request) {
 
   // When provider is configured and the plan is paid, create an order.
   if (isAvailable && price > 0) {
-    const receipt = `sub_${planKey}_${billingCycle}_${Date.now()}`;
+    const receipt = `sub_${planKey}_${billingCycle}_${Date.now()}_${user.orgId}`;
     const adapter = await getProvider(providerKey);
 
     // Look up billing contact for the order's customer details.
@@ -122,7 +122,7 @@ export async function POST(req: Request) {
   }
 
   // Dev path: no payment keys → activate immediately without payment.
-  await activateSubscription(user.orgId, planKey, billingCycle);
+  await activateSubscription(user.orgId, planKey, billingCycle, providerKey);
   await writeAudit(user.id, "billing.dev_activated", user.orgId, {
     planKey,
     billingCycle,

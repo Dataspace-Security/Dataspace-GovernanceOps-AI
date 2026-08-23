@@ -3,10 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { getOrgPlan, type PlanFeatures } from "@/lib/billing";
 import { getTrialInfo } from "@/lib/trial";
 import { getActiveProvider, getAvailableProviders } from "@/lib/payments";
+import { getOrgPaymentHistory } from "@/lib/payments/payment-history";
 import { Section } from "@/components/ui";
 import { BillingPortal } from "./BillingPortal";
 
 export const dynamic = "force-dynamic";
+
+const PLAN_ORDER = ["enterprise", "starter", "professional"] as const;
 
 export default async function BillingPage() {
   const user = await requireRole("ADMIN");
@@ -17,16 +20,16 @@ export default async function BillingPage() {
     orderBy: { priceMonthly: "asc" },
   });
 
-  // Raw subscription for trial detection — getOrgPlan falls back to Free once
-  // the trial grant is inactive, which would hide "trial expired" state.
   const rawSub = orgId
-    ? await prisma.subscription.findUnique({ where: { orgId } })
+    ? await prisma.subscription.findUnique({
+        where: { orgId },
+        include: { plan: true },
+      })
     : null;
   const trialInfo = rawSub
     ? getTrialInfo(rawSub)
     : { isTrialing: false, daysRemaining: null, expired: false };
 
-  // Compute provider availability on the server (has access to env vars).
   const providers = getAvailableProviders().map((p) => ({
     key: p.key,
     label: p.label,
@@ -34,12 +37,20 @@ export default async function BillingPage() {
   }));
   const activeProvider = getActiveProvider();
 
+  const paymentHistory = orgId ? await getOrgPaymentHistory(orgId) : [];
+
+  const paidPlans = plans
+    .filter((p) => p.key !== "free" && p.key !== "consultant")
+    .sort((a, b) => {
+      const ai = PLAN_ORDER.indexOf(a.key as (typeof PLAN_ORDER)[number]);
+      const bi = PLAN_ORDER.indexOf(b.key as (typeof PLAN_ORDER)[number]);
+      return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+    });
+
+  const planNames = Object.fromEntries(plans.map((p) => [p.key, p.name]));
+
   return (
     <Section>
-      <h1 className="text-3xl font-extrabold tracking-tight">Billing</h1>
-      <p className="text-muted-foreground mt-2">
-        Manage your subscription, plan and seats.
-      </p>
       <BillingPortal
         current={
           current
@@ -57,7 +68,7 @@ export default async function BillingPage() {
               }
             : null
         }
-        plans={plans.map((p: { key: string; name: string; priceMonthly: number; priceAnnual: number; seatLimit: number; features: unknown }) => ({
+        plans={paidPlans.map((p) => ({
           key: p.key,
           name: p.name,
           priceMonthly: p.priceMonthly,
@@ -68,6 +79,10 @@ export default async function BillingPage() {
         providers={providers}
         activeProvider={activeProvider}
         trialInfo={trialInfo}
+        paymentHistory={paymentHistory.map((p) => ({
+          ...p,
+          planName: (p.planKey && planNames[p.planKey]) || p.planKey || "—",
+        }))}
       />
     </Section>
   );

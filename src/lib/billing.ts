@@ -128,22 +128,18 @@ export async function activateSubscription(
   orgId: string,
   planKey: PlanKey,
   billingCycle: "monthly" | "annual",
-  razorpaySubscriptionId?: string,
+  provider: string = "razorpay",
   opts?: { compExpiresAt?: Date | null; trialEndsAt?: Date | null },
 ) {
   const end = new Date();
   if (billingCycle === "annual") end.setFullYear(end.getFullYear() + 1);
   else end.setMonth(end.getMonth() + 1);
 
-  // Only touch compExpiresAt when the caller explicitly passes it (manual
-  // Super-Admin grants). Razorpay/webhook callers omit opts, leaving it null.
   const comp =
     opts && "compExpiresAt" in opts
       ? { compExpiresAt: opts.compExpiresAt }
       : {};
 
-  // Only touch trialEndsAt when the caller explicitly passes it (signup flow).
-  // Razorpay/webhook callers omit opts, so the field remains null.
   const trialEndsAt =
     opts && "trialEndsAt" in opts
       ? { trialEndsAt: opts.trialEndsAt }
@@ -156,9 +152,9 @@ export async function activateSubscription(
       billingCycle,
       status: "active",
       currentPeriodEnd: end,
+      provider,
       ...comp,
       ...trialEndsAt,
-      ...(razorpaySubscriptionId ? { razorpaySubscriptionId } : {}),
     },
     create: {
       orgId,
@@ -166,9 +162,9 @@ export async function activateSubscription(
       billingCycle,
       status: "active",
       currentPeriodEnd: end,
+      provider,
       ...comp,
       ...trialEndsAt,
-      razorpaySubscriptionId,
     },
   });
 }
