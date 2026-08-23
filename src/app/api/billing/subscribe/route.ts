@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
-import { activateSubscription, resolveOrgBillingPhone } from "@/lib/billing";
+import {
+  activateSubscription,
+  getOrgPlan,
+  planChangeBlockedReason,
+  resolveOrgBillingPhone,
+} from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
 import { getActiveProvider, getAvailableProviders, getProvider } from "@/lib/payments";
 
@@ -42,6 +47,17 @@ export async function POST(req: Request) {
   const plan = await prisma.plan.findUnique({ where: { key: planKey } });
   if (!plan) {
     return NextResponse.json({ error: "Unknown plan" }, { status: 404 });
+  }
+
+  const currentPlan = await getOrgPlan(user.orgId);
+  const blocked = planChangeBlockedReason(
+    currentPlan.key,
+    planKey,
+    currentPlan.billingCycle,
+    billingCycle,
+  );
+  if (blocked) {
+    return NextResponse.json({ error: blocked }, { status: 422 });
   }
 
   const price =

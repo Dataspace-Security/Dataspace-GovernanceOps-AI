@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole, ForbiddenError } from "@/lib/session";
-import { activateSubscription, getOrgPlan } from "@/lib/billing";
+import { activateSubscription, getOrgPlan, planChangeBlockedReason } from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 
@@ -34,6 +34,15 @@ export async function POST(req: Request) {
   }
 
   const current = await getOrgPlan(user.orgId);
+  const blocked = planChangeBlockedReason(
+    current.key,
+    parsed.data.planKey,
+    current.billingCycle,
+  );
+  if (blocked) {
+    return NextResponse.json({ error: blocked }, { status: 422 });
+  }
+
   const cycle = (current.billingCycle as "monthly" | "annual") ?? "monthly";
   const sub = await activateSubscription(
     user.orgId,

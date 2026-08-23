@@ -11,10 +11,14 @@ import {
   Headphones,
   CircleCheck,
 } from "lucide-react";
-import { Button, Card } from "@/components/ui";
+import { Badge, Button, Card } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
 import { formatPrice, cn } from "@/lib/utils";
 import type { PlanFeatures } from "@/lib/billing";
+import {
+  classifyPlanSelection,
+  normalizeBillingCycle,
+} from "@/lib/billing-plan-change";
 import { csrfHeaders } from "@/lib/csrf";
 
 type PaymentRow = {
@@ -166,6 +170,12 @@ export function BillingPortal({
     }
   }, [activeProvider, providers]);
 
+  // Keep the billing-cycle toggle aligned with the org's active subscription.
+  useEffect(() => {
+    const activeCycle = normalizeBillingCycle(current?.billingCycle);
+    if (activeCycle) setCycle(activeCycle);
+  }, [current?.billingCycle]);
+
   const enabledProviders = providers.filter((p) => p.enabled);
   const showProviderToggle = enabledProviders.length > 0;
 
@@ -282,18 +292,40 @@ export function BillingPortal({
     current.key !== "free" &&
     !["starter", "professional"].includes(current.key);
 
+  const currentPlanKey = current?.key ?? "free";
+  const currentBillingCycle = normalizeBillingCycle(current?.billingCycle);
+
   function renderPlanCard(plan: PlanVM) {
     const price = cycle === "annual" ? plan.priceAnnual : plan.priceMonthly;
-    const isCurrent = current?.key === plan.key;
+    const selectionKind = classifyPlanSelection(
+      currentPlanKey,
+      current?.billingCycle,
+      plan.key,
+      cycle,
+    );
+    const isExactCurrent = selectionKind === "current";
+    const isSamePlanOtherCycle = selectionKind === "same-plan-other-cycle";
+    const isDowngrade = selectionKind === "downgrade";
+    const isUpgrade = selectionKind === "upgrade";
     const isCustom = price === 0;
     const features = featureList(plan.features);
-    const ctaLabel = isCurrent
-      ? isCustom
-        ? "Contact plan"
-        : "Current plan"
-      : isCustom
-        ? "Contact plan"
-        : "Choose plan";
+
+    const ctaLabel = isExactCurrent
+      ? "Current plan"
+      : isSamePlanOtherCycle
+        ? `Active (${currentBillingCycle})`
+        : isDowngrade
+          ? "Not available"
+          : isCustom
+            ? "Contact plan"
+            : isUpgrade
+              ? "Upgrade plan"
+              : "Choose plan";
+
+    const canPurchase = isUpgrade && !isCustom;
+    const canContactSales = isCustom && isUpgrade;
+    const isBlocked =
+      isExactCurrent || isSamePlanOtherCycle || isDowngrade;
 
     return (
       <Card
@@ -301,13 +333,24 @@ export function BillingPortal({
         padded
         className={cn(
           "relative flex flex-col overflow-hidden transition-shadow",
-          isCurrent
+          isExactCurrent
             ? "border-primary shadow-card ring-1 ring-primary/20"
-            : "border-border hover:shadow-card",
+            : isSamePlanOtherCycle
+              ? "border-primary/40 ring-1 ring-primary/10"
+              : isDowngrade
+                ? "border-border opacity-75"
+                : "border-border hover:shadow-card",
         )}
       >
-        {isCurrent && <CurrentRibbon />}
-        <h3 className="text-lg font-bold">{plan.name}</h3>
+        {isExactCurrent && <CurrentRibbon />}
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="text-lg font-bold">{plan.name}</h3>
+          {isSamePlanOtherCycle && currentBillingCycle && (
+            <Badge variant="neutral" className="shrink-0 capitalize">
+              Billed {currentBillingCycle}
+            </Badge>
+          )}
+        </div>
         <p className="mt-3 text-3xl font-extrabold tracking-tight">
           {isCustom ? (
             "Custom"
@@ -330,19 +373,23 @@ export function BillingPortal({
         </ul>
         <Button
           onClick={() => {
-            if (isCustom || (isCurrent && isCustom)) {
+            if (canContactSales) {
               window.location.href =
-                "mailto:sales@dataspace.security?subject=Plan%20enquiry";
+                "mailto:sales@dataspace.security?subject=Plan%20upgrade%20enquiry";
               return;
             }
-            if (!isCurrent) choose(plan.key);
+            if (canPurchase) choose(plan.key);
           }}
-          disabled={
-            (isCurrent && !isCustom) ||
-            (busy !== null && busy !== plan.key)
-          }
+          disabled={isBlocked || (busy !== null && busy !== plan.key)}
           variant="secondary"
           className="mt-6 w-full"
+          title={
+            isSamePlanOtherCycle
+              ? `You're on this plan with ${currentBillingCycle} billing. Contact support to switch cycle.`
+              : isDowngrade
+                ? "Downgrades are not available online. Contact support."
+                : undefined
+          }
         >
           {busy === plan.key ? "Working…" : ctaLabel}
         </Button>

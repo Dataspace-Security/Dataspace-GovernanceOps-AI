@@ -120,6 +120,18 @@ export function upgradePlanFor(feature: string): PlanKey {
   return FEATURE_MIN_PLAN[feature] ?? "professional";
 }
 
+export {
+  PLAN_TIER_ORDER,
+  planTierRank,
+  classifyPlanChange,
+  classifyPlanSelection,
+  normalizeBillingCycle,
+  planChangeBlockedReason,
+  type PlanChangeKind,
+  type PlanSelectionKind,
+  type BillingCycle,
+} from "@/lib/billing-plan-change";
+
 /**
  * Activate (or change) an org's subscription immediately. Used by the dev /
  * no-Razorpay path and by the webhook on `subscription.activated`. Idempotent.
