@@ -9,10 +9,13 @@ export const dynamic = "force-dynamic";
 /** Public, unauthenticated §5 privacy-notice page (the currently-published version). */
 export default async function PublicNoticePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ lang?: string }>;
 }) {
   const { token } = await params;
+  const { lang } = await searchParams;
   const notice = await getPublishedNoticeByToken(token);
   if (!notice || notice.texts.length === 0) notFound();
 
@@ -33,7 +36,11 @@ export default async function PublicNoticePage({
             </p>
           </div>
         </div>
-        <NoticeViewer texts={notice.texts} />
+        <NoticeViewer
+          texts={notice.texts}
+          publicToken={notice.publicToken}
+          initialLang={lang ?? null}
+        />
       </div>
     </Section>
   );

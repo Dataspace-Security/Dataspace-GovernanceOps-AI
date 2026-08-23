@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { PlanKey } from "@prisma/client";
 import { grantIsActive } from "@/lib/billing-status";
+import { normalizeCustomerPhone } from "@/lib/payments/customer-phone";
 
 /**
  * Plan & feature gating. The org's plan comes from its Subscription (active or
@@ -170,4 +171,34 @@ export async function activateSubscription(
       razorpaySubscriptionId,
     },
   });
+}
+
+/**
+ * Resolve a billing phone for payment checkout.
+ * Priority: explicit override → governance contacts (DPO, grievance) → sandbox env fallback.
+ */
+export async function resolveOrgBillingPhone(
+  orgId: string,
+  override?: string | null,
+): Promise<string | null> {
+  const fromOverride = normalizeCustomerPhone(override);
+  if (fromOverride) return fromOverride;
+
+  const contacts = await prisma.governanceContact.findMany({
+    where: { orgId, phone: { not: null } },
+    select: { phone: true, role: true },
+  });
+
+  for (const role of ["dpo", "grievance"] as const) {
+    const contact = contacts.find((c) => c.role === role);
+    const normalized = normalizeCustomerPhone(contact?.phone);
+    if (normalized) return normalized;
+  }
+
+  for (const contact of contacts) {
+    const normalized = normalizeCustomerPhone(contact.phone);
+    if (normalized) return normalized;
+  }
+
+  return normalizeCustomerPhone(process.env.CASHFREE_DEFAULT_CUSTOMER_PHONE);
 }

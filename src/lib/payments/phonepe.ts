@@ -2,7 +2,13 @@
  * PhonePe payment provider adapter.
  *
  * PhonePe PG V2 API integration for order creation and webhook verification.
- * Docs: https://developer.phonepe.com/v1/docs/razorpay-order-flow
+ * Docs: https://developer.phonepe.com/reference/payment-gateway-api-v2
+ *
+ * V2 flow: Direct X-VERIFY signature (no OAuth required).
+ *
+ * Endpoints:
+ *   Sandbox: https://api-preprod.phonepe.com/apis/hermes/v2
+ *   Production: https://api.phonepe.com/apis/hermes/v2
  */
 
 import crypto from "node:crypto";
@@ -13,54 +19,8 @@ const clientSecret = process.env.PHONEPE_CLIENT_SECRET;
 
 /** PhonePe sandbox / production base URL */
 const PHONEPE_BASE =
-  process.env.PHONEPE_BASE_URL ?? "https://api-preprod.phonepe.com/apis/hermes";
-
-/** Cache the access token to avoid requesting it on every order. */
-let cachedToken: { token: string; expiresAt: number } | null = null;
-
-async function getAccessToken(): Promise<string> {
-  if (
-    cachedToken &&
-    cachedToken.expiresAt > Date.now() + 60_000 // 60s buffer
-  ) {
-    return cachedToken.token;
-  }
-
-  if (!clientId || !clientSecret) {
-    throw new Error("PhonePe is not configured");
-  }
-
-  const res = await fetch(
-    `${PHONEPE_BASE}/v1/oauth/token`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        client_id: clientId,
-        client_secret: clientSecret,
-        client_version: "1",
-        grant_type: "client_credentials",
-      }),
-    },
-  );
-
-  if (!res.ok) {
-    throw new Error(`PhonePe token request failed: ${res.status}`);
-  }
-
-  const data = (await res.json()) as {
-    access_token: string;
-    expires_in: number;
-  };
-
-  cachedToken = {
-    token: data.access_token,
-    expiresAt: Date.now() + data.expires_in * 1000,
-  };
-  return cachedToken.token;
-}
+  process.env.PHONEPE_BASE_URL ??
+  "https://api-preprod.phonepe.com/apis/hermes/v2";
 
 export function createPhonePeAdapter(): ProviderAdapter {
   return {
@@ -74,7 +34,9 @@ export function createPhonePeAdapter(): ProviderAdapter {
       "Switch to production endpoint and use live credentials. Set PHONEPE_WEBHOOK_SECRET.",
 
     createOrder: async (input: CreateOrderInput): Promise<CreateOrderResult> => {
-      const token = await getAccessToken();
+      if (!clientId || !clientSecret) {
+        throw new Error("PhonePe is not configured");
+      }
 
       const amountInRupees = (input.amount / 100).toFixed(2);
       const orderId = input.receipt;
@@ -84,36 +46,46 @@ export function createPhonePeAdapter(): ProviderAdapter {
         merchantTransactionId: orderId,
         merchantUserId: input.customer?.id ?? "unknown",
         amount: Math.round(parseFloat(amountInRupees) * 100),
-        redirectUrl: `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/billing?pp_status=success`,
+        redirectUrl:
+          `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/billing?pp_status=success`,
         redirectMode: "POST",
-        callbackUrl: `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/api/payments/webhook/phonepe`,
+        callbackUrl:
+          `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/api/payments/webhook/phonepe`,
         paymentInstrument: { type: "PAY_PAGE" },
       };
 
       const base64Payload = Buffer.from(JSON.stringify(payload)).toString("base64");
-      const xVerify = crypto
-        .createHmac("sha256", process.env.PHONEPE_CLIENT_SECRET ?? "")
-        .update(base64Payload)
-        .digest("hex") + "###" + (process.env.PHONEPE_WEBHOOK_SECRET ?? "1");
+      const requestBody = JSON.stringify({ request: base64Payload });
 
-      const res = await fetch(
-        `${PHONEPE_BASE}/v1/order/create`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `O-Bearer ${token}`,
-            "X-VERIFY": xVerify,
-          },
-          body: JSON.stringify({
-            request: base64Payload,
-          }),
+      // X-VERIFY = hex(HMAC-SHA256(requestBody, clientSecret)) + "###" + clientSecret
+      const xVerify =
+        crypto
+          .createHmac("sha256", clientSecret)
+          .update(requestBody)
+          .digest("hex") +
+        "###" +
+        clientSecret;
+
+      const res = await fetch(`${PHONEPE_BASE}/order/create`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CLIENT-ID": clientId,
+          "X-VERIFY": xVerify,
         },
-      );
+        body: requestBody,
+      });
 
       if (!res.ok) {
         const err = await res.text();
-        throw new Error(`PhonePe order creation failed: ${res.status} ${err}`);
+        if (err.includes("Api Mapping Not Found")) {
+          throw new Error(
+            `PhonePe order creation failed: test merchant not yet activated on PhonePe sandbox. Contact PhonePe support to activate merchant ID ${clientId} for the V2 API.`,
+          );
+        }
+        throw new Error(
+          `PhonePe order creation failed: ${res.status} ${err}`,
+        );
       }
 
       const data = (await res.json()) as {
@@ -153,10 +125,11 @@ export function createPhonePeAdapter(): ProviderAdapter {
       try {
         const payload = JSON.parse(rawBody);
         const responseStr = JSON.stringify(payload.response);
-        const xVerify = crypto
-          .createHmac("sha256", secret)
-          .update(responseStr)
-          .digest("hex") + "###" + secret;
+        const xVerify =
+          crypto
+            .createHmac("sha256", secret)
+            .update(responseStr)
+            .digest("hex") + "###" + secret;
         return timingSafeEqual(xVerify, signature);
       } catch {
         return false;

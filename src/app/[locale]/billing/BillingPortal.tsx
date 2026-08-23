@@ -218,29 +218,14 @@ export function BillingPortal({
   }
 
   async function loadCashfreeCheckout(data: {
-    checkoutData: { paymentSessionId: string };
+    checkoutData: { linkUrl: string };
   }) {
-    await loadScript(
-      "cashfree-sdk",
-      "https://sdk.cashfree.com/js/v1/cashfree.js",
-    );
-
-    const cashfree = (
-      window as unknown as { Cashfree: { init: (cfg: unknown) => unknown } }
-    ).Cashfree;
-    if (cashfree) {
-      const instance = cashfree.init({
-        mode: process.env.NODE_ENV === "production" ? "production" : "sandbox",
-        paymentSessionId: data.checkoutData.paymentSessionId,
-      });
-      try {
-        (instance as { redirect: () => void }).redirect();
-      } catch {
-        toast.error("Could not open Cashfree checkout.");
-      }
-    } else {
-      toast.error("Cashfree SDK failed to load.");
+    const linkUrl = data.checkoutData.linkUrl;
+    if (!linkUrl) {
+      toast.error("Could not open Cashfree checkout — missing payment link.");
+      return;
     }
+    window.location.href = linkUrl;
   }
 
   async function loadPhonePeCheckout(data: {

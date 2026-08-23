@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
-import { activateSubscription } from "@/lib/billing";
+import { activateSubscription, resolveOrgBillingPhone } from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
 import { getActiveProvider, getAvailableProviders, getProvider } from "@/lib/payments";
 
@@ -10,6 +10,7 @@ const schema = z.object({
   planKey: z.enum(["starter", "professional", "enterprise"]),
   billingCycle: z.enum(["monthly", "annual"]).default("monthly"),
   provider: z.enum(["razorpay", "cashfree", "phonepe"]).optional(),
+  customerPhone: z.string().max(20).optional(),
 });
 
 /**
@@ -31,7 +32,12 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid request" }, { status: 422 });
   }
-  const { planKey, billingCycle, provider: requestedProvider } = parsed.data;
+  const {
+    planKey,
+    billingCycle,
+    provider: requestedProvider,
+    customerPhone,
+  } = parsed.data;
 
   const plan = await prisma.plan.findUnique({ where: { key: planKey } });
   if (!plan) {
@@ -62,20 +68,39 @@ export async function POST(req: Request) {
       select: { name: true, email: true },
     });
 
-    const order = await adapter.createOrder({
-      amount: price,
-      receipt,
-      notes: {
-        orgId: user.orgId,
-        planKey,
-        billingCycle,
-      },
-      customer: {
-        id: user.orgId,
-        name: userRow?.name ?? org?.name ?? "Customer",
-        email: org?.billingEmail ?? userRow?.email ?? "",
-      },
-    });
+    const phone = await resolveOrgBillingPhone(user.orgId, customerPhone);
+    if (providerKey === "cashfree" && !phone) {
+      return NextResponse.json(
+        {
+          error:
+            "A billing phone number is required for Cashfree checkout. Add a phone to your DPO or grievance contact under Governance → Contacts, or set CASHFREE_DEFAULT_CUSTOMER_PHONE in sandbox.",
+        },
+        { status: 422 },
+      );
+    }
+
+    let order;
+    try {
+      order = await adapter.createOrder({
+        amount: price,
+        receipt,
+        notes: {
+          orgId: user.orgId,
+          planKey,
+          billingCycle,
+        },
+        customer: {
+          id: user.orgId,
+          name: userRow?.name ?? org?.name ?? "Customer",
+          email: org?.billingEmail ?? userRow?.email ?? "",
+          phone: phone ?? undefined,
+        },
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Payment order creation failed";
+      return NextResponse.json({ error: message }, { status: 502 });
+    }
 
     await writeAudit(user.id, "billing.order_created", user.orgId, {
       planKey,

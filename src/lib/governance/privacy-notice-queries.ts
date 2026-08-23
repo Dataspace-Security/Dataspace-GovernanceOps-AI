@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import {
+  noticeItemsComplete,
   privacyNoticeReadiness,
   type PrivacyNoticeReadiness,
   type PrivacyNoticeStatus,
@@ -72,13 +73,15 @@ export async function getPrivacyNoticeSummary(orgId: string): Promise<{
 export async function getPublishedNoticeByToken(token: string): Promise<{
   orgName: string;
   version: number;
+  publicToken: string;
   texts: NoticeTextRow[];
 } | null> {
   const n = await prisma.privacyNotice.findUnique({
     where: { publicToken: token },
     include: { texts: { orderBy: { language: "asc" } } },
   });
-  if (!n || !n.publicEnabled || n.status !== "published") return null;
+  if (!n || !n.publicEnabled || n.status !== "published" || !n.publicToken)
+    return null;
   const org = await prisma.organization.findUnique({
     where: { id: n.orgId },
     select: { name: true },
@@ -86,6 +89,8 @@ export async function getPublishedNoticeByToken(token: string): Promise<{
   return {
     orgName: org?.name ?? "the organisation",
     version: n.version,
-    texts: mapTexts(n.texts),
+    publicToken: n.publicToken,
+    // Complete saved language rows (explicit translations / English source).
+    texts: mapTexts(n.texts).filter(noticeItemsComplete),
   };
 }

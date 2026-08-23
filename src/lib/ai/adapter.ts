@@ -8,7 +8,14 @@ import { z } from "zod";
  * the REST API (no SDK dependency); swap the transport to change providers.
  */
 
-export const aiEnabled = Boolean(process.env.OPENAI_API_KEY);
+/** Trimmed OpenAI key, or null when unset / blank (e.g. `OPENAI_API_KEY=""`). */
+export function getOpenAiApiKey(): string | null {
+  const key = process.env.OPENAI_API_KEY?.trim();
+  return key ? key : null;
+}
+
+/** True when a non-empty OPENAI_API_KEY is present at module load. */
+export const aiEnabled = Boolean(process.env.OPENAI_API_KEY?.trim());
 export const AI_MODEL = process.env.OPENAI_MODEL ?? "gpt-4o-mini";
 
 const ENDPOINT = "https://api.openai.com/v1/chat/completions";
@@ -51,7 +58,7 @@ export type LlmRequest<T> = {
  * is disabled / the call fails / the output doesn't match the schema.
  */
 export async function llmJson<T>(req: LlmRequest<T>): Promise<T | null> {
-  const key = process.env.OPENAI_API_KEY;
+  const key = getOpenAiApiKey();
   if (!key) return null;
 
   const controller = new AbortController();
@@ -81,12 +88,17 @@ export async function llmJson<T>(req: LlmRequest<T>): Promise<T | null> {
         ],
       }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`[ai] OpenAI chat completion failed: HTTP ${res.status}`);
+      return null;
+    }
     const data = (await res.json()) as {
       choices?: { message?: { content?: string } }[];
     };
     return parseJsonResponse(data.choices?.[0]?.message?.content, req.schema);
-  } catch {
+  } catch (err) {
+    const reason = err instanceof Error ? err.name : "unknown";
+    console.warn(`[ai] OpenAI chat completion error: ${reason}`);
     return null; // timeout / network / abort — fall back to rules
   } finally {
     clearTimeout(timer);

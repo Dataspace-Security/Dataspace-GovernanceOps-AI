@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { noticeItemsComplete, privacyNoticeReadiness } from "./privacy-notice";
+import {
+  noticeItemsComplete,
+  privacyNoticeReadiness,
+  resolveNoticeLanguage,
+} from "./privacy-notice";
 
 const full = (language: string) => ({
   language,
@@ -12,6 +16,25 @@ describe("noticeItemsComplete", () => {
   it("requires all three §5 items", () => {
     expect(noticeItemsComplete(full("en"))).toBe(true);
     expect(noticeItemsComplete({ ...full("en"), rights: "  " })).toBe(false);
+  });
+});
+
+describe("resolveNoticeLanguage", () => {
+  it("returns null when nothing is available", () => {
+    expect(resolveNoticeLanguage([])).toBeNull();
+  });
+
+  it("honours an explicit preferred language when available", () => {
+    expect(resolveNoticeLanguage(["en", "hi"], "hi")).toBe("hi");
+  });
+
+  it("falls back to English when preferred is missing", () => {
+    expect(resolveNoticeLanguage(["en", "hi"], "ta")).toBe("en");
+    expect(resolveNoticeLanguage(["en", "hi"])).toBe("en");
+  });
+
+  it("falls back to the first available when English is absent", () => {
+    expect(resolveNoticeLanguage(["hi", "ta"])).toBe("hi");
   });
 });
 
