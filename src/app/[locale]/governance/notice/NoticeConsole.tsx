@@ -1,12 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { Globe, Send, Link2, Trash2 } from "lucide-react";
+import { Globe, Send, Link2, Languages } from "lucide-react";
 import { Card, Button, StatusChip } from "@/components/ui";
 import { csrfHeaders } from "@/lib/csrf";
-import { NOTICE_LANGUAGES } from "@/lib/governance/privacy-notice";
 import type {
   PrivacyNoticeRow,
   NoticeTextRow,
@@ -16,8 +15,8 @@ import type { PrivacyNoticeReadiness } from "@/lib/governance/privacy-notice";
 const cls =
   "border-border focus:ring-primary/30 w-full rounded-md border px-2 py-1.5 text-sm focus:ring-2 focus:outline-none";
 
-const emptyText = (language: string): NoticeTextRow => ({
-  language,
+const emptyEnglish = (): NoticeTextRow => ({
+  language: "en",
   purposesData: "",
   rights: "",
   grievance: "",
@@ -159,27 +158,24 @@ function PublishBar({
 
 function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
   const router = useRouter();
-  const [lang, setLang] = useState("en");
   const [busy, setBusy] = useState(false);
 
-  const existing =
-    notice?.texts.find((t) => t.language === lang) ?? emptyText(lang);
+  const englishRow =
+    notice?.texts.find((t) => t.language === "en") ?? emptyEnglish();
   const [form, setForm] = useState({
-    purposesData: existing.purposesData,
-    rights: existing.rights,
-    grievance: existing.grievance,
+    purposesData: englishRow.purposesData,
+    rights: englishRow.rights,
+    grievance: englishRow.grievance,
   });
 
-  // Reload the editor fields when the selected language changes.
-  function switchLang(next: string) {
-    const t = notice?.texts.find((x) => x.language === next) ?? emptyText(next);
-    setLang(next);
+  useEffect(() => {
+    const en = notice?.texts.find((t) => t.language === "en") ?? emptyEnglish();
     setForm({
-      purposesData: t.purposesData,
-      rights: t.rights,
-      grievance: t.grievance,
+      purposesData: en.purposesData,
+      rights: en.rights,
+      grievance: en.grievance,
     });
-  }
+  }, [notice]);
 
   async function save() {
     setBusy(true);
@@ -188,7 +184,7 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...csrfHeaders() },
-        body: JSON.stringify({ language: lang, ...form }),
+        body: JSON.stringify({ language: "en", ...form }),
       });
       if (!res.ok) throw new Error("Failed");
       toast.success(
@@ -202,56 +198,15 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
     }
   }
 
-  async function removeLang() {
-    if (!confirm(`Remove the ${lang} rendering?`)) return;
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/governance/notice?language=${lang}`, {
-        method: "DELETE",
-        credentials: "include",
-        headers: csrfHeaders(),
-      });
-      if (!res.ok) throw new Error("Failed");
-      toast.success("Removed");
-      switchLang("en");
-      router.refresh();
-    } catch {
-      toast.error("Failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const filledLangs = new Set(notice?.texts.map((t) => t.language) ?? []);
-
   return (
     <Card>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-          Language
-        </span>
-        <select
-          value={lang}
-          onChange={(e) => switchLang(e.target.value)}
-          className="border-border rounded-md border px-2 py-1 text-sm"
-        >
-          {NOTICE_LANGUAGES.map((l) => (
-            <option key={l.code} value={l.code}>
-              {l.label}
-              {filledLangs.has(l.code) ? " ✓" : ""}
-            </option>
-          ))}
-        </select>
-        {lang !== "en" && filledLangs.has(lang) && (
-          <button
-            disabled={busy}
-            onClick={removeLang}
-            className="text-text-tertiary hover:text-danger inline-flex items-center gap-1 text-xs"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Remove
-          </button>
-        )}
+      <div className="bg-primary/5 border-primary/20 mb-4 flex gap-3 rounded-md border p-3 text-sm">
+        <Languages className="text-primary mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <p className="text-muted-foreground">
+          Author the notice in <strong className="text-foreground">English only</strong>.
+          On your public link, data principals pick their language — section headings
+          and answers are translated automatically from this English content.
+        </p>
       </div>
 
       <div className="flex flex-col gap-4">
@@ -275,7 +230,7 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
         />
         <div>
           <Button disabled={busy} onClick={save}>
-            Save {NOTICE_LANGUAGES.find((l) => l.code === lang)?.label ?? lang}
+            Save English
           </Button>
         </div>
       </div>

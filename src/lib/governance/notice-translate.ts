@@ -153,40 +153,33 @@ export async function resolveNoticeForLanguage(input: {
     return { ok: false, error: "Unsupported language", status: 422 };
   }
 
-  const saved = texts.find(
-    (t) => t.language === targetLang && noticeItemsComplete(t),
-  );
-  if (saved) {
+  if (targetLang === "en") {
+    const english = texts.find(
+      (t) => t.language === "en" && noticeItemsComplete(t),
+    );
+    if (!english) {
+      return { ok: false, error: "No source notice text", status: 404 };
+    }
     return {
       ok: true,
       mode: "saved",
       text: {
-        purposesData: saved.purposesData,
-        rights: saved.rights,
-        grievance: saved.grievance,
+        purposesData: english.purposesData,
+        rights: english.rights,
+        grievance: english.grievance,
         labels: { ...NOTICE_SECTION_LABELS },
       },
     };
   }
 
-  const source = pickSourceNoticeText(texts);
+  const source = texts.find(
+    (t) => t.language === "en" && noticeItemsComplete(t),
+  );
   if (!source) {
     return { ok: false, error: "No source notice text", status: 404 };
   }
 
-  if (source.language === targetLang) {
-    return {
-      ok: true,
-      mode: "saved",
-      text: {
-        purposesData: source.purposesData,
-        rights: source.rights,
-        grievance: source.grievance,
-        labels: { ...NOTICE_SECTION_LABELS },
-      },
-    };
-  }
-
+  // Non-English: always translate from English (ignore legacy manual translations).
   const key = translationCacheKey(token, version, source, targetLang);
   const cached = cacheGet(key);
   if (cached) {

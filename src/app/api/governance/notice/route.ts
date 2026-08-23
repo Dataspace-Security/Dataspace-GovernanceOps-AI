@@ -4,7 +4,6 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { hasRole } from "@/lib/utils";
-import { NOTICE_LANGUAGES } from "@/lib/governance/privacy-notice";
 
 /**
  * The org's itemised §5 privacy notice (NOT). Admin + org, audited. POST upserts
@@ -17,10 +16,8 @@ async function requireAdminOrg() {
   return user;
 }
 
-const LANG_CODES = NOTICE_LANGUAGES.map((l) => l.code) as [string, ...string[]];
-
 const textSchema = z.object({
-  language: z.enum(LANG_CODES),
+  language: z.literal("en"),
   purposesData: z.string().max(5000),
   rights: z.string().max(5000),
   grievance: z.string().max(5000),

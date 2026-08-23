@@ -42,7 +42,7 @@ export default async function NoticePage() {
         eyebrow="DPDP §5"
         icon={<FileText className="h-3.5 w-3.5" />}
         title="Privacy notice"
-        subtitle="Publish the itemised notice every data principal must receive — the personal data and purposes, how to exercise rights and withdraw consent, and how to complain to the Board — in English and any Eighth-Schedule language."
+        subtitle="Author the §5 notice in English. Data principals choose their language on the public link — questions and answers are translated automatically."
       />
       <NoticeConsole summary={summary} locale={locale} />
     </Section>

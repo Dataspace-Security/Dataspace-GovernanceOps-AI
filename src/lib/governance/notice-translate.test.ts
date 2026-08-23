@@ -49,18 +49,31 @@ describe("resolveNoticeForLanguage", () => {
     _resetNoticeTranslateCacheForTests();
   });
 
-  it("returns saved complete text without calling AI", async () => {
-    const hi = full("hi", "hi");
+  it("returns saved English without calling AI", async () => {
+    const en = full("en");
+    const result = await resolveNoticeForLanguage({
+      token: "tok",
+      version: 1,
+      texts: [en],
+      targetLang: "en",
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.mode).toBe("saved");
+    expect(result.text.purposesData).toBe(en.purposesData);
+  });
+
+  it("translates from English even when a legacy saved row exists", async () => {
+    const hi = full("hi", "legacy");
     const result = await resolveNoticeForLanguage({
       token: "tok",
       version: 1,
       texts: [full("en"), hi],
       targetLang: "hi",
     });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.mode).toBe("saved");
-    expect(result.text.purposesData).toBe(hi.purposesData);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.status).toBe(503);
   });
 
   it("rejects unsupported languages", async () => {

@@ -7,7 +7,6 @@ import {
   NOTICE_LANGUAGES,
   NOTICE_SECTION_LABELS,
   noticeItemsComplete,
-  resolveNoticeLanguage,
 } from "@/lib/governance/privacy-notice";
 import type { NoticeTextRow } from "@/lib/governance/privacy-notice-queries";
 
@@ -34,7 +33,7 @@ type TranslateResponse = {
   labels: DisplayText["labels"];
 };
 
-function fromSaved(row: NoticeTextRow): DisplayText {
+function fromEnglish(row: NoticeTextRow): DisplayText {
   return {
     purposesData: row.purposesData,
     rights: row.rights,
@@ -43,40 +42,46 @@ function fromSaved(row: NoticeTextRow): DisplayText {
   };
 }
 
-/** Public notice viewer with language switcher + on-demand AI translation. */
+function resolveInitialLang(
+  allCodes: string[],
+  initialLang?: string | null,
+  pageLocale?: string,
+): string {
+  if (initialLang && allCodes.includes(initialLang)) return initialLang;
+  if (pageLocale && allCodes.includes(pageLocale)) return pageLocale;
+  return "en";
+}
+
+/** Public notice viewer — English from DB; other languages via auto-translation. */
 export function NoticeViewer({
   texts,
   publicToken,
   initialLang,
+  pageLocale,
 }: {
   texts: NoticeTextRow[];
   publicToken: string;
-  /** Optional `?lang=` from the URL; may be any NOTICE_LANGUAGES code. */
+  /** Optional `?lang=` from the URL. */
   initialLang?: string | null;
+  /** App locale from the URL (`/hi/...`) — used when `?lang=` is absent. */
+  pageLocale?: string;
 }) {
   const allCodes = useMemo(() => NOTICE_LANGUAGES.map((l) => l.code), []);
-  const savedByLang = useMemo(() => {
-    const map = new Map<string, NoticeTextRow>();
-    for (const t of texts) {
-      if (noticeItemsComplete(t)) map.set(t.language, t);
-    }
-    return map;
-  }, [texts]);
 
-  const [lang, setLang] = useState(() => {
-    const preferred =
-      initialLang && allCodes.includes(initialLang) ? initialLang : null;
-    const savedCodes = [...savedByLang.keys()];
-    // Prefer URL lang even when only auto-translate will supply it.
-    if (preferred) return preferred;
-    return resolveNoticeLanguage(savedCodes, null) ?? savedCodes[0] ?? "en";
-  });
+  const englishRow = useMemo(
+    () => texts.find((t) => t.language === "en" && noticeItemsComplete(t)) ?? null,
+    [texts],
+  );
+
+  const [lang, setLang] = useState(() =>
+    resolveInitialLang(allCodes, initialLang, pageLocale),
+  );
 
   const [display, setDisplay] = useState<DisplayText | null>(() => {
-    const row = savedByLang.get(lang);
-    return row ? fromSaved(row) : null;
+    if (lang === "en" && englishRow) return fromEnglish(englishRow);
+    return null;
   });
-  const [loading, setLoading] = useState(() => !savedByLang.has(lang));
+  const [loading, setLoading] = useState(() => lang !== "en" || !englishRow);
   const [error, setError] = useState<string | null>(null);
 
   const cacheRef = useRef<Map<string, DisplayText>>(new Map());
@@ -84,10 +89,9 @@ export function NoticeViewer({
 
   const loadLanguage = useCallback(
     async (nextLang: string) => {
-      const saved = savedByLang.get(nextLang);
-      if (saved) {
-        const text = fromSaved(saved);
-        cacheRef.current.set(nextLang, text);
+      if (nextLang === "en" && englishRow) {
+        const text = fromEnglish(englishRow);
+        cacheRef.current.set("en", text);
         setDisplay(text);
         setLoading(false);
         setError(null);
@@ -140,7 +144,7 @@ export function NoticeViewer({
         setLoading(false);
       }
     },
-    [publicToken, savedByLang],
+    [publicToken, englishRow],
   );
 
   useEffect(() => {
@@ -170,7 +174,7 @@ export function NoticeViewer({
           {NOTICE_LANGUAGES.map((l) => (
             <option key={l.code} value={l.code}>
               {labelFor(l.code)}
-              {savedByLang.has(l.code) ? "" : " · auto"}
+              {l.code !== "en" ? " · auto" : ""}
             </option>
           ))}
         </select>
