@@ -42,7 +42,7 @@ export default async function NoticePage() {
         eyebrow="DPDP §5"
         icon={<FileText className="h-3.5 w-3.5" />}
         title="Privacy notice"
-        subtitle="Author the §5 notice in English. Data principals choose their language on the public link — questions and answers are translated automatically."
+        subtitle="Author the §5 notice in English. Publish once to generate and store translations — public visitors read from the database."
       />
       <NoticeConsole summary={summary} locale={locale} />
     </Section>

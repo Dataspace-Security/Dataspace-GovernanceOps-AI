@@ -61,11 +61,21 @@ function PublishBar({
         headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ action }),
       });
+      const j = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const j = await res.json().catch(() => ({}));
         throw new Error(j.error ?? "Failed");
       }
-      toast.success("Done");
+      if (action === "publish") {
+        const n = Array.isArray(j.translated) ? j.translated.length : 0;
+        const failed = Array.isArray(j.failed) ? j.failed.length : 0;
+        toast.success(
+          failed > 0
+            ? `Published · ${n} languages saved (${failed} failed)`
+            : `Published · ${n} language translations saved`,
+        );
+      } else {
+        toast.success("Done");
+      }
       router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed");
@@ -113,7 +123,7 @@ function PublishBar({
           ) : (
             <Button size="sm" disabled={busy} onClick={() => act("publish")}>
               <Send className="mr-1.5 h-4 w-4" />
-              Publish
+              {busy ? "Publishing…" : "Publish"}
             </Button>
           )}
           <Button
@@ -204,8 +214,9 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
         <Languages className="text-primary mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         <p className="text-muted-foreground">
           Author the notice in <strong className="text-foreground">English only</strong>.
-          On your public link, data principals pick their language — section headings
-          and answers are translated automatically from this English content.
+          When you <strong className="text-foreground">Publish</strong>, translations for
+          Hindi and other languages are generated once and saved — visitors read from the
+          database (no per-view AI cost).
         </p>
       </div>
 

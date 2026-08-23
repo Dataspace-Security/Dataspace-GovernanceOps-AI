@@ -40,7 +40,7 @@ export default async function BillingPage() {
   const paymentHistory = orgId ? await getOrgPaymentHistory(orgId) : [];
 
   const paidPlans = plans
-    .filter((p) => p.key !== "free" && p.key !== "consultant")
+    .filter((p) => p.key !== "free" && (p.key as string) !== "consultant")
     .sort((a, b) => {
       const ai = PLAN_ORDER.indexOf(a.key as (typeof PLAN_ORDER)[number]);
       const bi = PLAN_ORDER.indexOf(b.key as (typeof PLAN_ORDER)[number]);

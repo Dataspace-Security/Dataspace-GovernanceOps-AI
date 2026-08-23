@@ -153,33 +153,45 @@ export async function resolveNoticeForLanguage(input: {
     return { ok: false, error: "Unsupported language", status: 422 };
   }
 
-  if (targetLang === "en") {
-    const english = texts.find(
-      (t) => t.language === "en" && noticeItemsComplete(t),
-    );
-    if (!english) {
-      return { ok: false, error: "No source notice text", status: 404 };
-    }
+  // Prefer a complete DB row (English source or translations stored on publish).
+  const saved = texts.find(
+    (t) => t.language === targetLang && noticeItemsComplete(t),
+  );
+  if (saved) {
+    const withLabels = saved as NoticeTextLike & {
+      labels?: TranslatedNoticeParts["labels"] | null;
+    };
     return {
       ok: true,
       mode: "saved",
       text: {
-        purposesData: english.purposesData,
-        rights: english.rights,
-        grievance: english.grievance,
+        purposesData: saved.purposesData,
+        rights: saved.rights,
+        grievance: saved.grievance,
+        labels: withLabels.labels ?? { ...NOTICE_SECTION_LABELS },
+      },
+    };
+  }
+
+  const source = pickSourceNoticeText(texts);
+  if (!source) {
+    return { ok: false, error: "No source notice text", status: 404 };
+  }
+
+  if (source.language === targetLang) {
+    return {
+      ok: true,
+      mode: "saved",
+      text: {
+        purposesData: source.purposesData,
+        rights: source.rights,
+        grievance: source.grievance,
         labels: { ...NOTICE_SECTION_LABELS },
       },
     };
   }
 
-  const source = texts.find(
-    (t) => t.language === "en" && noticeItemsComplete(t),
-  );
-  if (!source) {
-    return { ok: false, error: "No source notice text", status: 404 };
-  }
-
-  // Non-English: always translate from English (ignore legacy manual translations).
+  // Fallback: on-demand AI only when publish did not store this language yet.
   const key = translationCacheKey(token, version, source, targetLang);
   const cached = cacheGet(key);
   if (cached) {
@@ -190,7 +202,7 @@ export async function resolveNoticeForLanguage(input: {
     return {
       ok: false,
       error:
-        "Translation unavailable: OPENAI_API_KEY is not configured. Set it in .env and restart the server.",
+        "This language is not stored yet. Republish the notice (with OPENAI_API_KEY set) to generate translations, or set OPENAI_API_KEY for on-demand fallback.",
       status: 503,
     };
   }

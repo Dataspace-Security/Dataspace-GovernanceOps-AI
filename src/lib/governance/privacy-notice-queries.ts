@@ -5,12 +5,19 @@ import {
   type PrivacyNoticeReadiness,
   type PrivacyNoticeStatus,
 } from "./privacy-notice";
+import { decodeNoticeTextRow } from "./notice-field-codec";
 
 export type NoticeTextRow = {
   language: string;
   purposesData: string;
   rights: string;
   grievance: string;
+  /** Translated section headings when stored with auto-translations. */
+  labels?: {
+    purposesData: string;
+    rights: string;
+    grievance: string;
+  } | null;
 };
 
 export type PrivacyNoticeRow = {
@@ -30,12 +37,16 @@ const mapTexts = (
     grievance: string;
   }[],
 ): NoticeTextRow[] =>
-  texts.map((t) => ({
-    language: t.language,
-    purposesData: t.purposesData,
-    rights: t.rights,
-    grievance: t.grievance,
-  }));
+  texts.map((t) => {
+    const decoded = decodeNoticeTextRow(t);
+    return {
+      language: decoded.language,
+      purposesData: decoded.purposesData,
+      rights: decoded.rights,
+      grievance: decoded.grievance,
+      labels: decoded.labels,
+    };
+  });
 
 export async function getPrivacyNotice(
   orgId: string,

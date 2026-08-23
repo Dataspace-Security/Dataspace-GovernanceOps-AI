@@ -33,12 +33,12 @@ type TranslateResponse = {
   labels: DisplayText["labels"];
 };
 
-function fromEnglish(row: NoticeTextRow): DisplayText {
+function fromSavedRow(row: NoticeTextRow): DisplayText {
   return {
     purposesData: row.purposesData,
     rights: row.rights,
     grievance: row.grievance,
-    labels: { ...NOTICE_SECTION_LABELS },
+    labels: row.labels ?? { ...NOTICE_SECTION_LABELS },
   };
 }
 
@@ -52,7 +52,10 @@ function resolveInitialLang(
   return "en";
 }
 
-/** Public notice viewer — English from DB; other languages via auto-translation. */
+/**
+ * Public notice viewer. Prefers translations stored at publish time (DB);
+ * falls back to on-demand AI only when a language row is missing.
+ */
 export function NoticeViewer({
   texts,
   publicToken,
@@ -61,27 +64,28 @@ export function NoticeViewer({
 }: {
   texts: NoticeTextRow[];
   publicToken: string;
-  /** Optional `?lang=` from the URL. */
   initialLang?: string | null;
-  /** App locale from the URL (`/hi/...`) — used when `?lang=` is absent. */
   pageLocale?: string;
 }) {
   const allCodes = useMemo(() => NOTICE_LANGUAGES.map((l) => l.code), []);
 
-  const englishRow = useMemo(
-    () => texts.find((t) => t.language === "en" && noticeItemsComplete(t)) ?? null,
-    [texts],
-  );
+  const savedByLang = useMemo(() => {
+    const map = new Map<string, NoticeTextRow>();
+    for (const t of texts) {
+      if (noticeItemsComplete(t)) map.set(t.language, t);
+    }
+    return map;
+  }, [texts]);
 
   const [lang, setLang] = useState(() =>
     resolveInitialLang(allCodes, initialLang, pageLocale),
   );
 
   const [display, setDisplay] = useState<DisplayText | null>(() => {
-    if (lang === "en" && englishRow) return fromEnglish(englishRow);
-    return null;
+    const row = savedByLang.get(lang);
+    return row ? fromSavedRow(row) : null;
   });
-  const [loading, setLoading] = useState(() => lang !== "en" || !englishRow);
+  const [loading, setLoading] = useState(() => !savedByLang.has(lang));
   const [error, setError] = useState<string | null>(null);
 
   const cacheRef = useRef<Map<string, DisplayText>>(new Map());
@@ -89,9 +93,10 @@ export function NoticeViewer({
 
   const loadLanguage = useCallback(
     async (nextLang: string) => {
-      if (nextLang === "en" && englishRow) {
-        const text = fromEnglish(englishRow);
-        cacheRef.current.set("en", text);
+      const saved = savedByLang.get(nextLang);
+      if (saved) {
+        const text = fromSavedRow(saved);
+        cacheRef.current.set(nextLang, text);
         setDisplay(text);
         setLoading(false);
         setError(null);
@@ -144,7 +149,7 @@ export function NoticeViewer({
         setLoading(false);
       }
     },
-    [publicToken, englishRow],
+    [publicToken, savedByLang],
   );
 
   useEffect(() => {
@@ -174,7 +179,7 @@ export function NoticeViewer({
           {NOTICE_LANGUAGES.map((l) => (
             <option key={l.code} value={l.code}>
               {labelFor(l.code)}
-              {l.code !== "en" ? " · auto" : ""}
+              {l.code !== "en" && !savedByLang.has(l.code) ? " · auto" : ""}
             </option>
           ))}
         </select>
@@ -184,7 +189,7 @@ export function NoticeViewer({
             aria-live="polite"
           >
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            Translating…
+            Loading…
           </span>
         )}
       </div>

@@ -5,6 +5,10 @@ import {
   isNoticeLanguageCode,
   _resetNoticeTranslateCacheForTests,
 } from "./notice-translate";
+import {
+  decodeNoticeField,
+  decodeNoticeTextRow,
+} from "./notice-field-codec";
 
 const full = (language: string, mark = "X") => ({
   language,
@@ -63,17 +67,18 @@ describe("resolveNoticeForLanguage", () => {
     expect(result.text.purposesData).toBe(en.purposesData);
   });
 
-  it("translates from English even when a legacy saved row exists", async () => {
-    const hi = full("hi", "legacy");
+  it("returns stored DB translation without calling AI", async () => {
+    const hi = full("hi", "hi");
     const result = await resolveNoticeForLanguage({
       token: "tok",
       version: 1,
       texts: [full("en"), hi],
       targetLang: "hi",
     });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.status).toBe(503);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.mode).toBe("saved");
+    expect(result.text.purposesData).toBe(hi.purposesData);
   });
 
   it("rejects unsupported languages", async () => {
@@ -89,7 +94,6 @@ describe("resolveNoticeForLanguage", () => {
   });
 
   it("returns 503 when translation is needed but AI is unavailable", async () => {
-    // No OPENAI_API_KEY in test → clearer not-configured 503.
     const result = await resolveNoticeForLanguage({
       token: "tok",
       version: 1,
@@ -99,6 +103,34 @@ describe("resolveNoticeForLanguage", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.status).toBe(503);
-    expect(result.error).toMatch(/OPENAI_API_KEY/i);
+  });
+});
+
+describe("decodeNoticeField / decodeNoticeTextRow", () => {
+  it("round-trips label + body encoding", () => {
+    const sep = "\n\u241E\n";
+    const raw = `शीर्षक${sep}उत्तर पाठ`;
+    const decoded = decodeNoticeField(raw);
+    expect(decoded.label).toBe("शीर्षक");
+    expect(decoded.body).toBe("उत्तर पाठ");
+  });
+
+  it("treats plain English rows as body-only", () => {
+    const decoded = decodeNoticeField("Plain English body");
+    expect(decoded.label).toBeNull();
+    expect(decoded.body).toBe("Plain English body");
+  });
+
+  it("decodes a full notice text row with labels", () => {
+    const sep = "\n\u241E\n";
+    const row = decodeNoticeTextRow({
+      language: "hi",
+      purposesData: `A${sep}bodyA`,
+      rights: `B${sep}bodyB`,
+      grievance: `C${sep}bodyC`,
+    });
+    expect(row.purposesData).toBe("bodyA");
+    expect(row.labels?.purposesData).toBe("A");
+    expect(row.labels?.rights).toBe("B");
   });
 });
