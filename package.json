@@ -21,8 +21,10 @@
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "db:dev:migrate": "node scripts/migrate-and-grant.dev.mjs"
   },
+
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
@@ -38,8 +40,8 @@
     "next-auth": "^5.0.0-beta.31",
     "next-intl": "^4.13.0",
     "pdf-lib": "^1.17.1",
-    "razorpay": "^2.9.6",
     "react": "19.2.4",
+
     "react-dom": "19.2.4",
     "react-hot-toast": "^2.6.0",
     "react-markdown": "^10.1.0",

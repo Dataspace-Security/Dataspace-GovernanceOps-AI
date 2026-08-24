@@ -124,7 +124,7 @@ export default async function LocaleLayout({
             }),
           }}
         />
-        <NextIntlClientProvider>
+        <NextIntlClientProvider locale={locale}>
           <Providers>
             <a href="#main" className="skip-link">
               Skip to content

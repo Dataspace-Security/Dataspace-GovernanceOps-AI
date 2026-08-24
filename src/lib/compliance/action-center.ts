@@ -1,4 +1,8 @@
 import { prisma } from "@/lib/prisma";
+import { computeBlocked } from "@/lib/assessment";
+import { loadEngineControls } from "./engine";
+import { buildActionPlan } from "@/lib/assessment";
+import type { EngineItem } from "@/lib/assessment";
 
 export type ActionRow = {
   id: string;
@@ -9,6 +13,8 @@ export type ActionRow = {
   dueDate: string | null;
   control: string;
   assessmentId: string;
+  /** "task" = accepted into RemediationTask, "plan" = unaccepted action-plan item */
+  kind: "task" | "plan";
 };
 
 export type ActionView = "active" | "closed" | "all";
@@ -33,8 +39,10 @@ const PRIORITY_RANK: Record<ActionRow["priority"], number> = {
 };
 
 /**
- * Every open remediation action across the org's assessments, priority-sorted
- * (critical first, then earliest due). Single org-scoped query (no N+1).
+ * Every open action across the org's assessments, including unaccepted action-plan
+ * entries. This bridges the gap between the assessment's action-plan tab (which
+ * shows items derived from gap analysis) and the Action Center (which previously
+ * only showed accepted RemediationTask rows).
  *
  * `scope` controls what the framework filter means:
  * - "mapping" (default): tasks whose control maps to the framework — the core
@@ -62,6 +70,7 @@ export async function getOrgActionPlan(
           ).map((m) => m.universalControlId),
         );
 
+  // ── 1. Accepted remediation tasks (created via "Accept → tasks") ──
   const tasks = await prisma.remediationTask.findMany({
     where: {
       orgId,
@@ -82,7 +91,74 @@ export async function getOrgActionPlan(
     },
   });
 
-  const rows: ActionRow[] = tasks
+  // ── 2. Unaccepted action-plan entries (rule-based plan from assessments,
+  //    not yet turned into tasks) ──
+  const allAssessments = await prisma.assessment.findMany({
+    where: { orgId },
+    select: { id: true, frameworkIds: true },
+  });
+
+  const planRows: ActionRow[] = [];
+  if (allAssessments.length > 0) {
+    const allControls = await loadEngineControls();
+    const controlTitleMap = new Map(
+      allControls.map((c) => [c.id, c.title]),
+    );
+
+    for (const assessment of allAssessments) {
+      const dbItems = await prisma.assessmentItem.findMany({
+        where: { assessmentId: assessment.id, applicable: true },
+        select: { universalControlId: true, status: true },
+      });
+      const controlIds = [...new Set(dbItems.map((i) => i.universalControlId))];
+      const controls = allControls.filter((c) =>
+        controlIds.includes(c.id),
+      );
+      const items: EngineItem[] = dbItems.map((i) => ({
+        controlId: i.universalControlId,
+        status: i.status,
+        applicable: true,
+      }));
+      const blocked = computeBlocked(controls, items);
+      const plan = buildActionPlan(controls, items, blocked);
+
+      const acceptedControlIds = new Set(
+        (
+          await prisma.remediationTask.findMany({
+            where: { item: { assessmentId: assessment.id } },
+            select: { item: { select: { universalControlId: true } } },
+          })
+        ).map((t) => (t.item as { universalControlId: string }).universalControlId),
+      );
+
+      for (const entry of plan) {
+        if (acceptedControlIds.has(entry.controlId)) continue;
+        if (
+          controlFilter &&
+          !controlFilter.has(entry.controlId)
+        )
+          continue;
+        planRows.push({
+          id: `plan-${assessment.id}-${entry.controlId}`,
+          title: entry.activity,
+          priority: entry.priority,
+          status: "open",
+          owner: null,
+          dueDate: new Date(
+            Date.now() + entry.dueInDays * 86400000,
+          )
+            .toISOString()
+            .slice(0, 10),
+          control: controlTitleMap.get(entry.controlId) ?? entry.controlCode,
+          assessmentId: assessment.id,
+          kind: "plan",
+        });
+      }
+    }
+  }
+
+  // Build rows from accepted tasks
+  const acceptedRows: ActionRow[] = tasks
     .filter(
       (t) => !controlFilter || controlFilter.has(t.item.universalControlId),
     )
@@ -95,23 +171,24 @@ export async function getOrgActionPlan(
       dueDate: t.dueDate ? t.dueDate.toISOString().slice(0, 10) : null,
       control: t.item.control.title,
       assessmentId: t.item.assessmentId,
-    }))
-    .sort((a, b) => {
-      const p = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
-      if (p !== 0) return p;
-      // earliest due first; nulls last
-      if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
-      if (a.dueDate) return -1;
-      if (b.dueDate) return 1;
-      return 0;
-    });
+      kind: "task",
+    }));
+
+  const allRows = [...acceptedRows, ...planRows].sort((a, b) => {
+    const p = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+    if (p !== 0) return p;
+    if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+    if (a.dueDate) return -1;
+    if (b.dueDate) return 1;
+    return 0;
+  });
 
   return {
-    rows,
+    rows: allRows,
     counts: {
-      critical: rows.filter((r) => r.priority === "critical").length,
-      high: rows.filter((r) => r.priority === "high").length,
-      med: rows.filter((r) => r.priority === "med").length,
+      critical: allRows.filter((r) => r.priority === "critical").length,
+      high: allRows.filter((r) => r.priority === "high").length,
+      med: allRows.filter((r) => r.priority === "med").length,
     },
   };
 }

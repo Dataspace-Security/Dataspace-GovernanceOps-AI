@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import {
@@ -7,12 +6,20 @@ import {
   validateOrgName,
   isPasswordBreached,
 } from "@/lib/validation";
-import { emailEnabled, sendEmail, verificationEmail } from "@/lib/mail";
+import { emailEnabled, sendEmail, verificationEmailOtp } from "@/lib/mail";
 import { recordInitialConsent } from "@/lib/consent";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
 import { generateCsrfToken, setCsrfCookie } from "@/lib/csrf";
 
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24; // 24h
+
+/** Generate a 6-digit numeric OTP. */
+function generateOtp(): string {
+  // crypto-backed, not Math.random
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return String(buf[0]! % 1_000_000).padStart(6, "0");
+}
 
 export async function POST(req: Request) {
   const limit = rateLimit(`signup:${clientIp(req)}`, 5, 60_000);
@@ -127,22 +134,24 @@ export async function POST(req: Request) {
   }
 
   if (!autoVerify) {
-    const token = randomBytes(32).toString("hex");
+    // ── OTP-based email verification ──────────────────────────
+    const otp = generateOtp();
+    console.log(`[AUTH:OTP] ${email} verification code: ${otp}`);
+
     await prisma.verificationToken.create({
       data: {
         identifier: email,
-        token,
+        token: otp,
         userId: user.id,
         expires: new Date(Date.now() + TOKEN_TTL_MS),
       },
     });
+
     const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-    const link = `${base}/api/auth/verify?token=${token}`;
-    const { subject, html } = verificationEmail(link);
-    // Best-effort: the account exists either way and /api/auth/resend-verification
-    // provides recovery — a mail outage must not fail the signup.
+    const { subject, html } = verificationEmailOtp(otp, base);
+    // Best-effort: the account exists either way.
     await sendEmail({ to: email, subject, html }).catch((e) =>
-      console.error("signup verification email failed", e),
+      console.error("[AUTH] signup verification email failed", e),
     );
   }
 

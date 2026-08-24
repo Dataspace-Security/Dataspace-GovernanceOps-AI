@@ -150,7 +150,15 @@ export const DPDP_HUBS: WorkspaceHub[] = [
     tabs: [],
   },
   {
-    // The 5 mandatory DPDP duties every Data Fiduciary must run.
+    key: "compliance",
+    label: "Assessments",
+    labelKey: "assessments",
+    href: "/compliance",
+    tabs: [
+      { label: "Assessments", labelKey: "assessments", href: "/compliance" },
+    ],
+  },
+  {
     key: "governance",
     label: "Governance",
     labelKey: "governance",

@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
 import { writeAudit } from "@/lib/audit";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 /** DPDP data export: returns all of the requesting user's own data as JSON. */
 export async function GET() {
   const sessionUser = await getCurrentUser();

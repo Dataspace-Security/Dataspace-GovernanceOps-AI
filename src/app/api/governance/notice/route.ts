@@ -4,12 +4,15 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { hasRole } from "@/lib/utils";
-import { NOTICE_LANGUAGES } from "@/lib/governance/privacy-notice";
+import {
+  clearNoticeTranslations,
+  persistNoticeTranslations,
+} from "@/lib/governance/notice-persist-translations";
 
 /**
  * The org's itemised §5 privacy notice (NOT). Admin + org, audited. POST upserts
- * one language rendering; PATCH publishes/unpublishes and toggles the public
- * share link; DELETE removes a language rendering.
+ * English source; PATCH publishes (and stores AI translations) / unpublishes /
+ * toggles the public share link; DELETE removes a language rendering.
  */
 async function requireAdminOrg() {
   const user = await requireUser();
@@ -17,14 +20,14 @@ async function requireAdminOrg() {
   return user;
 }
 
-const LANG_CODES = NOTICE_LANGUAGES.map((l) => l.code) as [string, ...string[]];
-
-const textSchema = z.object({
-  language: z.enum(LANG_CODES),
-  purposesData: z.string().max(5000),
-  rights: z.string().max(5000),
-  grievance: z.string().max(5000),
+const saveSchema = z.object({
+  language: z.literal("en"),
+  purposesData: z.string().max(50000),
+  rights: z.string().max(50000),
+  grievance: z.string().max(50000),
+  targetLanguages: z.array(z.string()).optional(),
 });
+
 
 /** Ensure the org's single PrivacyNotice row exists; return its id. */
 async function ensureNotice(orgId: string): Promise<string> {
@@ -44,13 +47,15 @@ export async function POST(req: Request) {
   const user = await requireAdminOrg();
   if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const parsed = textSchema.safeParse(await req.json().catch(() => null));
+  const parsed = saveSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "Validation failed" }, { status: 422 });
   }
   const orgId = user.orgId!;
   const noticeId = await ensureNotice(orgId);
   const d = parsed.data;
+
+  // Save English source.
   await prisma.privacyNoticeText.upsert({
     where: { noticeId_language: { noticeId, language: d.language } },
     create: {
@@ -66,7 +71,46 @@ export async function POST(req: Request) {
       grievance: d.grievance,
     },
   });
-  // Editing content marks the notice as a draft until re-published.
+  // English source changed → drop stale translations until the next publish.
+  await clearNoticeTranslations(noticeId);
+
+  // Drop stale translations (English source changed).
+  await clearNoticeTranslations(noticeId);
+
+  // Generate fresh translations for the selected languages.
+  const targetLangs = d.targetLanguages;
+  let translateResult: { translated: string[]; failed: { language: string; error: string }[] } = {
+    translated: [],
+    failed: [],
+  };
+  if (Array.isArray(targetLangs) && targetLangs.length > 0) {
+    const en = {
+      language: "en" as const,
+      purposesData: d.purposesData,
+      rights: d.rights,
+      grievance: d.grievance,
+    };
+    const persist = await persistNoticeTranslations({
+      noticeId,
+      english: en,
+      targetLanguages: targetLangs,
+    });
+    if (persist.ok) {
+      translateResult = {
+        translated: persist.translated,
+        failed: persist.failed,
+      };
+    } else {
+      translateResult = {
+        translated: [],
+        failed: targetLangs.map((lang) => ({
+          language: lang,
+          error: persist.error,
+        })),
+      };
+    }
+  }
+
   await prisma.privacyNotice.update({
     where: { id: noticeId },
     data: { status: "draft" },
@@ -78,7 +122,7 @@ export async function POST(req: Request) {
       target: `${noticeId}:${d.language}`,
     },
   });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, ...translateResult });
 }
 
 const patchSchema = z.object({
@@ -104,27 +148,54 @@ export async function PATCH(req: Request) {
 
   const action = parsed.data.action;
   if (action === "publish") {
-    // Require a complete English rendering before publishing.
     const en = notice.texts.find((t) => t.language === "en");
     const complete =
       en &&
       !!en.purposesData.trim() &&
       !!en.rights.trim() &&
       !!en.grievance.trim();
-    if (!complete) {
+    if (!complete || !en) {
       return NextResponse.json(
         { error: "Complete the English notice before publishing" },
         { status: 422 },
       );
     }
+
+    // Generate & store all language translations once at publish time.
+    const persist = await persistNoticeTranslations({
+      noticeId: notice.id,
+      english: {
+        language: "en",
+        purposesData: en.purposesData,
+        rights: en.rights,
+        grievance: en.grievance,
+      },
+    });
+    if (!persist.ok) {
+      return NextResponse.json({ error: persist.error }, { status: 503 });
+    }
+
     await prisma.privacyNotice.update({
       where: { id: notice.id },
       data: {
         status: "published",
         publishedAt: new Date(),
-        // Bump the version on each (re)publish.
         version: notice.version + (notice.status === "published" ? 1 : 0),
       },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: "privacy-notice.publish",
+        target: notice.id,
+      },
+    });
+
+    return NextResponse.json({
+      ok: true,
+      translated: persist.translated,
+      failed: persist.failed,
     });
   } else if (action === "unpublish") {
     await prisma.privacyNotice.update({
@@ -163,7 +234,12 @@ export async function DELETE(req: Request) {
   if (!language) {
     return NextResponse.json({ error: "Missing language" }, { status: 400 });
   }
-  // Org-scope: only delete a text belonging to this org's notice.
+  if (language === "en") {
+    return NextResponse.json(
+      { error: "Cannot delete the English source notice" },
+      { status: 400 },
+    );
+  }
   const text = await prisma.privacyNoticeText.findFirst({
     where: { language, notice: { orgId: user.orgId! } },
     select: { id: true, noticeId: true },

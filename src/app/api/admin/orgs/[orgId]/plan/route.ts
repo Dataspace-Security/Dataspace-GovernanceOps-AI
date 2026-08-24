@@ -8,8 +8,8 @@ import { writeAudit } from "@/lib/audit";
 
 /**
  * Super-Admin manual plan grant. Sets any organisation's subscription plan
- * directly — a comp / sales-led / support override that BYPASSES Razorpay
- * billing (no payment is taken). Picking "free" cancels any paid subscription so
+ * directly — a comp / sales-led / support override that bypasses billing
+ * (no payment is taken). Picking "free" cancels any paid subscription so
  * the org falls back to the Free plan. Always audited.
  */
 const schema = z.object({

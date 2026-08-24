@@ -1,29 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
-  statusFromEvent,
   grantsPaidPlan,
   grantIsActive,
-  razorpayModeFor,
-  goLiveIssues,
 } from "./billing-status";
 
-describe("statusFromEvent", () => {
-  it("maps Razorpay subscription events to statuses", () => {
-    expect(statusFromEvent("subscription.activated")).toBe("active");
-    expect(statusFromEvent("subscription.charged")).toBe("active");
-    expect(statusFromEvent("subscription.authenticated")).toBe("trialing");
-    expect(statusFromEvent("subscription.halted")).toBe("past_due");
-    expect(statusFromEvent("subscription.cancelled")).toBe("canceled");
-    expect(statusFromEvent("subscription.completed")).toBe("canceled");
-  });
-  it("returns undefined for unknown / missing events (ignored)", () => {
-    expect(statusFromEvent("payment.captured")).toBeUndefined();
-    expect(statusFromEvent(undefined)).toBeUndefined();
-    expect(statusFromEvent(null)).toBeUndefined();
-  });
-});
-
-describe("grantsPaidPlan (downgrade re-gating)", () => {
+describe("grantsPaidPlan", () => {
   it("grants the paid plan only while active or trialing", () => {
     expect(grantsPaidPlan("active")).toBe(true);
     expect(grantsPaidPlan("trialing")).toBe(true);
@@ -131,46 +112,5 @@ describe("grantIsActive (trial expiry)", () => {
     expect(
       grantIsActive({ status: "canceled", trialEndsAt: future }, now),
     ).toBe(false);
-  });
-});
-
-describe("razorpayModeFor", () => {
-  it("detects live / test / disabled", () => {
-    expect(razorpayModeFor("rzp_live_abc", "sec")).toBe("live");
-    expect(razorpayModeFor("rzp_test_abc", "sec")).toBe("test");
-    expect(razorpayModeFor("", "sec")).toBe("disabled");
-    expect(razorpayModeFor("rzp_live_abc", "")).toBe("disabled");
-    expect(razorpayModeFor(undefined, undefined)).toBe("disabled");
-  });
-});
-
-describe("goLiveIssues", () => {
-  it("is clean only with live keys + webhook + public key", () => {
-    expect(
-      goLiveIssues({
-        keyId: "rzp_live_abc",
-        keySecret: "sec",
-        webhookSecret: "whsec",
-        publicKeyId: "rzp_live_abc",
-      }),
-    ).toEqual([]);
-  });
-  it("flags test keys, missing webhook secret and missing public key", () => {
-    const issues = goLiveIssues({
-      keyId: "rzp_test_abc",
-      keySecret: "sec",
-      webhookSecret: "",
-      publicKeyId: "",
-    });
-    expect(issues).toHaveLength(3);
-    expect(issues.some((i) => /TEST keys/.test(i))).toBe(true);
-    expect(issues.some((i) => /WEBHOOK_SECRET/.test(i))).toBe(true);
-    expect(issues.some((i) => /NEXT_PUBLIC_RAZORPAY_KEY_ID/.test(i))).toBe(
-      true,
-    );
-  });
-  it("flags missing keys entirely", () => {
-    const issues = goLiveIssues({});
-    expect(issues.some((i) => /KEY_ID/.test(i))).toBe(true);
   });
 });

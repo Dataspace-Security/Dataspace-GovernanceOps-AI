@@ -419,6 +419,8 @@ model Subscription {
   // which Razorpay manages for real billing cycles.
   compExpiresAt          DateTime?
   razorpaySubscriptionId String?            @unique
+  // Payment provider for this subscription
+  provider               String?            @default("razorpay")
   createdAt              DateTime           @default(now())
 }
 

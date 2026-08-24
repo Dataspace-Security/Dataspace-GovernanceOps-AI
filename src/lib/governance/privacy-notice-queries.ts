@@ -1,15 +1,23 @@
 import { prisma } from "@/lib/prisma";
 import {
+  noticeItemsComplete,
   privacyNoticeReadiness,
   type PrivacyNoticeReadiness,
   type PrivacyNoticeStatus,
 } from "./privacy-notice";
+import { decodeNoticeTextRow } from "./notice-field-codec";
 
 export type NoticeTextRow = {
   language: string;
   purposesData: string;
   rights: string;
   grievance: string;
+  /** Translated section headings when stored with auto-translations. */
+  labels?: {
+    purposesData: string;
+    rights: string;
+    grievance: string;
+  } | null;
 };
 
 export type PrivacyNoticeRow = {
@@ -29,12 +37,16 @@ const mapTexts = (
     grievance: string;
   }[],
 ): NoticeTextRow[] =>
-  texts.map((t) => ({
-    language: t.language,
-    purposesData: t.purposesData,
-    rights: t.rights,
-    grievance: t.grievance,
-  }));
+  texts.map((t) => {
+    const decoded = decodeNoticeTextRow(t);
+    return {
+      language: decoded.language,
+      purposesData: decoded.purposesData,
+      rights: decoded.rights,
+      grievance: decoded.grievance,
+      labels: decoded.labels,
+    };
+  });
 
 export async function getPrivacyNotice(
   orgId: string,
@@ -72,13 +84,15 @@ export async function getPrivacyNoticeSummary(orgId: string): Promise<{
 export async function getPublishedNoticeByToken(token: string): Promise<{
   orgName: string;
   version: number;
+  publicToken: string;
   texts: NoticeTextRow[];
 } | null> {
   const n = await prisma.privacyNotice.findUnique({
     where: { publicToken: token },
     include: { texts: { orderBy: { language: "asc" } } },
   });
-  if (!n || !n.publicEnabled || n.status !== "published") return null;
+  if (!n || !n.publicEnabled || n.status !== "published" || !n.publicToken)
+    return null;
   const org = await prisma.organization.findUnique({
     where: { id: n.orgId },
     select: { name: true },
@@ -86,6 +100,8 @@ export async function getPublishedNoticeByToken(token: string): Promise<{
   return {
     orgName: org?.name ?? "the organisation",
     version: n.version,
-    texts: mapTexts(n.texts),
+    publicToken: n.publicToken,
+    // Complete saved language rows (explicit translations / English source).
+    texts: mapTexts(n.texts).filter(noticeItemsComplete),
   };
 }

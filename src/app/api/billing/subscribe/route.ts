@@ -2,26 +2,31 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
-import { activateSubscription } from "@/lib/billing";
+import {
+  activateSubscription,
+  getOrgPlan,
+  planChangeBlockedReason,
+  resolveOrgBillingPhone,
+} from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
 import { getActiveProvider, getAvailableProviders, getProvider } from "@/lib/payments";
 
 const schema = z.object({
-  planKey: z.enum(["starter", "professional", "enterprise"]),
+  planKey: z.enum(["free", "starter", "professional", "enterprise"]),
   billingCycle: z.enum(["monthly", "annual"]).default("monthly"),
-  provider: z.enum(["razorpay", "cashfree", "phonepe"]).optional(),
+  provider: z.enum(["cashfree"]).optional(),
+  customerPhone: z.string().max(20).optional(),
 });
 
 /**
  * POST /api/billing/subscribe
  *
  * Flow:
- * 1. Pick a payment provider (request body > env var default > razorpay).
- * 2. If the provider is enabled and plan price > 0 → create an order via
- *    the provider adapter, return order data + provider key so the client
- *    can open the matching checkout.
+ * 1. Uses Cashfree payment provider.
+ * 2. If Cashfree is enabled and plan price > 0 → create an order via Cashfree.
  * 3. Otherwise (no keys, or plan is free) → dev-activate immediately.
  */
+
 export async function POST(req: Request) {
   const user = await requireRole("ADMIN");
   if (!user.orgId) {
@@ -31,11 +36,27 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid request" }, { status: 422 });
   }
-  const { planKey, billingCycle, provider: requestedProvider } = parsed.data;
+  const {
+    planKey,
+    billingCycle,
+    provider: requestedProvider,
+    customerPhone,
+  } = parsed.data;
 
   const plan = await prisma.plan.findUnique({ where: { key: planKey } });
   if (!plan) {
     return NextResponse.json({ error: "Unknown plan" }, { status: 404 });
+  }
+
+  const currentPlan = await getOrgPlan(user.orgId);
+  const blocked = planChangeBlockedReason(
+    currentPlan.key,
+    planKey,
+    currentPlan.billingCycle,
+    billingCycle,
+  );
+  if (blocked) {
+    return NextResponse.json({ error: blocked }, { status: 422 });
   }
 
   const price =
@@ -49,7 +70,11 @@ export async function POST(req: Request) {
 
   // When provider is configured and the plan is paid, create an order.
   if (isAvailable && price > 0) {
-    const receipt = `sub_${planKey}_${billingCycle}_${Date.now()}`;
+    // Cashfree link_id max 50 chars. Format: sub_<plan>_<cycle>_<ts>_<last4>
+    const ts = Date.now().toString(36).slice(-4);
+    const shortOrg = user.orgId.slice(-4);
+    const shortCycle = billingCycle === "annual" ? "yr" : "mo";
+    const receipt = `sub_${planKey}_${shortCycle}_${ts}_${shortOrg}`;
     const adapter = await getProvider(providerKey);
 
     // Look up billing contact for the order's customer details.
@@ -62,20 +87,39 @@ export async function POST(req: Request) {
       select: { name: true, email: true },
     });
 
-    const order = await adapter.createOrder({
-      amount: price,
-      receipt,
-      notes: {
-        orgId: user.orgId,
-        planKey,
-        billingCycle,
-      },
-      customer: {
-        id: user.orgId,
-        name: userRow?.name ?? org?.name ?? "Customer",
-        email: org?.billingEmail ?? userRow?.email ?? "",
-      },
-    });
+    const phone = await resolveOrgBillingPhone(user.orgId, customerPhone);
+    if (providerKey === "cashfree" && !phone) {
+      return NextResponse.json(
+        {
+          error:
+            "A billing phone number is required for Cashfree checkout. Add a phone to your DPO or grievance contact under Governance → Contacts, or set CASHFREE_DEFAULT_CUSTOMER_PHONE in sandbox.",
+        },
+        { status: 422 },
+      );
+    }
+
+    let order;
+    try {
+      order = await adapter.createOrder({
+        amount: price,
+        receipt,
+        notes: {
+          orgId: user.orgId,
+          planKey,
+          billingCycle,
+        },
+        customer: {
+          id: user.orgId,
+          name: userRow?.name ?? org?.name ?? "Customer",
+          email: org?.billingEmail ?? userRow?.email ?? "",
+          phone: phone ?? undefined,
+        },
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Payment order creation failed";
+      return NextResponse.json({ error: message }, { status: 502 });
+    }
 
     await writeAudit(user.id, "billing.order_created", user.orgId, {
       planKey,
@@ -97,7 +141,7 @@ export async function POST(req: Request) {
   }
 
   // Dev path: no payment keys → activate immediately without payment.
-  await activateSubscription(user.orgId, planKey, billingCycle);
+  await activateSubscription(user.orgId, planKey, billingCycle, providerKey);
   await writeAudit(user.id, "billing.dev_activated", user.orgId, {
     planKey,
     billingCycle,

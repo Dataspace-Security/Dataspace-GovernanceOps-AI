@@ -270,7 +270,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   };
 
   const initials = (user?.name ?? user?.email ?? "U")
-    .split(/[\s@.]+/)
+    .split(/[\s@.()]+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((s) => s[0]?.toUpperCase())

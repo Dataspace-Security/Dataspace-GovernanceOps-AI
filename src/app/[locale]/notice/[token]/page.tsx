@@ -10,9 +10,9 @@ export const dynamic = "force-dynamic";
 export default async function PublicNoticePage({
   params,
 }: {
-  params: Promise<{ token: string }>;
+  params: Promise<{ token: string; locale: string }>;
 }) {
-  const { token } = await params;
+  const { token, locale } = await params;
   const notice = await getPublishedNoticeByToken(token);
   if (!notice || notice.texts.length === 0) notFound();
 
@@ -33,7 +33,11 @@ export default async function PublicNoticePage({
             </p>
           </div>
         </div>
-        <NoticeViewer texts={notice.texts} />
+        <NoticeViewer
+          texts={notice.texts}
+          publicToken={notice.publicToken}
+          pageLocale={locale}
+        />
       </div>
     </Section>
   );

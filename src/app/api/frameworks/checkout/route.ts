@@ -1,15 +1,18 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/session";
-import { paymentsEnabled } from "@/lib/razorpay";
-import { createOrder } from "@/lib/razorpay";
+import { getProvider } from "@/lib/payments";
 import { grantFrameworkEntitlement } from "@/lib/entitlements";
 import { FRAMEWORK_PRODUCTS } from "@/lib/framework-catalog";
 import { writeAudit } from "@/lib/audit";
 
+import { prisma } from "@/lib/prisma";
+import { resolveOrgBillingPhone } from "@/lib/billing";
+
 const schema = z.object({
   frameworkKey: z.string().min(1),
   mode: z.enum(["buy", "trial"]).default("trial"),
+  customerPhone: z.string().max(20).optional(),
 });
 
 function findProduct(key: string) {
@@ -19,7 +22,7 @@ function findProduct(key: string) {
 /**
  * POST /api/frameworks/checkout
  *
- * 1. Payments enabled + price > 0 → create Razorpay order, return order id.
+ * 1. Cashfree is enabled and price > 0 → create an order via Cashfree adapter.
  * 2. Dev path or trial → grant entitlement immediately.
  */
 export async function POST(req: Request) {
@@ -31,7 +34,7 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid request" }, { status: 422 });
   }
-  const { frameworkKey, mode } = parsed.data;
+  const { frameworkKey, mode, customerPhone } = parsed.data;
 
   const product = findProduct(frameworkKey);
   if (!product) {
@@ -51,19 +54,56 @@ export async function POST(req: Request) {
   }
 
   const isTrial = mode === "trial";
-  const price = isTrial ? 0 : product.priceInr * 100; // Razorpay expects paise
+  const price = isTrial ? 0 : product.priceInr * 100;
 
-  if (paymentsEnabled && price > 0) {
-    const receipt = `fwk_${frameworkKey}_${mode}_${Date.now()}`;
-    const order = await createOrder({
-      amount: price,
-      receipt,
-      notes: {
-        orgId: user.orgId,
-        frameworkKey,
-        mode,
-      },
+  // Use Cashfree for paid framework purchases.
+  const adapter = await getProvider("cashfree");
+
+  if (price > 0) {
+    const org = await prisma.organization.findUnique({
+      where: { id: user.orgId },
+      select: { billingEmail: true, name: true },
     });
+    const userRow = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { name: true, email: true },
+    });
+
+    const phone = await resolveOrgBillingPhone(user.orgId, customerPhone);
+    if (!phone) {
+      return NextResponse.json(
+        {
+          error:
+            "A billing phone number is required for Cashfree checkout. Add a phone to your DPO or grievance contact under Governance → Contacts, or set CASHFREE_DEFAULT_CUSTOMER_PHONE in sandbox.",
+        },
+        { status: 422 },
+      );
+    }
+
+    const receipt = `fwk_${frameworkKey}_${mode}_${Date.now()}_${user.orgId}`;
+    let order;
+    try {
+      order = await adapter.createOrder({
+        amount: price,
+        receipt,
+        notes: {
+          orgId: user.orgId,
+          frameworkKey,
+          mode,
+        },
+        customer: {
+          id: user.orgId,
+          name: userRow?.name ?? org?.name ?? "Customer",
+          email: org?.billingEmail ?? userRow?.email ?? "",
+          phone,
+        },
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Payment order creation failed";
+      return NextResponse.json({ error: message }, { status: 502 });
+    }
+
     await writeAudit(
       user.id,
       "framework.order_created",
@@ -71,14 +111,13 @@ export async function POST(req: Request) {
       {
         frameworkKey,
         mode,
-        orderId: order.id,
+        orderId: order.orderId,
       },
     );
     return NextResponse.json({
-      orderId: order.id,
+      orderId: order.orderId,
       amount: order.amount,
       currency: order.currency,
-      key: order.keyId,
       frameworkKey,
       mode,
       devActivated: false,

@@ -30,6 +30,27 @@ export function noticeItemsComplete(t: NoticeTextLike): boolean {
   return !!t.purposesData.trim() && !!t.rights.trim() && !!t.grievance.trim();
 }
 
+/**
+ * Which language rendering to show on the public notice page.
+ * Prefers an explicit choice when available, else English, else the first code.
+ */
+export function resolveNoticeLanguage(
+  available: string[],
+  preferred?: string | null,
+): string | null {
+  if (available.length === 0) return null;
+  if (preferred && available.includes(preferred)) return preferred;
+  if (available.includes("en")) return "en";
+  return available[0] ?? null;
+}
+
+/** Section headings shown with each language's answers (aligned with admin editor). */
+export const NOTICE_SECTION_LABELS = {
+  purposesData: "Personal data & purposes — §5(1)",
+  rights: "Rights & withdrawal of consent",
+  grievance: "Grievance redressal & the Board",
+} as const;
+
 export type PrivacyNoticeReadiness = {
   /** §5 satisfied: published AND the English rendering carries all three items. */
   configured: boolean;

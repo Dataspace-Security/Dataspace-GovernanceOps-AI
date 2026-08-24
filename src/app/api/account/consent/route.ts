@@ -4,6 +4,9 @@ import { getCurrentUser } from "@/lib/session";
 import { getConsentState, setConsent } from "@/lib/consent";
 import { writeAudit } from "@/lib/audit";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
   const user = await getCurrentUser();
   if (!user) {

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { PlanKey } from "@prisma/client";
 import { grantIsActive } from "@/lib/billing-status";
+import { normalizeCustomerPhone } from "@/lib/payments/customer-phone";
 
 /**
  * Plan & feature gating. The org's plan comes from its Subscription (active or
@@ -119,30 +120,38 @@ export function upgradePlanFor(feature: string): PlanKey {
   return FEATURE_MIN_PLAN[feature] ?? "professional";
 }
 
+export {
+  PLAN_TIER_ORDER,
+  planTierRank,
+  classifyPlanChange,
+  classifyPlanSelection,
+  normalizeBillingCycle,
+  planChangeBlockedReason,
+  type PlanChangeKind,
+  type PlanSelectionKind,
+  type BillingCycle,
+} from "@/lib/billing-plan-change";
+
 /**
  * Activate (or change) an org's subscription immediately. Used by the dev /
- * no-Razorpay path and by the webhook on `subscription.activated`. Idempotent.
+ * no-payment-provider path and by the webhook on `subscription.activated`. Idempotent.
  */
 export async function activateSubscription(
   orgId: string,
   planKey: PlanKey,
   billingCycle: "monthly" | "annual",
-  razorpaySubscriptionId?: string,
+  provider: string = "cashfree",
   opts?: { compExpiresAt?: Date | null; trialEndsAt?: Date | null },
 ) {
   const end = new Date();
   if (billingCycle === "annual") end.setFullYear(end.getFullYear() + 1);
   else end.setMonth(end.getMonth() + 1);
 
-  // Only touch compExpiresAt when the caller explicitly passes it (manual
-  // Super-Admin grants). Razorpay/webhook callers omit opts, leaving it null.
   const comp =
     opts && "compExpiresAt" in opts
       ? { compExpiresAt: opts.compExpiresAt }
       : {};
 
-  // Only touch trialEndsAt when the caller explicitly passes it (signup flow).
-  // Razorpay/webhook callers omit opts, so the field remains null.
   const trialEndsAt =
     opts && "trialEndsAt" in opts
       ? { trialEndsAt: opts.trialEndsAt }
@@ -157,7 +166,6 @@ export async function activateSubscription(
       currentPeriodEnd: end,
       ...comp,
       ...trialEndsAt,
-      ...(razorpaySubscriptionId ? { razorpaySubscriptionId } : {}),
     },
     create: {
       orgId,
@@ -167,7 +175,36 @@ export async function activateSubscription(
       currentPeriodEnd: end,
       ...comp,
       ...trialEndsAt,
-      razorpaySubscriptionId,
     },
   });
+}
+
+/**
+ * Resolve a billing phone for payment checkout.
+ * Priority: explicit override → governance contacts (DPO, grievance) → sandbox env fallback.
+ */
+export async function resolveOrgBillingPhone(
+  orgId: string,
+  override?: string | null,
+): Promise<string | null> {
+  const fromOverride = normalizeCustomerPhone(override);
+  if (fromOverride) return fromOverride;
+
+  const contacts = await prisma.governanceContact.findMany({
+    where: { orgId, phone: { not: null } },
+    select: { phone: true, role: true },
+  });
+
+  for (const role of ["dpo", "grievance"] as const) {
+    const contact = contacts.find((c) => c.role === role);
+    const normalized = normalizeCustomerPhone(contact?.phone);
+    if (normalized) return normalized;
+  }
+
+  for (const contact of contacts) {
+    const normalized = normalizeCustomerPhone(contact.phone);
+    if (normalized) return normalized;
+  }
+
+  return normalizeCustomerPhone(process.env.CASHFREE_DEFAULT_CUSTOMER_PHONE);
 }
