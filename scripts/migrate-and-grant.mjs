@@ -344,10 +344,11 @@ repairSql('ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "note";', "Remedi
 
 repairSql('ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "termsAcceptedAt" TIMESTAMP;', "User.termsAcceptedAt");
 
-repairSql('ALTER TABLE "Subscription" DROP COLUMN IF EXISTS "seatsUsed";', "Subscription.drop seatsUsed");
+repairSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "seatsUsed" INTEGER NOT NULL DEFAULT 1;', "Subscription.seatsUsed");
 repairSql("ALTER TABLE \"Subscription\" ADD COLUMN IF NOT EXISTS \"billingCycle\" TEXT DEFAULT 'monthly';", "Subscription.billingCycle");
 repairSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "compExpiresAt" TIMESTAMP;', "Subscription.compExpiresAt");
 repairSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "razorpaySubscriptionId" TEXT;', "Subscription.razorpaySubscriptionId");
+repairSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "provider" TEXT DEFAULT \'cashfree\';', "Subscription.provider");
 
 repairSql('ALTER TABLE "Payment" ADD COLUMN IF NOT EXISTS "paymentEventId" TEXT;', "Payment.paymentEventId");
 
@@ -395,17 +396,16 @@ repairSql('DROP TABLE IF EXISTS "PaymentEvent" CASCADE;', "PaymentEvent.drop");
 repairSql(
   `CREATE TABLE "PaymentEvent" (
     id TEXT NOT NULL DEFAULT gen_random_uuid()::text,
-    "paymentId" TEXT NOT NULL,
-    "razorpayEventId" TEXT NOT NULL,
-    type TEXT NOT NULL,
-    data JSONB NOT NULL,
-    "receivedAt" TIMESTAMP NOT NULL DEFAULT current_timestamp,
-    processed BOOLEAN NOT NULL DEFAULT false,
+    "order_id" TEXT,
+    "payment_id" TEXT UNIQUE,
+    event TEXT NOT NULL,
+    amount INTEGER,
+    notes JSONB,
+    "createdAt" TIMESTAMP NOT NULL DEFAULT current_timestamp,
     CONSTRAINT "PaymentEvent_pkey" PRIMARY KEY ("id")
   );
-  CREATE UNIQUE INDEX "PaymentEvent_razorpayEventId_key"
-    ON "PaymentEvent"("razorpayEventId");
-  CREATE INDEX "idx_paymentevent_payment" ON "PaymentEvent"("paymentId");`,
+  CREATE INDEX "idx_paymentevent_payment" ON "PaymentEvent"("payment_id");
+  CREATE INDEX "idx_paymentevent_created" ON "PaymentEvent"("createdAt");`,
   "PaymentEvent.create",
 );
 
