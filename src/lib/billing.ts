@@ -184,27 +184,13 @@ export async function activateSubscription(
  * Priority: explicit override → governance contacts (DPO, grievance) → sandbox env fallback.
  */
 export async function resolveOrgBillingPhone(
-  orgId: string,
+  _orgId: string,
   override?: string | null,
 ): Promise<string | null> {
+  // Always require the user to provide their phone number at checkout.
+  // Do NOT fall back to DB contacts or env defaults — the phone dialog
+  // is shown to collect the number from the user directly.
   const fromOverride = normalizeCustomerPhone(override);
   if (fromOverride) return fromOverride;
-
-  const contacts = await prisma.governanceContact.findMany({
-    where: { orgId, phone: { not: null } },
-    select: { phone: true, role: true },
-  });
-
-  for (const role of ["dpo", "grievance"] as const) {
-    const contact = contacts.find((c) => c.role === role);
-    const normalized = normalizeCustomerPhone(contact?.phone);
-    if (normalized) return normalized;
-  }
-
-  for (const contact of contacts) {
-    const normalized = normalizeCustomerPhone(contact.phone);
-    if (normalized) return normalized;
-  }
-
-  return normalizeCustomerPhone(process.env.CASHFREE_DEFAULT_CUSTOMER_PHONE);
+  return null;
 }

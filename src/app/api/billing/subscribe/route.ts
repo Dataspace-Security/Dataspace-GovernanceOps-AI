@@ -90,10 +90,7 @@ export async function POST(req: Request) {
     const phone = await resolveOrgBillingPhone(user.orgId, customerPhone);
     if (providerKey === "cashfree" && !phone) {
       return NextResponse.json(
-        {
-          error:
-            "A billing phone number is required for Cashfree checkout. Add a phone to your DPO or grievance contact under Governance → Contacts, or set CASHFREE_DEFAULT_CUSTOMER_PHONE in sandbox.",
-        },
+        { error: "Please enter your phone number to continue with payment." },
         { status: 422 },
       );
     }

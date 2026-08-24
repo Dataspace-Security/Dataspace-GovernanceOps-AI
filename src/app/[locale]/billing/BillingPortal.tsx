@@ -360,7 +360,12 @@ export function BillingPortal({
                 "mailto:sales@dataspace.security?subject=Enterprise%20plan%20enquiry";
               return;
             }
-            if (canPurchase) choose(plan.key);
+            if (canPurchase) {
+              // Always ask the user for their phone number before checkout —
+              // do not call the API without it.
+              setPendingPlanKey(plan.key);
+              setShowPhoneDialog(true);
+            }
           }}
           disabled={isBlocked || (busy !== null && busy !== plan.key)}
           variant={isDowngrade ? "outline" : "secondary"}

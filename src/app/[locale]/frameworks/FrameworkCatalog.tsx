@@ -221,7 +221,13 @@ export function FrameworkCatalog({
                             <Button
                               size="sm"
                               variant="secondary"
-                              onClick={() => checkout(p.key, "trial")}
+                              onClick={() => {
+                                setPendingCheckout({
+                                  frameworkKey: p.key,
+                                  mode: "trial",
+                                });
+                                setShowPhoneDialog(true);
+                              }}
                               disabled={busy !== null}
                             >
                               Trial
@@ -229,7 +235,13 @@ export function FrameworkCatalog({
                           )}
                           <Button
                             size="sm"
-                            onClick={() => checkout(p.key, "buy")}
+                            onClick={() => {
+                              setPendingCheckout({
+                                frameworkKey: p.key,
+                                mode: "buy",
+                              });
+                              setShowPhoneDialog(true);
+                            }}
                             disabled={busy !== null}
                           >
                             Buy
