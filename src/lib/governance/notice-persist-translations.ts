@@ -26,6 +26,7 @@ export type PersistTranslationsResult = {
 export async function persistNoticeTranslations(input: {
   noticeId: string;
   english: NoticeTextLike;
+  targetLanguages?: string[];
 }): Promise<PersistTranslationsResult | { ok: false; error: string }> {
   if (!noticeItemsComplete(input.english)) {
     return { ok: false, error: "English notice is incomplete" };
@@ -39,9 +40,14 @@ export async function persistNoticeTranslations(input: {
     };
   }
 
-  const targets = NOTICE_LANGUAGES.filter((l) => l.code !== "en").map(
-    (l) => l.code,
-  );
+  const allowedCodes = input.targetLanguages?.length
+    ? new Set(input.targetLanguages)
+    : null;
+
+  const targets = NOTICE_LANGUAGES.filter(
+    (l) => l.code !== "en" && (!allowedCodes || allowedCodes.has(l.code)),
+  ).map((l) => l.code);
+
 
   // Drop previous auto-translations so republish never leaves stale copy.
   await prisma.privacyNoticeText.deleteMany({

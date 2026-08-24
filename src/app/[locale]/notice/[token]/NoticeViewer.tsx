@@ -119,6 +119,12 @@ function LanguageBlock({
   );
 }
 
+function resolveInitialLang(allCodes: string[], initialLang?: string | null, pageLocale?: string): string {
+  if (initialLang && allCodes.includes(initialLang)) return initialLang;
+  if (pageLocale && allCodes.includes(pageLocale)) return pageLocale;
+  return "en";
+}
+
 /**
  * Public notice viewer. Prefers translations stored at publish time (DB);
  * falls back to on-demand AI only when a language row is missing.
@@ -126,6 +132,7 @@ function LanguageBlock({
 export function NoticeViewer({
   texts,
   publicToken,
+  initialLang,
   pageLocale,
 }: {
   texts: NoticeTextRow[];
@@ -147,11 +154,17 @@ export function NoticeViewer({
     resolveInitialLang(allCodes, initialLang, pageLocale),
   );
 
-  const [display, setDisplay] = useState<DisplayText | null>(() => {
-    const row = savedByLang.get(lang);
-    return row ? fromSavedRow(row) : null;
+  const [displayed, setDisplayed] = useState<Map<string, DisplayText>>(() => {
+    const map = new Map<string, DisplayText>();
+    for (const t of texts) {
+      if (noticeItemsComplete(t)) {
+        map.set(t.language, fromSavedRow(t));
+      }
+    }
+    return map;
   });
-  const [loading, setLoading] = useState(() => !savedByLang.has(lang));
+
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadingLangs, setLoadingLangs] = useState<Set<string>>(new Set());
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
@@ -162,8 +175,7 @@ export function NoticeViewer({
       const saved = savedByLang.get(nextLang);
       if (saved) {
         const text = fromSavedRow(saved);
-        cacheRef.current.set(nextLang, text);
-        setDisplay(text);
+        setDisplayed((prev) => new Map(prev).set(nextLang, text));
         setLoading(false);
         setError(null);
         return;
@@ -227,6 +239,7 @@ export function NoticeViewer({
     },
     [publicToken, savedByLang],
   );
+
 
   // Auto-translate any non-English language that's missing from saved rows
   useEffect(() => {
