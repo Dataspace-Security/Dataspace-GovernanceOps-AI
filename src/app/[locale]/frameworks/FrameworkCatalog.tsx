@@ -9,8 +9,10 @@ import {
   Lock,
   LineChart,
   Info,
+  Phone,
   type LucideIcon,
 } from "lucide-react";
+
 import { Button } from "@/components/ui";
 import {
   formatPriceInr,
@@ -66,6 +68,13 @@ export function FrameworkCatalog({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
+  const [showPhoneDialog, setShowPhoneDialog] = useState(false);
+  const [phoneInput, setPhoneInput] = useState("");
+  const [pendingCheckout, setPendingCheckout] = useState<{
+    frameworkKey: string;
+    mode: "buy" | "trial";
+  } | null>(null);
+
   const ownedSet = new Set(entitled);
 
   const isOpen = (p: Product) => ownedSet.has(p.key) || Boolean(p.planGranted);
@@ -74,17 +83,36 @@ export function FrameworkCatalog({
     (a, b) => Number(isOpen(b)) - Number(isOpen(a)),
   );
 
-  async function checkout(frameworkKey: string, mode: "buy" | "trial") {
+  async function checkout(
+    frameworkKey: string,
+    mode: "buy" | "trial",
+    providedPhone?: string,
+  ) {
     setBusy(`${mode}:${frameworkKey}`);
     try {
       const res = await fetch("/api/frameworks/checkout", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...csrfHeaders() },
-        body: JSON.stringify({ frameworkKey, mode }),
+        body: JSON.stringify({
+          frameworkKey,
+          mode,
+          customerPhone: providedPhone ?? (phoneInput ? phoneInput : undefined),
+        }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Failed");
+      if (!res.ok) {
+        if (
+          res.status === 422 &&
+          (data.error?.toLowerCase().includes("phone") || data.code === "PHONE_REQUIRED")
+        ) {
+          setPendingCheckout({ frameworkKey, mode });
+          setShowPhoneDialog(true);
+          return;
+        }
+        throw new Error(data.error ?? "Failed");
+      }
+      setShowPhoneDialog(false);
 
       if (data.devActivated || !data.orderId) {
         toast.success(
@@ -96,38 +124,12 @@ export function FrameworkCatalog({
         return;
       }
 
-      // Load the Razorpay Checkout SDK if not already present, then open.
-      await new Promise<void>((resolve) => {
-        if (typeof window === "undefined") return resolve();
-        const existing = document.getElementById("razorpay-sdk");
-        if (existing) return resolve();
-        const script = document.createElement("script");
-        script.id = "razorpay-sdk";
-        script.src = "https://checkout.razorpay.com/v1/checkout.js";
-        script.async = true;
-        script.onload = () => resolve();
-        script.onerror = () => resolve();
-        document.body.appendChild(script);
-      });
-
-      // @ts-expect-error — Razorpay is injected by the SDK script.
-      const rzp = new window.Razorpay({
-        key: data.key,
-        amount: data.amount,
-        currency: data.currency ?? "INR",
-        name: "DPDP Academy",
-        description: `${frameworkKey} · ${mode}`,
-        order_id: data.orderId,
-        theme: { color: "#0f172a" },
-        handler: () => {
-          toast.success("Payment successful — granting access…");
-          router.refresh();
-        },
-      });
-      rzp.on("payment.failed", () => {
-        toast.error("Payment failed or was cancelled.");
-      });
-      rzp.open();
+      // Open the Cashfree payment link in a new tab or location.
+      const checkoutUrl = data.paymentLinkUrl ?? data.checkoutData?.linkUrl;
+      if (checkoutUrl) {
+        window.location.href = checkoutUrl;
+        toast.success("Opening Cashfree checkout page...");
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed");
     } finally {
@@ -248,9 +250,84 @@ export function FrameworkCatalog({
         Owned frameworks open their workspace; available ones can be bought or
         trialed by an admin.
       </p>
+
+      {showPhoneDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-md rounded-xl bg-card border border-border p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-lg bg-primary/10 text-primary shrink-0">
+                <Phone className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-foreground">
+                  Phone Number Required
+                </h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Cashfree Payment Gateway requires a valid contact number to send SMS payment receipts and transaction updates.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2">
+              <label className="text-xs font-semibold text-foreground">
+                Mobile Phone Number
+              </label>
+              <input
+                type="tel"
+                placeholder="+91 98765 43210"
+                value={phoneInput}
+                onChange={(e) => setPhoneInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && phoneInput.trim() && pendingCheckout) {
+                    checkout(
+                      pendingCheckout.frameworkKey,
+                      pendingCheckout.mode,
+                      phoneInput.trim(),
+                    );
+                  }
+                }}
+                className="w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
+                autoFocus
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Format: +91 9876543210 or 10-digit mobile number
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setShowPhoneDialog(false);
+                  setPendingCheckout(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                disabled={!phoneInput.trim() || Boolean(busy)}
+                onClick={() => {
+                  if (pendingCheckout) {
+                    checkout(
+                      pendingCheckout.frameworkKey,
+                      pendingCheckout.mode,
+                      phoneInput.trim(),
+                    );
+                  }
+                }}
+              >
+                Proceed to Checkout
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
 
 function StatusTag({
   entitled,

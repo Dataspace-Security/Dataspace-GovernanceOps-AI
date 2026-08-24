@@ -173,7 +173,7 @@ export function OrgPlanTable({
         />
       </div>
       <p className="text-muted-foreground border-border border-b px-5 py-2 text-xs">
-        Manual plan grants bypass Razorpay billing (no payment is taken) and are
+        Manual plan grants bypass billing (no payment is taken) and are
         recorded in the audit log. Choosing <strong>Free</strong> cancels any
         paid subscription. Leave <strong>Expires</strong> blank for a perpetual
         comp, or set a date to auto-lapse to Free.

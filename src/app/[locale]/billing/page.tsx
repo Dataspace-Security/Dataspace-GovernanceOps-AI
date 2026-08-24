@@ -2,7 +2,6 @@ import { requireRole } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { getOrgPlan, type PlanFeatures } from "@/lib/billing";
 import { getTrialInfo } from "@/lib/trial";
-import { getActiveProvider, getAvailableProviders } from "@/lib/payments";
 import { getOrgPaymentHistory } from "@/lib/payments/payment-history";
 import { Section } from "@/components/ui";
 import { BillingPortal } from "./BillingPortal";
@@ -29,13 +28,6 @@ export default async function BillingPage() {
   const trialInfo = rawSub
     ? getTrialInfo(rawSub)
     : { isTrialing: false, daysRemaining: null, expired: false };
-
-  const providers = getAvailableProviders().map((p) => ({
-    key: p.key,
-    label: p.label,
-    enabled: p.enabled,
-  }));
-  const activeProvider = getActiveProvider();
 
   const paymentHistory = orgId ? await getOrgPaymentHistory(orgId) : [];
 
@@ -76,8 +68,6 @@ export default async function BillingPage() {
           seatLimit: p.seatLimit,
           features: p.features as PlanFeatures,
         }))}
-        providers={providers}
-        activeProvider={activeProvider}
         trialInfo={trialInfo}
         paymentHistory={paymentHistory.map((p) => ({
           ...p,

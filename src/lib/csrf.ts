@@ -79,7 +79,7 @@ export function setCsrfCookie(
   const isProd = process.env.NODE_ENV === "production";
 
   // When behind a reverse proxy (Coolify, Vercel, Cloudflare, nginx, etc.)
-  // the app may receive cross-origin requests (Razorpay iframe, analytics,
+  // the app may receive cross-origin requests (Cashfree iframe, analytics,
   // embedded surfaces).  Lax cookies are stripped on cross-origin POSTs, so
   // JavaScript cannot read the token and the double-submit check fails.
   // Detect the proxy at runtime via the standard X-Forwarded-Proto header

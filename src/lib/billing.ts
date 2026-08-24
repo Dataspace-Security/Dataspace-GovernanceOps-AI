@@ -134,13 +134,13 @@ export {
 
 /**
  * Activate (or change) an org's subscription immediately. Used by the dev /
- * no-Razorpay path and by the webhook on `subscription.activated`. Idempotent.
+ * no-payment-provider path and by the webhook on `subscription.activated`. Idempotent.
  */
 export async function activateSubscription(
   orgId: string,
   planKey: PlanKey,
   billingCycle: "monthly" | "annual",
-  provider: string = "razorpay",
+  provider: string = "cashfree",
   opts?: { compExpiresAt?: Date | null; trialEndsAt?: Date | null },
 ) {
   const end = new Date();

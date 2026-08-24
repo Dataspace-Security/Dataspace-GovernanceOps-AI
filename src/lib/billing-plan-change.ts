@@ -74,8 +74,7 @@ export function planChangeBlockedReason(
   fromCycle?: string | null,
   toCycle?: BillingCycle,
 ): string | null {
-  const tierChange = classifyPlanChange(fromKey, toKey);
-  if (tierChange === "same") {
+  if (fromKey === toKey) {
     const activeCycle = normalizeBillingCycle(fromCycle);
     if (
       activeCycle &&
@@ -86,5 +85,8 @@ export function planChangeBlockedReason(
     }
     return "You are already on this plan.";
   }
+  // Downgrades are allowed — they take effect at the next billing cycle
+  // (handled by Cashfree checkout + webhook activation).
   return null;
 }
+

@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1.7
+
+FROM node:22-alpine AS dev
+
+# System deps for node-gyp / Prisma
+RUN apk add --no-cache \
+    libc6-compat \
+    openssl \
+    python3 \
+    make \
+    g++
+
+WORKDIR /app
+
+# Install dependencies (including devDependencies)
+COPY package.json package-lock.json* ./
+RUN npm install --no-audit --no-fund
+
+# Generate Prisma client
+RUN npx prisma generate
+
+# Copy the rest of the source
+COPY . .
+
+# Expose Next.js dev server
+EXPOSE 3000
+
+# Turbopack dev server — source is mounted as a volume for hot reload
+CMD ["npm", "run", "dev", "--", "--turbopack"]

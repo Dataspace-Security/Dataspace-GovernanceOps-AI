@@ -14,7 +14,7 @@ import { getActiveProvider, getAvailableProviders, getProvider } from "@/lib/pay
 const schema = z.object({
   planKey: z.enum(["free", "starter", "professional", "enterprise"]),
   billingCycle: z.enum(["monthly", "annual"]).default("monthly"),
-  provider: z.enum(["razorpay", "cashfree", "phonepe"]).optional(),
+  provider: z.enum(["cashfree"]).optional(),
   customerPhone: z.string().max(20).optional(),
 });
 
@@ -22,12 +22,11 @@ const schema = z.object({
  * POST /api/billing/subscribe
  *
  * Flow:
- * 1. Pick a payment provider (request body > env var default > razorpay).
- * 2. If the provider is enabled and plan price > 0 → create an order via
- *    the provider adapter, return order data + provider key so the client
- *    can open the matching checkout.
+ * 1. Uses Cashfree payment provider.
+ * 2. If Cashfree is enabled and plan price > 0 → create an order via Cashfree.
  * 3. Otherwise (no keys, or plan is free) → dev-activate immediately.
  */
+
 export async function POST(req: Request) {
   const user = await requireRole("ADMIN");
   if (!user.orgId) {
@@ -71,7 +70,11 @@ export async function POST(req: Request) {
 
   // When provider is configured and the plan is paid, create an order.
   if (isAvailable && price > 0) {
-    const receipt = `sub_${planKey}_${billingCycle}_${Date.now()}_${user.orgId}`;
+    // Cashfree link_id max 50 chars. Format: sub_<plan>_<cycle>_<ts>_<last4>
+    const ts = Date.now().toString(36).slice(-4);
+    const shortOrg = user.orgId.slice(-4);
+    const shortCycle = billingCycle === "annual" ? "yr" : "mo";
+    const receipt = `sub_${planKey}_${shortCycle}_${ts}_${shortOrg}`;
     const adapter = await getProvider(providerKey);
 
     // Look up billing contact for the order's customer details.

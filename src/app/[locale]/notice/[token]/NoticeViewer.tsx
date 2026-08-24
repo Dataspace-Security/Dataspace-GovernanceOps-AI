@@ -42,14 +42,81 @@ function fromSavedRow(row: NoticeTextRow): DisplayText {
   };
 }
 
-function resolveInitialLang(
-  allCodes: string[],
-  initialLang?: string | null,
-  pageLocale?: string,
-): string {
-  if (initialLang && allCodes.includes(initialLang)) return initialLang;
-  if (pageLocale && allCodes.includes(pageLocale)) return pageLocale;
-  return "en";
+function LanguageBlock({
+  langCode,
+  text,
+  loading,
+  error,
+  onRetry,
+}: {
+  langCode: string;
+  text: DisplayText | null;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+}) {
+  if (loading && !text) {
+    return (
+      <Card className="p-4">
+        <div className="flex items-center gap-2 text-muted-foreground text-sm">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          <span>Loading {labelFor(langCode)} translation…</span>
+        </div>
+      </Card>
+    );
+  }
+
+  if (error && !text) {
+    return (
+      <Card className="p-4">
+        <h3 className="text-sm font-semibold">{labelFor(langCode)}</h3>
+        <p className="text-destructive text-sm mt-1" role="alert">
+          {error}{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={onRetry}
+          >
+            Retry
+          </button>
+        </p>
+      </Card>
+    );
+  }
+
+  if (!text) return null;
+
+  return (
+    <Card className="p-4">
+      <h3 className="text-sm font-semibold">{labelFor(langCode)}</h3>
+      <div className="mt-3 flex flex-col gap-3">
+        <div>
+          <h4 className="text-xs font-bold text-text-tertiary uppercase tracking-wide">
+            {text.labels.purposesData}
+          </h4>
+          <p className="text-text-secondary mt-1 text-sm whitespace-pre-wrap">
+            {text.purposesData}
+          </p>
+        </div>
+        <div>
+          <h4 className="text-xs font-bold text-text-tertiary uppercase tracking-wide">
+            {text.labels.rights}
+          </h4>
+          <p className="text-text-secondary mt-1 text-sm whitespace-pre-wrap">
+            {text.rights}
+          </p>
+        </div>
+        <div>
+          <h4 className="text-xs font-bold text-text-tertiary uppercase tracking-wide">
+            {text.labels.grievance}
+          </h4>
+          <p className="text-text-secondary mt-1 text-sm whitespace-pre-wrap">
+            {text.grievance}
+          </p>
+        </div>
+      </div>
+    </Card>
+  );
 }
 
 /**
@@ -59,7 +126,6 @@ function resolveInitialLang(
 export function NoticeViewer({
   texts,
   publicToken,
-  initialLang,
   pageLocale,
 }: {
   texts: NoticeTextRow[];
@@ -87,8 +153,8 @@ export function NoticeViewer({
   });
   const [loading, setLoading] = useState(() => !savedByLang.has(lang));
   const [error, setError] = useState<string | null>(null);
-
-  const cacheRef = useRef<Map<string, DisplayText>>(new Map());
+  const [loadingLangs, setLoadingLangs] = useState<Set<string>>(new Set());
+  const [errors, setErrors] = useState<Map<string, string>>(new Map());
   const requestIdRef = useRef(0);
 
   const loadLanguage = useCallback(
@@ -103,17 +169,14 @@ export function NoticeViewer({
         return;
       }
 
-      const cached = cacheRef.current.get(nextLang);
-      if (cached) {
-        setDisplay(cached);
-        setLoading(false);
-        setError(null);
-        return;
-      }
+      setLoadingLangs((prev) => new Set(prev).add(nextLang));
+      setErrors((prev) => {
+        const next = new Map(prev);
+        next.delete(nextLang);
+        return next;
+      });
 
       const reqId = ++requestIdRef.current;
-      setLoading(true);
-      setError(null);
 
       try {
         const res = await fetch(
@@ -125,64 +188,79 @@ export function NoticeViewer({
           const body = (await res.json().catch(() => null)) as {
             error?: string;
           } | null;
-          setError(body?.error ?? "Could not load this language");
-          setLoading(false);
+          setErrors((prev) => new Map(prev).set(nextLang, body?.error ?? "Could not load this language"));
+          setLoadingLangs((prev) => {
+            const next = new Set(prev);
+            next.delete(nextLang);
+            return next;
+          });
           return;
         }
 
         const data = (await res.json()) as TranslateResponse;
         if (reqId !== requestIdRef.current) return;
 
-        const text: DisplayText = {
-          purposesData: data.purposesData,
-          rights: data.rights,
-          grievance: data.grievance,
-          labels: data.labels,
-        };
-        cacheRef.current.set(nextLang, text);
-        setDisplay(text);
-        setLoading(false);
-        setError(null);
+        setDisplayed((prev) => {
+          const next = new Map(prev);
+          next.set(nextLang, {
+            purposesData: data.purposesData,
+            rights: data.rights,
+            grievance: data.grievance,
+            labels: data.labels,
+          });
+          return next;
+        });
+        setLoadingLangs((prev) => {
+          const next = new Set(prev);
+          next.delete(nextLang);
+          return next;
+        });
       } catch {
         if (reqId !== requestIdRef.current) return;
-        setError("Could not load this language");
-        setLoading(false);
+        setErrors((prev) => new Map(prev).set(nextLang, "Could not load this language"));
+        setLoadingLangs((prev) => {
+          const next = new Set(prev);
+          next.delete(nextLang);
+          return next;
+        });
       }
     },
     [publicToken, savedByLang],
   );
 
+  // Auto-translate any non-English language that's missing from saved rows
   useEffect(() => {
-    void loadLanguage(lang);
-  }, [lang, loadLanguage]);
+    const missing = allCodes.filter(
+      (code) => code !== "en" && !savedByLang.has(code) && !displayed.has(code),
+    );
+    if (missing.length > 0) {
+      for (const lang of missing) {
+        void loadLanguage(lang);
+      }
+    }
+  }, [allCodes, savedByLang, displayed, loadLanguage]);
 
-  function selectLang(next: string) {
-    setLang(next);
-    if (typeof window === "undefined") return;
-    const url = new URL(window.location.href);
-    url.searchParams.set("lang", next);
-    window.history.replaceState(null, "", url.toString());
-  }
+  // Build ordered list: English first, then all other saved/loading languages
+  const orderedLangs = useMemo(() => {
+    const en = allCodes.includes("en") ? ["en"] : [];
+    const others = allCodes.filter((c) => c !== "en");
+    return [...en, ...others];
+  }, [allCodes]);
+
+  const visibleCount = orderedLangs.filter((c) => displayed.has(c)).length;
+  const loadingCount = loadingLangs.size;
 
   return (
     <div className="mt-6 flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-          Language
+      <div className="text-text-secondary flex items-center gap-3 text-xs">
+        <span className="font-medium">
+          Showing {visibleCount} language{visibleCount !== 1 ? "s" : ""}
+          {loadingCount > 0 && (
+            <span className="text-muted-foreground ml-1">
+              ({loadingCount} translating…)
+            </span>
+          )}
         </span>
-        <select
-          value={lang}
-          onChange={(e) => selectLang(e.target.value)}
-          aria-label="Notice language"
-          className="border-border rounded-md border px-2 py-1 text-sm"
-        >
-          {NOTICE_LANGUAGES.map((l) => (
-            <option key={l.code} value={l.code}>
-              {labelFor(l.code)}
-              {l.code !== "en" && !savedByLang.has(l.code) ? " · auto" : ""}
-            </option>
-          ))}
-        </select>
         {loading && (
           <span
             className="text-muted-foreground inline-flex items-center gap-1.5 text-xs"
@@ -194,54 +272,29 @@ export function NoticeViewer({
         )}
       </div>
 
-      {error && (
-        <p className="text-destructive text-sm" role="alert">
-          {error}{" "}
-          <button
-            type="button"
-            className="underline"
-            onClick={() => void loadLanguage(lang)}
-          >
-            Retry
-          </button>
-        </p>
-      )}
+      <div className="flex flex-col gap-4">
+        {orderedLangs.map((langCode) => {
+          const retry = () => {
+            setErrors((prev) => {
+              const next = new Map(prev);
+              next.delete(langCode);
+              return next;
+            });
+            void loadLanguage(langCode);
+          };
 
-      {display && (
-        <div
-          className={
-            loading ? "pointer-events-none opacity-60 transition-opacity" : ""
-          }
-          aria-busy={loading}
-        >
-          <div className="flex flex-col gap-4">
-            <Item
-              title={display.labels.purposesData}
-              body={display.purposesData}
+          return (
+            <LanguageBlock
+              key={langCode}
+              langCode={langCode}
+              text={displayed.get(langCode) ?? null}
+              loading={loadingLangs.has(langCode)}
+              error={errors.get(langCode) ?? null}
+              onRetry={retry}
             />
-            <Item title={display.labels.rights} body={display.rights} />
-            <Item title={display.labels.grievance} body={display.grievance} />
-          </div>
-        </div>
-      )}
-
-      {!display && loading && (
-        <div className="text-muted-foreground flex items-center gap-2 text-sm">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          Loading notice…
-        </div>
-      )}
+          );
+        })}
+      </div>
     </div>
-  );
-}
-
-function Item({ title, body }: { title: string; body: string }) {
-  return (
-    <Card>
-      <h2 className="text-sm font-bold">{title}</h2>
-      <p className="text-muted-foreground mt-2 text-sm whitespace-pre-wrap">
-        {body}
-      </p>
-    </Card>
   );
 }

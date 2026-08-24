@@ -914,7 +914,7 @@ function ItemRow({
       () =>
         fetch(`/api/compliance/item/${item.id}/evidence`, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", ...csrfHeaders() },
           body: JSON.stringify({ kind: "link", url }),
         }),
       "Evidence linked",
@@ -1033,7 +1033,7 @@ function EvidenceChip({
       () =>
         fetch(`/api/compliance/evidence/${evidence.id}`, {
           method: "PATCH",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", ...csrfHeaders() },
           body: JSON.stringify({ status }),
         }),
       `Evidence ${status}`,
@@ -1041,7 +1041,10 @@ function EvidenceChip({
   const remove = () =>
     mutate(
       () =>
-        fetch(`/api/compliance/evidence/${evidence.id}`, { method: "DELETE" }),
+        fetch(`/api/compliance/evidence/${evidence.id}`, {
+          method: "DELETE",
+          headers: csrfHeaders(),
+        }),
       "Evidence removed",
     );
 
@@ -1126,7 +1129,7 @@ function ActionPlan({
       () =>
         fetch(`/api/compliance/assessment/${view.id}/action-plan/accept`, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", ...csrfHeaders() },
           body: JSON.stringify({ controlIds }),
         }),
       "Remediation tasks created",

@@ -71,7 +71,7 @@ function LoginInner() {
   const authError = params.get("error");
   // Prefill from ?email= (e.g. redirected here from signup when the account
   // already exists) so the user only needs to enter their password.
-  const { data: session } = useSession();
+  const { data: session, update: updateSession } = useSession();
   const [email, setEmail] = useState(() => params.get("email") ?? "");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -91,6 +91,9 @@ function LoginInner() {
       return;
     }
     toast.success(t("welcomeBack"));
+    // Refresh session so the correct role-based home path resolves after
+    // credentials sign-in (the pre-sign-in session has no role yet).
+    await updateSession();
     router.push(homePathForRole(session?.user?.role));
     router.refresh();
   }

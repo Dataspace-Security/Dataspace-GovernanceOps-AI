@@ -4,12 +4,12 @@ import { useState, useEffect, useRef } from "react";
 import toast from "react-hot-toast";
 import {
   Check,
-  CreditCard,
   Calendar,
   Receipt,
   Shield,
   Headphones,
   CircleCheck,
+  Phone,
 } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
@@ -37,10 +37,6 @@ type PaymentRow = {
 
 declare global {
   interface Window {
-    Razorpay?: new (opts: unknown) => {
-      open(): void;
-      on(event: string, cb: () => void): void;
-    };
     Cashfree?: (opts: { mode: "sandbox" | "production" }) => {
       checkout: (opts: {
         paymentSessionId: string;
@@ -128,15 +124,11 @@ export function BillingPortal({
   current,
   plans,
   trialInfo,
-  providers,
-  activeProvider,
   paymentHistory = [],
 }: {
   current: CurrentVM | null;
   plans: PlanVM[];
   trialInfo?: TrialInfoVM;
-  providers: Array<{ key: string; label: string; enabled: boolean }>;
-  activeProvider: string;
   paymentHistory?: PaymentRow[];
 }) {
   const router = useRouter();
@@ -145,14 +137,12 @@ export function BillingPortal({
     (current?.billingCycle as "monthly" | "annual") ?? "monthly",
   );
   const [busy, setBusy] = useState<string | null>(null);
-  const [selectedProvider, setSelectedProvider] = useState<string>(activeProvider);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
-  useEffect(() => {
-    const available = providers.filter((p) => p.enabled);
-    if (available.find((p) => p.key === activeProvider)) {
-      setSelectedProvider(activeProvider);
-    }
-  }, [activeProvider, providers]);
+  // Phone number dialog state for Cashfree checkout
+  const [showPhoneDialog, setShowPhoneDialog] = useState(false);
+  const [phoneInput, setPhoneInput] = useState("");
+  const [pendingPlanKey, setPendingPlanKey] = useState<string | null>(null);
 
   // Keep the billing-cycle toggle aligned with the org's active subscription.
   useEffect(() => {
@@ -160,10 +150,7 @@ export function BillingPortal({
     if (activeCycle) setCycle(activeCycle);
   }, [current?.billingCycle]);
 
-  const enabledProviders = providers.filter((p) => p.enabled);
-  const showProviderToggle = enabledProviders.length > 0;
-
-  async function choose(planKey: string) {
+  async function choose(planKey: string, providedPhone?: string) {
     setBusy(planKey);
     try {
       const res = await fetch("/api/billing/subscribe", {
@@ -173,14 +160,24 @@ export function BillingPortal({
         body: JSON.stringify({
           planKey,
           billingCycle: cycle,
-          provider: selectedProvider,
+          provider: "cashfree",
+          customerPhone: providedPhone ?? (phoneInput ? phoneInput : undefined),
         }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
+        if (
+          res.status === 422 &&
+          (data.error?.toLowerCase().includes("phone") || data.code === "PHONE_REQUIRED")
+        ) {
+          setPendingPlanKey(planKey);
+          setShowPhoneDialog(true);
+          return;
+        }
         throw new Error(data.error ?? "Failed");
       }
       const data = await res.json();
+      setShowPhoneDialog(false);
 
       if (data.devActivated || !data.orderId) {
         toast.success(`Activated ${planKey} (dev mode)`);
@@ -188,14 +185,22 @@ export function BillingPortal({
         return;
       }
 
-      const providerKey = data.provider ?? "razorpay";
-      if (providerKey === "razorpay") {
-        await loadRazorpayCheckout(data);
-      } else if (providerKey === "cashfree") {
-        await loadCashfreeCheckout(data);
-      } else if (providerKey === "phonepe") {
-        await loadPhonePeCheckout(data);
+      if (data.checkoutData?.linkUrl) {
+        window.location.href = data.checkoutData.linkUrl;
+        return;
       }
+
+      const sessionId = data.checkoutData?.paymentSessionId;
+      if (!sessionId) {
+        toast.error("Could not open Cashfree checkout — missing session.");
+        return;
+      }
+      await loadScript("cashfree-sdk", "https://sdk.cashfree.com/js/v1/cashfree.js");
+      const cf = window.Cashfree?.({ mode: "sandbox" });
+      cf?.checkout({
+        paymentSessionId: sessionId,
+        redirectTarget: "_modal",
+      });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not change plan.");
     } finally {
@@ -203,73 +208,6 @@ export function BillingPortal({
     }
   }
 
-  async function loadRazorpayCheckout(data: {
-    checkoutData: Record<string, unknown>;
-    amount: number;
-    currency: string;
-    planKey: string;
-    billingCycle: string;
-    orderId: string;
-  }) {
-    await loadScript(
-      "razorpay-sdk",
-      "https://checkout.razorpay.com/v1/checkout.js",
-    );
-    // @ts-expect-error — Razorpay is injected by the SDK script.
-    const rzp = new window.Razorpay({
-      key: (data.checkoutData.key as string) ?? "",
-      amount: data.amount,
-      currency: data.currency ?? "INR",
-      name: "DPDP Academy",
-      description: `${data.planKey} · ${data.billingCycle}`,
-      order_id: (data.checkoutData.order_id as string) ?? data.orderId,
-      theme: { color: "#534ab7" },
-      handler: () => {
-        toast.success("Payment successful — activating plan…");
-        router.refresh();
-      },
-    });
-    rzp.on("payment.failed", () => {
-      toast.error("Payment failed or was cancelled.");
-    });
-    rzp.open();
-  }
-
-  async function loadCashfreeCheckout(data: {
-    checkoutData: { linkUrl?: string; paymentSessionId?: string };
-  }) {
-    const linkUrl = data.checkoutData.linkUrl;
-    if (linkUrl) {
-      window.location.href = linkUrl;
-      return;
-    }
-    const sessionId = data.checkoutData.paymentSessionId;
-    if (!sessionId) {
-      toast.error("Could not open Cashfree checkout — missing session.");
-      return;
-    }
-    await loadScript(
-      "cashfree-sdk",
-      "https://sdk.cashfree.com/js/v1/cashfree.js",
-    );
-    const mode =
-      process.env.NEXT_PUBLIC_CASHFREE_MODE === "production"
-        ? "production"
-        : "sandbox";
-    const cf = window.Cashfree?.({ mode });
-    cf?.checkout({
-      paymentSessionId: sessionId,
-      redirectTarget: "_modal",
-    });
-  }
-
-  async function loadPhonePeCheckout(data: {
-    checkoutData: { redirectUrl: string };
-  }) {
-    if (data.checkoutData.redirectUrl) {
-      window.location.href = data.checkoutData.redirectUrl;
-    }
-  }
 
   const onPaidPlan =
     current &&
@@ -281,13 +219,11 @@ export function BillingPortal({
 
   async function cancelSubscription() {
     if (!current || current.key === "free") return;
-    const confirmed = window.confirm(
-      `Are you sure you want to cancel your ${current.name} subscription? ` +
-        "You will lose access to paid features at the end of your current billing period. " +
-        "This action cannot be undone.",
-    );
-    if (!confirmed) return;
+    setShowCancelConfirm(true);
+  }
 
+  async function confirmCancel() {
+    setShowCancelConfirm(false);
     setBusy("cancel");
     try {
       const res = await fetch("/api/billing/cancel", {
@@ -321,9 +257,10 @@ export function BillingPortal({
         body: JSON.stringify({
           planKey: current.key,
           billingCycle: targetCycle,
-          provider: selectedProvider,
+          provider: "cashfree",
         }),
       });
+
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? "Failed to change billing cycle");
@@ -447,7 +384,7 @@ export function BillingPortal({
 
   return (
     <div className="space-y-8">
-      {/* Header + payment provider toggle */}
+      {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight">Billing</h1>
@@ -455,35 +392,6 @@ export function BillingPortal({
             Manage your subscription, plan and seats.
           </p>
         </div>
-        {showProviderToggle && (
-          <div className="border-border bg-card inline-flex items-center gap-1 rounded-full border p-1 shadow-sm">
-            <CreditCard className="text-muted-foreground ml-2 h-4 w-4" />
-            {providers.map((p) => (
-              <button
-                key={p.key}
-                type="button"
-                disabled={!p.enabled}
-                onClick={() => p.enabled && setSelectedProvider(p.key)}
-                className={cn(
-                  "rounded-full px-4 py-1.5 text-sm font-semibold transition",
-                  !p.enabled && "text-muted-foreground/50 cursor-not-allowed",
-                  p.enabled &&
-                    selectedProvider !== p.key &&
-                    "text-muted-foreground hover:text-foreground",
-                  selectedProvider === p.key && p.enabled
-                    ? "bg-primary text-primary-foreground"
-                    : "",
-                )}
-                title={p.enabled ? undefined : `${p.label} is not configured`}
-              >
-                {p.label}
-                {!p.enabled && (
-                  <span className="ml-1 text-xs opacity-60">(off)</span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* Current plan banner */}
@@ -518,22 +426,54 @@ export function BillingPortal({
 
       {/* Cancel subscription */}
       {current && current.key !== "free" && (
-        <div className="flex items-center justify-between rounded-card border-border border px-4 py-3 text-sm">
-          <div>
-            <span className="font-medium">Subscription management</span>
-            <p className="text-muted-foreground mt-0.5">
-              Cancel your {current.name} plan at any time. Access continues until
-              your current billing period ends.
-            </p>
+        <div className="rounded-card border-border border px-4 py-3 text-sm">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <span className="font-medium">
+                {current.status === "canceled"
+                  ? "Cancellation scheduled"
+                  : "Subscription management"}
+              </span>
+              <p className="text-muted-foreground mt-0.5">
+                {current.status === "canceled"
+                  ? `Your ${current.name} plan will end on ${current.currentPeriodEnd ? new Date(current.currentPeriodEnd).toLocaleDateString() : "your billing period end"}. Access continues until then.`
+                  : `Cancel your ${current.name} plan at any time. Access continues until your current billing period ends.`}
+              </p>
+            </div>
+            {current.status === "canceled" ? (
+              <Badge variant="warning" className="shrink-0">
+                Canceling
+              </Badge>
+            ) : showCancelConfirm ? (
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={confirmCancel}
+                  disabled={busy === "cancel"}
+                >
+                  {busy === "cancel" ? "Cancelling…" : "Yes, cancel"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setShowCancelConfirm(false)}
+                  disabled={busy === "cancel"}
+                >
+                  Keep plan
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant="danger"
+                onClick={cancelSubscription}
+                disabled={busy === "cancel"}
+                className="shrink-0"
+              >
+                {busy === "cancel" ? "Working…" : "Cancel plan"}
+              </Button>
+            )}
           </div>
-          <Button
-            variant="danger"
-            onClick={cancelSubscription}
-            disabled={busy === "cancel"}
-            className="shrink-0"
-          >
-            {busy === "cancel" ? "Working…" : "Cancel plan"}
-          </Button>
         </div>
       )}
 
@@ -612,14 +552,9 @@ export function BillingPortal({
               </thead>
               <tbody>
                 {paymentHistory.map((p) => {
-                  const providerLabel =
-                    p.provider === "cashfree"
-                      ? "Cashfree"
-                      : p.provider === "phonepe"
-                        ? "PhonePe"
-                        : p.provider === "razorpay"
-                          ? "Razorpay"
-                          : p.provider;
+                  const providerLabel = p.provider === "cashfree"
+                    ? "Cashfree"
+                    : p.provider;
                   return (
                     <tr
                       key={p.id}
@@ -651,6 +586,73 @@ export function BillingPortal({
           </div>
         </Card>
       )}
+
+      {showPhoneDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-md rounded-xl bg-card border border-border p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-lg bg-primary/10 text-primary shrink-0">
+                <Phone className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-foreground">
+                  Phone Number Required
+                </h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Cashfree Payment Gateway requires a valid contact number to send SMS payment receipts and transaction updates.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2">
+              <label className="text-xs font-semibold text-foreground">
+                Mobile Phone Number
+              </label>
+              <input
+                type="tel"
+                placeholder="+91 98765 43210"
+                value={phoneInput}
+                onChange={(e) => setPhoneInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && phoneInput.trim() && pendingPlanKey) {
+                    choose(pendingPlanKey, phoneInput.trim());
+                  }
+                }}
+                className="w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
+                autoFocus
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Format: +91 9876543210 or 10-digit mobile number
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setShowPhoneDialog(false);
+                  setPendingPlanKey(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                disabled={!phoneInput.trim() || Boolean(busy)}
+                onClick={() => {
+                  if (pendingPlanKey) {
+                    choose(pendingPlanKey, phoneInput.trim());
+                  }
+                }}
+              >
+                Proceed to Checkout
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+

@@ -10,7 +10,7 @@ const ZEPTOMAIL_BASE =
 const SEND_ENDPOINT = `${ZEPTOMAIL_BASE}/email`;
 const EMAIL_TIMEOUT_MS = 20_000;
 
-export const emailEnabled = Boolean(ZEPTOMAIL_API_KEY);
+export const emailEnabled = Boolean(process.env.ZEPTOMAIL_API_KEY);
 
 type EmailAttachment = { filename: string; content: Buffer };
 type SendArgs = {
@@ -20,27 +20,52 @@ type SendArgs = {
   attachments?: EmailAttachment[];
 };
 
+export function parseFromAddress(fromStr: string): { address: string; name: string } {
+  const raw = fromStr.trim();
+  const match = raw.match(/^(.+?)\s*<(.+?)>$/);
+  if (match && match[2]?.trim()) {
+    const rawName = match[1].trim().replace(/^["']|["']$/g, "");
+    return {
+      name: rawName || "Dataspace GovernanceOps AI",
+      address: match[2].trim(),
+    };
+  }
+  if (raw.includes("@")) {
+    return {
+      name: "Dataspace GovernanceOps AI",
+      address: raw,
+    };
+  }
+  return {
+    name: "Dataspace GovernanceOps AI",
+    address: "noreply@dataspacesecurity.com",
+  };
+}
+
+function getZeptoAuthHeader(rawKey: string): string {
+  const key = rawKey.replace(/^Zoho-enczapikey\s+/i, "").trim();
+  return `Zoho-enczapikey ${key}`;
+}
+
 async function zeptoMailSend(
   to: string | string[],
   subject: string,
   html: string,
   attachments?: EmailAttachment[],
 ): Promise<{ dev?: boolean }> {
-  const recipients = Array.isArray(to)
-    ? to.map((addr) => ({ email_address: { address: addr } }))
-    : [{ email_address: { address: to } }];
+  const apiKey = process.env.ZEPTOMAIL_API_KEY;
+  const emailFrom = process.env.EMAIL_FROM ?? "noreply@dataspacesecurity.com";
+  const zeptoBase = process.env.ZEPTOMAIL_URL ?? "https://api.zeptomail.in/v1.1";
+  const sendEndpoint = `${zeptoBase}/email`;
 
-  // Parse the from address to extract name + email for ZeptoMail's format.
-  const fromMatch = EMAIL_FROM.match(/^(.+?)\s*<(.+?)>$/) || [
-    null,
-    EMAIL_FROM,
-    "",
-  ];
-  const fromName = fromMatch[1]?.trim() ?? "Dataspace GovernanceOps AI";
-  const fromAddress = fromMatch[2]?.trim() ?? "noreply@example.com";
+  const recipients = Array.isArray(to)
+    ? to.map((addr) => ({ email_address: { address: addr.trim() } }))
+    : [{ email_address: { address: to.trim() } }];
+
+  const fromInfo = parseFromAddress(emailFrom);
 
   const body: Record<string, unknown> = {
-    from: { address: fromAddress, name: fromName },
+    from: { address: fromInfo.address, name: fromInfo.name },
     to: recipients,
     subject,
     htmlbody: html,
@@ -56,12 +81,12 @@ async function zeptoMailSend(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), EMAIL_TIMEOUT_MS);
   try {
-    const res = await fetch(SEND_ENDPOINT, {
+    const res = await fetch(sendEndpoint, {
       method: "POST",
       signal: controller.signal,
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Zoho-enczapikey ${ZEPTOMAIL_API_KEY}`,
+        Authorization: getZeptoAuthHeader(apiKey!),
       },
       body: JSON.stringify(body),
     });
@@ -85,7 +110,7 @@ async function zeptoMailSend(
 }
 
 export async function sendEmail({ to, subject, html, attachments }: SendArgs) {
-  if (!ZEPTOMAIL_API_KEY) {
+  if (!process.env.ZEPTOMAIL_API_KEY) {
     const recipients = Array.isArray(to) ? to.join(", ") : to;
     const files = attachments?.length
       ? ` [+${attachments.length} attachment(s): ${attachments.map((a) => a.filename).join(", ")}]`
@@ -98,6 +123,8 @@ export async function sendEmail({ to, subject, html, attachments }: SendArgs) {
 
   return zeptoMailSend(to, subject, html, attachments);
 }
+
+
 
 // ── Email templates ──────────────────────────────────────────────
 
@@ -129,6 +156,17 @@ export function verificationEmail(link: string) {
 <p>Please confirm your email address by clicking the link below:</p>
 <p><a href="${link}">Verify my email</a></p>
 <p>If you did not create an account, you can ignore this message.</p>`,
+  };
+}
+
+export function verificationEmailOtp(otp: string, base: string) {
+  return {
+    subject: "Verify your email — OTP code",
+    html: `<p>Welcome to Dataspace GovernanceOps AI.</p>
+<p>Your verification code is:</p>
+<h2 style="letter-spacing:0.5em;font-family:monospace">${otp}</h2>
+<p>This code expires in 24 hours. If you did not create an account, you can ignore this message.</p>
+<p><a href="${base}/verify-email">Open verification page</a></p>`,
   };
 }
 
@@ -229,6 +267,17 @@ export function teamInviteReminder(
 <p>The link expires in 7 days. If you no longer need access, you can ignore this message.</p>`,
   };
 }
+
+/** Password reset email. */
+export function passwordResetEmail(resetLink: string) {
+  return {
+    subject: "Reset your Dataspace GovernanceOps AI password",
+    html: `<p>We received a request to reset your password.</p>
+<p><a href="${resetLink}">Click here to reset your password</a></p>
+<p>If you did not request a password reset, you can safely ignore this email.</p>`,
+  };
+}
+
 
 function escapeHtml(str: string): string {
   return str

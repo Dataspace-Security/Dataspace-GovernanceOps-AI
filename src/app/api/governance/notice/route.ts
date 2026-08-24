@@ -20,12 +20,14 @@ async function requireAdminOrg() {
   return user;
 }
 
-const textSchema = z.object({
+const saveSchema = z.object({
   language: z.literal("en"),
-  purposesData: z.string().max(5000),
-  rights: z.string().max(5000),
-  grievance: z.string().max(5000),
+  purposesData: z.string().max(50000),
+  rights: z.string().max(50000),
+  grievance: z.string().max(50000),
+  targetLanguages: z.array(z.string()).optional(),
 });
+
 
 /** Ensure the org's single PrivacyNotice row exists; return its id. */
 async function ensureNotice(orgId: string): Promise<string> {
@@ -45,13 +47,15 @@ export async function POST(req: Request) {
   const user = await requireAdminOrg();
   if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const parsed = textSchema.safeParse(await req.json().catch(() => null));
+  const parsed = saveSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "Validation failed" }, { status: 422 });
   }
   const orgId = user.orgId!;
   const noticeId = await ensureNotice(orgId);
   const d = parsed.data;
+
+  // Save English source.
   await prisma.privacyNoticeText.upsert({
     where: { noticeId_language: { noticeId, language: d.language } },
     create: {
@@ -69,6 +73,44 @@ export async function POST(req: Request) {
   });
   // English source changed → drop stale translations until the next publish.
   await clearNoticeTranslations(noticeId);
+
+  // Drop stale translations (English source changed).
+  await clearNoticeTranslations(noticeId);
+
+  // Generate fresh translations for the selected languages.
+  const targetLangs = d.targetLanguages;
+  let translateResult: { translated: string[]; failed: { language: string; error: string }[] } = {
+    translated: [],
+    failed: [],
+  };
+  if (Array.isArray(targetLangs) && targetLangs.length > 0) {
+    const en = {
+      language: "en" as const,
+      purposesData: d.purposesData,
+      rights: d.rights,
+      grievance: d.grievance,
+    };
+    const persist = await persistNoticeTranslations({
+      noticeId,
+      english: en,
+      targetLanguages: targetLangs,
+    });
+    if (persist.ok) {
+      translateResult = {
+        translated: persist.translated,
+        failed: persist.failed,
+      };
+    } else {
+      translateResult = {
+        translated: [],
+        failed: targetLangs.map((lang) => ({
+          language: lang,
+          error: persist.error,
+        })),
+      };
+    }
+  }
+
   await prisma.privacyNotice.update({
     where: { id: noticeId },
     data: { status: "draft" },
@@ -80,7 +122,7 @@ export async function POST(req: Request) {
       target: `${noticeId}:${d.language}`,
     },
   });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, ...translateResult });
 }
 
 const patchSchema = z.object({

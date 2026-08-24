@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server";
-import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { sendEmail, verificationEmail } from "@/lib/mail";
+import { sendEmail, verificationEmailOtp } from "@/lib/mail";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
 
 const schema = z.object({ email: z.string().email() });
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24;
+
+function generateOtp(): string {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return String(buf[0]! % 1_000_000).padStart(6, "0");
+}
 
 export async function POST(req: Request) {
   const limit = rateLimit(`resend:${clientIp(req)}`, 3, 60_000);
@@ -24,25 +29,24 @@ export async function POST(req: Request) {
   const email = parsed.data.email.toLowerCase();
 
   const user = await prisma.user.findUnique({ where: { email } });
-  // Only (re)send for a real, still-unverified account. Always return ok so we
-  // don't reveal whether an email is registered.
+  // Only (re)send for a real, still-unverified account.
   if (user && !user.emailVerified) {
-    const token = randomBytes(32).toString("hex");
+    const otp = generateOtp();
+    console.log(`[AUTH:OTP] ${email} verification code: ${otp}`);
+
     await prisma.$transaction(async (tx) => {
       await tx.verificationToken.deleteMany({ where: { identifier: email } });
       await tx.verificationToken.create({
         data: {
           identifier: email,
-          token,
+          token: otp,
           userId: user.id,
           expires: new Date(Date.now() + TOKEN_TTL_MS),
         },
       });
     });
     const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-    const { subject, html } = verificationEmail(
-      `${base}/api/auth/verify?token=${token}`,
-    );
+    const { subject, html } = verificationEmailOtp(otp, base);
     await sendEmail({ to: email, subject, html }).catch(() => null);
   }
 
