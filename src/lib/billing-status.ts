@@ -45,9 +45,19 @@ export function grantIsActive(
     status: string;
     compExpiresAt?: Date | string | null;
     trialEndsAt?: Date | string | null;
+    currentPeriodEnd?: Date | string | null;
   },
   now: Date,
 ): boolean {
+  // Canceled subscriptions keep access until the period ends.
+  if (sub.status === "canceled") {
+    if (sub.currentPeriodEnd) {
+      const end = new Date(sub.currentPeriodEnd).getTime();
+      if (Number.isFinite(end) && end > now.getTime()) return true;
+    }
+    return false;
+  }
+
   if (!grantsPaidPlan(sub.status)) return false;
   if (sub.compExpiresAt) {
     const end = new Date(sub.compExpiresAt).getTime();

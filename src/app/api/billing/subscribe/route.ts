@@ -12,7 +12,7 @@ import { writeAudit } from "@/lib/audit";
 import { getActiveProvider, getAvailableProviders, getProvider } from "@/lib/payments";
 
 const schema = z.object({
-  planKey: z.enum(["starter", "professional", "enterprise"]),
+  planKey: z.enum(["free", "starter", "professional", "enterprise"]),
   billingCycle: z.enum(["monthly", "annual"]).default("monthly"),
   provider: z.enum(["razorpay", "cashfree", "phonepe"]).optional(),
   customerPhone: z.string().max(20).optional(),

@@ -86,8 +86,5 @@ export function planChangeBlockedReason(
     }
     return "You are already on this plan.";
   }
-  if (tierChange === "downgrade") {
-    return "Downgrades are not available online. Contact support to change your plan.";
-  }
   return null;
 }

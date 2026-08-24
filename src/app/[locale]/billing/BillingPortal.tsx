@@ -77,22 +77,6 @@ type TrialInfoVM = {
   expired: boolean;
 };
 
-const CONSULTANT_PARTNER = {
-  key: "consultant-partner",
-  name: "Consultant / Partner",
-  features: [
-    "Unlimited assessments",
-    "AI Copilot",
-    "Governance modules",
-    "Framework add-ons",
-    "Approval workflows",
-    "SSO",
-    "Custom branding",
-    "PDF + Excel reports",
-    "White-label",
-    "Multi-client workspace",
-  ] as const,
-};
 
 function featureList(f: PlanFeatures): string[] {
   const out: string[] = [];
@@ -295,6 +279,64 @@ export function BillingPortal({
   const currentPlanKey = current?.key ?? "free";
   const currentBillingCycle = normalizeBillingCycle(current?.billingCycle);
 
+  async function cancelSubscription() {
+    if (!current || current.key === "free") return;
+    const confirmed = window.confirm(
+      `Are you sure you want to cancel your ${current.name} subscription? ` +
+        "You will lose access to paid features at the end of your current billing period. " +
+        "This action cannot be undone.",
+    );
+    if (!confirmed) return;
+
+    setBusy("cancel");
+    try {
+      const res = await fetch("/api/billing/cancel", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? "Failed to cancel subscription");
+      }
+      toast.success("Subscription cancelled. You have access until your current period ends.");
+      router.refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not cancel subscription.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function changeBillingCycle(targetCycle: "monthly" | "annual") {
+    if (!current || current.key === "free") return;
+    if (targetCycle === currentBillingCycle) return;
+
+    setBusy("cycle");
+    try {
+      const res = await fetch("/api/billing/subscribe", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          planKey: current.key,
+          billingCycle: targetCycle,
+          provider: selectedProvider,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? "Failed to change billing cycle");
+      }
+      toast.success(`Switched to ${targetCycle} billing.`);
+      router.refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not change billing cycle.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   function renderPlanCard(plan: PlanVM) {
     const price = cycle === "annual" ? plan.priceAnnual : plan.priceMonthly;
     const selectionKind = classifyPlanSelection(
@@ -315,17 +357,16 @@ export function BillingPortal({
       : isSamePlanOtherCycle
         ? `Active (${currentBillingCycle})`
         : isDowngrade
-          ? "Not available"
+          ? "Downgrade"
           : isCustom
             ? "Contact plan"
             : isUpgrade
               ? "Upgrade plan"
               : "Choose plan";
 
-    const canPurchase = isUpgrade && !isCustom;
+    const canPurchase = !isExactCurrent && !isSamePlanOtherCycle && !isCustom;
     const canContactSales = isCustom && isUpgrade;
-    const isBlocked =
-      isExactCurrent || isSamePlanOtherCycle || isDowngrade;
+    const isBlocked = isExactCurrent || isSamePlanOtherCycle;
 
     return (
       <Card
@@ -373,23 +414,20 @@ export function BillingPortal({
         </ul>
         <Button
           onClick={() => {
+            if (isSamePlanOtherCycle) {
+              changeBillingCycle(cycle);
+              return;
+            }
             if (canContactSales) {
               window.location.href =
-                "mailto:sales@dataspace.security?subject=Plan%20upgrade%20enquiry";
+                "mailto:sales@dataspace.security?subject=Enterprise%20plan%20enquiry";
               return;
             }
             if (canPurchase) choose(plan.key);
           }}
           disabled={isBlocked || (busy !== null && busy !== plan.key)}
-          variant="secondary"
+          variant={isDowngrade ? "outline" : "secondary"}
           className="mt-6 w-full"
-          title={
-            isSamePlanOtherCycle
-              ? `You're on this plan with ${currentBillingCycle} billing. Contact support to switch cycle.`
-              : isDowngrade
-                ? "Downgrades are not available online. Contact support."
-                : undefined
-          }
         >
           {busy === plan.key ? "Working…" : ctaLabel}
         </Button>
@@ -398,40 +436,14 @@ export function BillingPortal({
   }
 
   function renderConsultantCard() {
-    return (
-      <Card
-        key={CONSULTANT_PARTNER.key}
-        padded
-        className="border-border flex flex-col hover:shadow-card"
-      >
-        <h3 className="text-lg font-bold">{CONSULTANT_PARTNER.name}</h3>
-        <p className="mt-3 text-3xl font-extrabold tracking-tight">Custom</p>
-        <ul className="mt-5 flex-1 space-y-2 text-sm">
-          {CONSULTANT_PARTNER.features.map((feat) => (
-            <li key={feat} className="flex items-start gap-2">
-              <Check className="text-success mt-0.5 h-4 w-4 shrink-0" />
-              <span>{feat}</span>
-            </li>
-          ))}
-        </ul>
-        <Button
-          href="mailto:sales@dataspace.security?subject=Consultant%20%2F%20Partner%20plan"
-          variant="secondary"
-          className="mt-6 w-full"
-        >
-          Contact sales
-        </Button>
-      </Card>
-    );
+    // Kept as a no-op so internal callers that referenced it don't break;
+    // the dedicated Consultant / Partner plan was removed — Enterprise
+    // is now the single custom / contact-sales plan.
+    return null;
   }
 
   const enterprisePlan = plans.find((p) => p.key === "enterprise");
-  const otherPlans = plans.filter(
-    (p) =>
-      p.key !== "enterprise" &&
-      p.key !== "consultant" &&
-      p.key !== "consultant-partner",
-  );
+  const otherPlans = plans.filter((p) => p.key !== "enterprise");
 
   return (
     <div className="space-y-8">
@@ -504,6 +516,27 @@ export function BillingPortal({
         </div>
       )}
 
+      {/* Cancel subscription */}
+      {current && current.key !== "free" && (
+        <div className="flex items-center justify-between rounded-card border-border border px-4 py-3 text-sm">
+          <div>
+            <span className="font-medium">Subscription management</span>
+            <p className="text-muted-foreground mt-0.5">
+              Cancel your {current.name} plan at any time. Access continues until
+              your current billing period ends.
+            </p>
+          </div>
+          <Button
+            variant="danger"
+            onClick={cancelSubscription}
+            disabled={busy === "cancel"}
+            className="shrink-0"
+          >
+            {busy === "cancel" ? "Working…" : "Cancel plan"}
+          </Button>
+        </div>
+      )}
+
       {/* Billing cycle toggle */}
       {plans.length > 0 && (
         <div className="flex justify-center">
@@ -532,13 +565,12 @@ export function BillingPortal({
         </div>
       )}
 
-      {/* Plan cards — mock layout: Enterprise | Consultant | Starter | Professional */}
+      {/* Plan cards — Enterprise | Starter | Professional */}
       <div
         ref={plansRef}
-        className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4"
+        className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3"
       >
         {enterprisePlan && renderPlanCard(enterprisePlan)}
-        {renderConsultantCard()}
         {otherPlans.map((plan) => renderPlanCard(plan))}
       </div>
 

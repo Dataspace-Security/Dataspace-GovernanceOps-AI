@@ -498,21 +498,14 @@ console.log("\n[migrate] Step 9/8 - seeding demo data (non-fatal)");
 // invoke tsx directly (from /app) and pass --database-url as a CLI arg.
 try {
   const seedScript = join(process.cwd(), "prisma", "seed.ts");
-  run(
-    [
-      "node_modules/.bin/tsx",
-      seedScript,
-      `--database-url=${MIGRATION_URL}`,
-    ],
-    {
-      NODE_ENV: "production",
-      NODE_PATH: join(process.cwd(), "node_modules"),
-    },
-    300000,
+  execFileSync(
+    join(process.cwd(), "node_modules/.bin/tsx"),
+    [seedScript, "--database-url=" + MIGRATION_URL],
+    { stdio: "inherit", timeout: 300000, env: { ...process.env, NODE_ENV: "production", NODE_PATH: join(process.cwd(), "node_modules") } },
   );
   console.log("[migrate] Seed completed.\n");
 } catch (err) {
-  console.warn(`[migrate] WARN: Seed failed -- ${err.message || err}`);
+  console.warn("[migrate] WARN: Seed failed -- " + (err.message || err));
   console.warn("[migrate] If the seed already ran on a previous deploy, this is safe to ignore.\n");
 }
 
