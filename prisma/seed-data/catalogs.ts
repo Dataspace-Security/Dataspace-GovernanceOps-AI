@@ -33,8 +33,8 @@ export const PLANS: PlanSeed[] = [
   {
     key: "starter",
     name: "Starter",
-    priceMonthly: 499900,
-    priceAnnual: 4999000,
+    priceMonthly: 400,
+    priceAnnual: 4000,
     seatLimit: 10,
     features: {
       assessments: "unlimited",
@@ -48,8 +48,8 @@ export const PLANS: PlanSeed[] = [
   {
     key: "professional",
     name: "Professional",
-    priceMonthly: 1499900,
-    priceAnnual: 14999000,
+    priceMonthly: 1000,
+    priceAnnual: 10000,
     seatLimit: 50,
     features: {
       assessments: "unlimited",
