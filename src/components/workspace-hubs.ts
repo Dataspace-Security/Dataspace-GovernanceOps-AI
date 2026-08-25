@@ -168,7 +168,16 @@ export const DPDP_HUBS: WorkspaceHub[] = [
     // highlight (the landing href is exact now that the hub owns tabs).
     extraMatch: ["/governance/workspace"],
     tabs: [
-      { label: "Overview", labelKey: "overview", href: "/governance" },
+      {
+        label: "Assessment",
+        labelKey: "governance",
+        href: "/governance",
+      },
+      {
+        label: "Overview",
+        labelKey: "overview",
+        href: "/governance/overview",
+      },
       { label: "Data Requests", labelKey: "dpr", href: "/governance/dpr" },
       { label: "Notice", labelKey: "notice", href: "/governance/notice" },
       { label: "Consent", labelKey: "consent", href: "/governance/consent" },

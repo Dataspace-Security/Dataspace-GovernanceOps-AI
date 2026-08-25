@@ -173,7 +173,7 @@ export function AssessmentView({
   controlsFramework = "dpdp",
 }: {
   view: AssessmentVM;
-  /** Hide the DPDP-workspace Governance/Reports links (e.g. inside SEBI). */
+  /** Hide the DPDP-workspace Reports link (e.g. inside SEBI). */
   hideProgramLinks?: boolean;
   /** Small overline above the entity name (e.g. "SEBI CSCRF · Assessment").
    * Lets the host page give framework context without a competing heading. */
@@ -314,20 +314,12 @@ export function AssessmentView({
         </div>
         <div className="flex flex-wrap gap-2">
           {!hideProgramLinks && (
-            <>
-              <Link
-                href={`/compliance/${view.id}/governance`}
-                className="rounded-btn border-border hover:bg-surface-muted inline-flex items-center gap-1.5 border px-3 py-2 text-sm font-semibold"
-              >
-                <ShieldCheck className="h-4 w-4" /> Governance
-              </Link>
-              <Link
-                href={`/reports/${view.id}`}
-                className="rounded-btn border-border hover:bg-surface-muted inline-flex items-center gap-1.5 border px-3 py-2 text-sm font-semibold"
-              >
-                <ScrollText className="h-4 w-4" /> Reports
-              </Link>
-            </>
+            <Link
+              href={`/reports/${view.id}`}
+              className="rounded-btn border-border hover:bg-surface-muted inline-flex items-center gap-1.5 border px-3 py-2 text-sm font-semibold"
+            >
+              <ScrollText className="h-4 w-4" /> Reports
+            </Link>
           )}
           {!hideHeaderActions && view.approvalsEntitled && (
             <Button
