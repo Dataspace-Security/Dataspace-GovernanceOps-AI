@@ -1,5 +1,5 @@
 import { requireRole } from "@/lib/session";
-import { Link } from "@/i18n/navigation";
+import { AdminSideNav } from "./AdminSideNav";
 
 export const dynamic = "force-dynamic";
 
@@ -28,31 +28,23 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  // Admins and Super Admins only. Super-Admin-only sections are further
-  // guarded inside their own pages.
   const user = await requireRole("ADMIN");
 
+  const items = navItems.filter(
+    (item) => !item.superOnly || user.role === "SUPER_ADMIN",
+  );
+
   return (
-    <div className="layout-container flex flex-col gap-6 py-8 md:flex-row">
-      <aside className="md:w-56 md:shrink-0">
-        <p className="text-muted-foreground mb-3 px-3 text-xs font-semibold tracking-wide uppercase">
-          {user.role === "SUPER_ADMIN" ? "Super Admin" : "Admin"}
-        </p>
-        <nav className="flex flex-col gap-1">
-          {navItems
-            .filter((item) => !item.superOnly || user.role === "SUPER_ADMIN")
-            .map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="hover:bg-muted rounded-md px-3 py-2 text-sm"
-              >
-                {item.label}
-              </Link>
-            ))}
-        </nav>
-      </aside>
-      <div className="min-w-0 flex-1">{children}</div>
+    // Lock the admin shell to the viewport: left rail stays put,
+    // only the right content column scrolls.
+    <div className="flex h-full min-h-0 flex-col overflow-hidden md:flex-row">
+      <AdminSideNav
+        title={user.role === "SUPER_ADMIN" ? "Super Admin" : "Admin"}
+        items={items}
+      />
+      <div className="layout-container min-h-0 min-w-0 flex-1 overflow-y-auto py-6 md:py-8">
+        {children}
+      </div>
     </div>
   );
 }
