@@ -62,7 +62,7 @@ export function createCashfreeAdapter(): ProviderAdapter {
 
       // Use the standard Orders API (enabled by default for all accounts).
       // Docs: https://docs.cashfree.com/reference/pgcreateorder
-      const res = await fetch(`${CASHFREE_BASE}/pg/orders`, {
+      const res = await fetch(`${CASHFREE_BASE}/pg/v2/orders`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
