@@ -70,56 +70,67 @@ const ZONE_BG = {
 
 type Tab = "ropa" | "dataflow" | "domains" | "maturity" | "risk";
 
+export type GovernanceTab = Tab;
+
 export function AssessmentGovernance({
   assessmentId,
   heatMap,
   maturity,
+  activeTab,
+  hideTabChrome = false,
 }: {
   assessmentId: string;
   heatMap: { levels: RiskRating[]; impacts: RiskRating[]; cells: HeatCell[] };
   maturity: Maturity;
+  /** Controlled tab — when set, parent owns which panel is shown. */
+  activeTab?: Tab;
+  /** Hide the nested RoPA / Data flow / … strip (parent tabs drive the view). */
+  hideTabChrome?: boolean;
 }) {
-  const [tab, setTab] = useState<Tab>("ropa");
+  const [internalTab, setTab] = useState<Tab>("ropa");
+  const tab = activeTab ?? internalTab;
   return (
-    <div className="mt-8">
-      <div className="border-border flex gap-1 overflow-x-auto border-b">
-        <T
-          on={tab === "ropa"}
-          go={() => setTab("ropa")}
-          icon={<Table2 className="h-4 w-4" />}
-        >
-          RoPA
-        </T>
-        <T
-          on={tab === "dataflow"}
-          go={() => setTab("dataflow")}
-          icon={<Workflow className="h-4 w-4" />}
-        >
-          Data flow
-        </T>
-        <T
-          on={tab === "domains"}
-          go={() => setTab("domains")}
-          icon={<ShieldCheck className="h-4 w-4" />}
-        >
-          Domains
-        </T>
-        <T
-          on={tab === "maturity"}
-          go={() => setTab("maturity")}
-          icon={<TrendingUp className="h-4 w-4" />}
-        >
-          Maturity
-        </T>
-        <T
-          on={tab === "risk"}
-          go={() => setTab("risk")}
-          icon={<Grid3x3 className="h-4 w-4" />}
-        >
-          Risk heat map
-        </T>
-      </div>
-      <div className="mt-6">
+    <div className={hideTabChrome ? undefined : "mt-8"}>
+      {!hideTabChrome && (
+        <div className="border-border flex gap-1 overflow-x-auto border-b">
+          <T
+            on={tab === "ropa"}
+            go={() => setTab("ropa")}
+            icon={<Table2 className="h-4 w-4" />}
+          >
+            RoPA
+          </T>
+          <T
+            on={tab === "dataflow"}
+            go={() => setTab("dataflow")}
+            icon={<Workflow className="h-4 w-4" />}
+          >
+            Data flow
+          </T>
+          <T
+            on={tab === "domains"}
+            go={() => setTab("domains")}
+            icon={<ShieldCheck className="h-4 w-4" />}
+          >
+            Domains
+          </T>
+          <T
+            on={tab === "maturity"}
+            go={() => setTab("maturity")}
+            icon={<TrendingUp className="h-4 w-4" />}
+          >
+            Maturity
+          </T>
+          <T
+            on={tab === "risk"}
+            go={() => setTab("risk")}
+            icon={<Grid3x3 className="h-4 w-4" />}
+          >
+            Risk heat map
+          </T>
+        </div>
+      )}
+      <div className={hideTabChrome ? undefined : "mt-6"}>
         {tab === "ropa" && <Ropa assessmentId={assessmentId} />}
         {tab === "dataflow" && <DataFlow assessmentId={assessmentId} />}
         {tab === "domains" && <Domains assessmentId={assessmentId} />}

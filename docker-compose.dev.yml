@@ -53,8 +53,10 @@ services:
       - "${APP_PORT:-3000}:3000"
     environment:
       NODE_ENV: development
-      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db:5432/${POSTGRES_DB:-dataspace}?schema=public}
-      DIRECT_URL: ${DIRECT_URL:-postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db:5432/${POSTGRES_DB:-dataspace}?schema=public}
+      # Always point at the compose `db` service — do not inherit host DATABASE_URL
+      # (localhost / alternate ports break inside the container).
+      DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db:5432/${POSTGRES_DB:-dataspace}?schema=public
+      DIRECT_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db:5432/${POSTGRES_DB:-dataspace}?schema=public
       AUTH_SECRET: ${AUTH_SECRET:-dev-secret-change-me}
       AUTH_URL: ${AUTH_URL:-http://localhost:3000}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-dev-encryption-key-change-me}

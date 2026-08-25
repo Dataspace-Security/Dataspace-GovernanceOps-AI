@@ -16,6 +16,10 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm install --no-audit --no-fund
 
+# Prisma schema + config must exist before generate
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+
 # Generate Prisma client
 RUN npx prisma generate
 

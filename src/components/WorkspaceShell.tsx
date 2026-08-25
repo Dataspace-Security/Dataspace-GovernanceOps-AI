@@ -338,7 +338,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex h-dvh min-h-0 flex-col overflow-hidden">
       <TrialBanner show={isTrialing} daysRemaining={daysRemaining} planKey={planKey} />
       {/* Full-width aubergine context band — workspace identity strip */}
       <header className="bg-band text-band-foreground border-band-border sticky top-0 z-40 flex h-[var(--topbar-height)] shrink-0 items-center gap-2 border-b px-3 sm:gap-3 sm:px-4">
@@ -433,7 +433,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         {/* Sidebar (desktop) — sticky under the band, collapses to an icon rail */}
         <aside
           className={cn(
-            "bg-sidebar border-sidebar-border hidden shrink-0 flex-col border-r md:sticky md:top-[var(--topbar-height)] md:flex md:h-[calc(100dvh-var(--topbar-height))]",
+            "bg-sidebar border-sidebar-border hidden min-h-0 shrink-0 flex-col border-r md:flex",
             collapsed ? "w-[68px]" : "w-[var(--sidebar-width)]",
           )}
         >
@@ -484,10 +484,18 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {/* Content column */}
-        <main id="main" className="bg-surface-muted min-w-0 flex-1">
+        {/* Content column — pages that need scroll own it (e.g. admin right pane).
+            Outer main does not scroll so nested side rails can stay fixed. */}
+        <main
+          id="main"
+          className="bg-surface-muted flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        >
           <WorkspaceHubTabs />
-          {children}
+          {/* Compact section padding in the app shell — marketing pages keep
+              the large --section-pad from the layout theme tokens. */}
+          <div className="min-h-0 flex-1 overflow-y-auto [--section-pad:1.5rem] sm:[--section-pad:1.75rem]">
+            {children}
+          </div>
         </main>
       </div>
     </div>

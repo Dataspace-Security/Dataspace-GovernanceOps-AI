@@ -32,20 +32,32 @@ const STATUS_TONE: Record<ControlCardStatus, "ok" | "risk" | "bad"> = {
 type StatusFilter = "all" | ControlCardStatus | "blocked";
 type EvidenceFilter = "all" | "has" | "missing";
 
+export type ControlsBoardView = "roadmap" | "grouped" | "matrix";
+
 export function ControlsBoard({
   cards,
   assessmentId,
   canEdit = false,
   framework = "dpdp",
+  embedded = false,
+  activeView,
+  hideViewToggle = false,
 }: {
   cards: ControlCard[];
   assessmentId: string | null;
   canEdit?: boolean;
   /** Active framework scope — threads into the CSV export link (mirrors the page). */
   framework?: string;
+  /** When true, drop the top margin (used inside assessment detail). */
+  embedded?: boolean;
+  /** Controlled view — when set, parent owns which panel is shown. */
+  activeView?: ControlsBoardView;
+  /** Hide the Roadmap / All / Matrix pill toggle (parent tabs drive the view). */
+  hideViewToggle?: boolean;
 }) {
   const tf = useTranslations("Frameworks");
-  const [view, setView] = useState<"roadmap" | "grouped" | "matrix">("roadmap");
+  const [internalView, setView] = useState<ControlsBoardView>("roadmap");
+  const view = activeView ?? internalView;
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [evidence, setEvidence] = useState<EvidenceFilter>("all");
@@ -145,39 +157,46 @@ export function ControlsBoard({
   };
 
   return (
-    <div className="mt-8 flex flex-col gap-4">
-      {/* View toggle + export */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="border-border bg-card inline-flex w-fit rounded-full border p-1 text-sm font-semibold">
-          {(["roadmap", "grouped", "matrix"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => setView(v)}
-              className={
-                view === v
-                  ? "bg-primary text-primary-foreground rounded-full px-3 py-1"
-                  : "text-muted-foreground rounded-full px-3 py-1"
-              }
-            >
-              {v === "roadmap"
-                ? "Roadmap"
-                : v === "grouped"
-                  ? "All controls"
-                  : "Coverage matrix"}
-            </button>
-          ))}
-        </div>
+    <div className={embedded ? "flex flex-col gap-4" : "mt-8 flex flex-col gap-4"}>
+      {/* View toggle + export — toggle hidden when parent owns the tab chrome;
+          Export CSV only on All controls (grouped). */}
+      <div
+        className="flex flex-wrap items-center gap-3"
+        hidden={hideViewToggle && view !== "grouped"}
+      >
+        {!hideViewToggle && (
+          <div className="border-border bg-card inline-flex w-fit rounded-full border p-1 text-sm font-semibold">
+            {(["roadmap", "grouped", "matrix"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setView(v)}
+                className={
+                  view === v
+                    ? "bg-primary text-primary-foreground rounded-full px-3 py-1"
+                    : "text-muted-foreground rounded-full px-3 py-1"
+                }
+              >
+                {v === "roadmap"
+                  ? "Roadmap"
+                  : v === "grouped"
+                    ? "All controls"
+                    : "Coverage matrix"}
+              </button>
+            ))}
+          </div>
+        )}
         {/* Export the full control library (server-scoped to this framework —
             not the client-side filters), matching the register CSV exports. */}
-        {}
-        <a
-          href={`/api/controls-export?framework=${encodeURIComponent(framework)}`}
-          className="border-border hover:bg-surface-muted ml-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold"
-        >
-          <FileDown className="h-4 w-4" aria-hidden="true" />
-          Export CSV
-        </a>
+        {view === "grouped" && (
+          <a
+            href={`/api/controls-export?framework=${encodeURIComponent(framework)}`}
+            className="border-border hover:bg-surface-muted ml-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold"
+          >
+            <FileDown className="h-4 w-4" aria-hidden="true" />
+            Export CSV
+          </a>
+        )}
       </div>
 
       {/* Roadmap path — controls as a phased journey by dependency tier */}
