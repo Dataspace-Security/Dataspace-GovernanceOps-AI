@@ -146,6 +146,7 @@ export const DPDP_HUBS: WorkspaceHub[] = [
     key: "controls",
     label: "Controls",
     labelKey: "controls",
+    // Board moved onto assessment detail; this route redirects there.
     href: "/controls",
     tabs: [],
   },

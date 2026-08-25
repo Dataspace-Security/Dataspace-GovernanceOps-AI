@@ -4,7 +4,9 @@ import { requireUser } from "@/lib/session";
 import { requireOrg } from "@/lib/compliance/tenant";
 import { buildAssessmentView } from "@/lib/compliance/assessment-view";
 import { reconcileAssessmentScope } from "@/lib/compliance/engine";
+import { getControlsBoard } from "@/lib/program/queries";
 import { isConsultant } from "@/lib/consultant-rbac";
+import { hasRole } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { Section } from "@/components/ui";
 import { NewControlsBanner } from "@/components/NewControlsBanner";
@@ -44,17 +46,30 @@ export default async function AssessmentPage({
   // already current. SEBI assessments reconcile via their own path.
   const owned = await prisma.assessment.findFirst({
     where: { id, orgId },
-    select: { id: true },
+    select: { id: true, frameworkIds: true },
   });
   if (owned) await reconcileAssessmentScope(id);
 
   const view = await buildAssessmentView(id, orgId);
   if (!view) notFound();
 
+  // Control library (Roadmap / All controls / Coverage matrix) lives on the
+  // assessment detail — same board as the former /controls page.
+  const fwFilter =
+    owned && owned.frameworkIds.length === 1
+      ? owned.frameworkIds[0]
+      : undefined;
+  const controlCards = await getControlsBoard(orgId, fwFilter, id);
+
   return (
     <Section>
       <NewControlsBanner assessmentId={id} showFeedLink />
-      <AssessmentView view={view} />
+      <AssessmentView
+        view={view}
+        controlCards={controlCards}
+        canEditControls={hasRole(me.role, "ADMIN")}
+        controlsFramework={fwFilter ?? "dpdp"}
+      />
     </Section>
   );
 }

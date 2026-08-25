@@ -15,6 +15,9 @@ import {
   ChevronDown,
   Sparkles,
   ArrowRight,
+  Route,
+  ListTree,
+  Grid3x3,
 } from "lucide-react";
 import { Badge, Button, Card, Progress, StatusChip } from "@/components/ui";
 import { GaugeRing, StatRibbon } from "@/components/ui-kit";
@@ -22,6 +25,17 @@ import { MasterDetail } from "@/components/MasterDetail";
 import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { csrfHeaders } from "@/lib/csrf";
+import {
+  ControlsBoard,
+  type ControlsBoardView,
+} from "../../controls/ControlsBoard";
+import type { ControlCard } from "@/lib/program/queries";
+
+type AssessmentTab =
+  | "checklist"
+  | "plan"
+  | "classification"
+  | ControlsBoardView;
 
 type EvidenceVM = {
   id: string;
@@ -154,6 +168,9 @@ export function AssessmentView({
   checklistLayout = "accordion",
   hideHeaderActions = false,
   checklistTabLabel = "Checklist",
+  controlCards,
+  canEditControls = false,
+  controlsFramework = "dpdp",
 }: {
   view: AssessmentVM;
   /** Hide the DPDP-workspace Governance/Reports links (e.g. inside SEBI). */
@@ -179,10 +196,16 @@ export function AssessmentView({
   /** Label for the first (checklist) tab. ISO conformance uses "Clause" since
    * it assesses ISO clauses 4–10 rather than a generic checklist. */
   checklistTabLabel?: string;
+  /** When set, Roadmap / All controls / Coverage matrix join the assessment
+   * tab strip (same chrome as Checklist / Action plan / Classification). */
+  controlCards?: ControlCard[];
+  canEditControls?: boolean;
+  controlsFramework?: string;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<"checklist" | "plan" | "classification">(
-    "checklist",
+  const showControls = Boolean(controlCards && controlCards.length > 0);
+  const [tab, setTab] = useState<AssessmentTab>(
+    showControls ? "roadmap" : "checklist",
   );
   const [, startTransition] = useTransition();
   const [busy, setBusy] = useState(false);
@@ -355,11 +378,26 @@ export function AssessmentView({
         </Card>
       )}
 
-      {/* Tabs */}
-      <div className="border-border mt-8 flex gap-1 border-b">
+      {/* Single tab strip: assessment + control-library views */}
+      <div className="border-border mt-8 flex flex-wrap gap-1 border-b">
+        {showControls && (
+          <Tab active={tab === "roadmap"} onClick={() => setTab("roadmap")}>
+            <Route className="h-4 w-4" /> Roadmap
+          </Tab>
+        )}
         <Tab active={tab === "checklist"} onClick={() => setTab("checklist")}>
           <ClipboardList className="h-4 w-4" /> {checklistTabLabel}
         </Tab>
+        {showControls && (
+          <>
+            <Tab active={tab === "grouped"} onClick={() => setTab("grouped")}>
+              <ListTree className="h-4 w-4" /> All controls
+            </Tab>
+            <Tab active={tab === "matrix"} onClick={() => setTab("matrix")}>
+              <Grid3x3 className="h-4 w-4" /> Coverage matrix
+            </Tab>
+          </>
+        )}
         {!hideActionPlan && (
           <Tab active={tab === "plan"} onClick={() => setTab("plan")}>
             <ScrollText className="h-4 w-4" /> Action plan
@@ -406,6 +444,19 @@ export function AssessmentView({
         {tab === "classification" && (
           <Classification view={view} panel={classificationPanel} />
         )}
+        {showControls &&
+          controlCards &&
+          (tab === "roadmap" || tab === "grouped" || tab === "matrix") && (
+            <ControlsBoard
+              cards={controlCards}
+              assessmentId={view.id}
+              canEdit={canEditControls}
+              framework={controlsFramework}
+              embedded
+              activeView={tab}
+              hideViewToggle
+            />
+          )}
       </div>
     </div>
   );
