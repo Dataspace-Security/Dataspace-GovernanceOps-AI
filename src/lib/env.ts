@@ -118,7 +118,7 @@ export function envSummary(): Record<string, unknown> {
     OPENAI_API_KEY: mask("OPENAI_API_KEY"),
     ANTHROPIC_API_KEY: mask("ANTHROPIC_API_KEY"),
     CASHFREE_APP_ID_SET: !!process.env.CASHFREE_APP_ID,
-    CASHFREE_WEBHOOK_SECRET: mask("CASHFREE_WEBHOOK_SECRET"),
+
 
     GOOGLE_OAUTH_SET: !!(
       process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET

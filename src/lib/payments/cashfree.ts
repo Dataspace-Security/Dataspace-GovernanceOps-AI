@@ -41,7 +41,7 @@ export function createCashfreeAdapter(): ProviderAdapter {
     webhookSignatureHeader: "x-cashfree-signature",
 
     goLiveHint:
-      "Use production CASHFREE_APP_ID/CASHFREE_SECRET_KEY and set CASHFREE_WEBHOOK_SECRET",
+      "Use production CASHFREE_APP_ID and CASHFREE_SECRET_KEY",
 
     createOrder: async (input: CreateOrderInput): Promise<CreateOrderResult> => {
       if (!appId || !secretKey) {
@@ -49,12 +49,10 @@ export function createCashfreeAdapter(): ProviderAdapter {
       }
 
       const amountInRupees = (input.amount / 100).toFixed(2);
-      const customerPhone =
-        normalizeCustomerPhone(input.customer?.phone) ??
-        normalizeCustomerPhone(process.env.CASHFREE_DEFAULT_CUSTOMER_PHONE);
+      const customerPhone = normalizeCustomerPhone(input.customer?.phone);
       if (!customerPhone) {
         throw new Error(
-          "Customer phone is required for Cashfree checkout. Add a phone to your organisation contact or set CASHFREE_DEFAULT_CUSTOMER_PHONE in sandbox.",
+          "Customer phone is required for Cashfree checkout. Add a phone to your organisation billing contact.",
         );
       }
 
@@ -121,7 +119,7 @@ export function createCashfreeAdapter(): ProviderAdapter {
     },
 
     verifyWebhookSignature(rawBody: string, signature: string): boolean {
-      const secret = process.env.CASHFREE_WEBHOOK_SECRET;
+      const secret = process.env.CASHFREE_SECRET_KEY;
       if (!secret) return false;
       try {
         const payload = JSON.parse(rawBody);

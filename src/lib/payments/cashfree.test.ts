@@ -4,7 +4,6 @@ import { createCashfreeAdapter } from "./cashfree";
 
 const APP_ID = "TEST10952917fdcaf25ae5daf81a392e71925901";
 const SECRET_KEY = "cfsk_ma_test_aa1f526df1efe3d1f2014a8abe433fdd_7067009a";
-const WEBHOOK_SECRET = "cfsk_wm_test_phonepe_test_webhook_secret";
 
 describe("createCashfreeAdapter", () => {
   it("returns an adapter with correct metadata", () => {
@@ -97,7 +96,6 @@ describe("createCashfreeAdapter", () => {
   it("throws when customer phone is missing and no fallback is set", async () => {
     vi.stubEnv("CASHFREE_APP_ID", APP_ID);
     vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
-    vi.stubEnv("CASHFREE_DEFAULT_CUSTOMER_PHONE", "");
     vi.resetModules();
     const { createCashfreeAdapter } = await import("./cashfree");
 
@@ -109,41 +107,6 @@ describe("createCashfreeAdapter", () => {
     vi.unstubAllEnvs();
   });
 
-  it("falls back to CASHFREE_DEFAULT_CUSTOMER_PHONE when customer phone is missing", async () => {
-    vi.stubEnv("CASHFREE_APP_ID", APP_ID);
-    vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
-    vi.stubEnv("CASHFREE_DEFAULT_CUSTOMER_PHONE", "9999999999");
-    vi.resetModules();
-    const { createCashfreeAdapter } = await import("./cashfree");
-
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () =>
-        Promise.resolve({
-          link_id: "link_fallback",
-          link_amount: 500,
-          link_currency: "INR",
-          link_url: "https://payments-test.cashfree.com/links/fallback",
-          link_status: "ACTIVE",
-        }),
-    });
-    vi.stubGlobal("fetch", mockFetch);
-
-    const adapter = createCashfreeAdapter();
-    const result = await adapter.createOrder({
-      amount: 50000,
-      receipt: "test_receipt",
-      // no customer.phone provided
-    });
-
-    expect(result.orderId).toBe("link_fallback");
-    expect(result.checkoutData.linkUrl).toBe(
-      "https://payments-test.cashfree.com/links/fallback",
-    );
-
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
-  });
 
   it("throws on HTTP error from Cashfree", async () => {
     vi.stubEnv("CASHFREE_APP_ID", APP_ID);
@@ -172,9 +135,7 @@ describe("createCashfreeAdapter", () => {
   });
 
   it("verifies a correct webhook signature", async () => {
-    vi.stubEnv("CASHFREE_APP_ID", APP_ID);
     vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
-    vi.stubEnv("CASHFREE_WEBHOOK_SECRET", WEBHOOK_SECRET);
     vi.resetModules();
     const { createCashfreeAdapter } = await import("./cashfree");
 
@@ -189,7 +150,7 @@ describe("createCashfreeAdapter", () => {
     const timestamp = parsed.timestamp ?? "";
     const data = `${timestamp}${parsed.data}`;
     const expected = crypto
-      .createHmac("sha256", WEBHOOK_SECRET)
+      .createHmac("sha256", SECRET_KEY)
       .update(data)
       .digest("base64");
 
@@ -199,9 +160,7 @@ describe("createCashfreeAdapter", () => {
   });
 
   it("rejects an incorrect webhook signature", async () => {
-    vi.stubEnv("CASHFREE_APP_ID", APP_ID);
     vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
-    vi.stubEnv("CASHFREE_WEBHOOK_SECRET", WEBHOOK_SECRET);
     vi.resetModules();
     const { createCashfreeAdapter } = await import("./cashfree");
 
@@ -217,9 +176,7 @@ describe("createCashfreeAdapter", () => {
   });
 
   it("rejects webhook signature when WEBHOOK_SECRET is empty", async () => {
-    vi.stubEnv("CASHFREE_APP_ID", APP_ID);
-    vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
-    vi.stubEnv("CASHFREE_WEBHOOK_SECRET", "");
+    vi.stubEnv("CASHFREE_SECRET_KEY", "");
     vi.resetModules();
     const { createCashfreeAdapter } = await import("./cashfree");
 
@@ -263,7 +220,6 @@ describe("createCashfreeAdapter", () => {
   it("includes return URL with link meta during link creation", async () => {
     vi.stubEnv("CASHFREE_APP_ID", APP_ID);
     vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
-    vi.stubEnv("CASHFREE_WEBHOOK_SECRET", WEBHOOK_SECRET);
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
     vi.resetModules();
     const { createCashfreeAdapter } = await import("./cashfree");

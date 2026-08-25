@@ -24,8 +24,6 @@ const WARN_IN_PROD = [
 
   "CASHFREE_APP_ID",
   "CASHFREE_SECRET_KEY",
-  "CASHFREE_WEBHOOK_SECRET",
-  "CASHFREE_DEFAULT_CUSTOMER_PHONE",
 ] as const;
 
 // Detect placeholder / example values that look real but aren't.

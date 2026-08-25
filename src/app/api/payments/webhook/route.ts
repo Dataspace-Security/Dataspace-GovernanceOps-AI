@@ -19,7 +19,7 @@ import { buildPaymentEventNotes } from "@/lib/payments/payment-history";
  * Cashfree sends events: PAYMENT_SUCCESS_WEBHOOK, etc.
  * The signature is in the x-cashfree-signature header.
  *
- * We verify using HMAC SHA256 of the raw body with CASHFREE_WEBHOOK_SECRET.
+ * We verify using HMAC SHA256 of the raw body with CASHFREE_SECRET_KEY.
  *
  * Handles both subscription payments and framework purchases.
  * Idempotent: same payment id firing twice = one write.
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
 
   // Verify Cashfree signature
   const sig = req.headers.get("x-cashfree-signature") ?? "";
-  const secret = process.env.CASHFREE_WEBHOOK_SECRET ?? "";
+  const secret = process.env.CASHFREE_SECRET_KEY ?? "";
   if (!secret || !sig) {
     return NextResponse.json({ error: "Missing signature or secret" }, { status: 400 });
   }
