@@ -1,8 +1,8 @@
-import { requireRole } from "@/lib/session";
+import { requireRoleOrNull } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { getOrgPlan, type PlanFeatures } from "@/lib/billing";
+import { getOrgPlan } from "@/lib/billing";
 import { getTrialInfo } from "@/lib/trial";
-import { getOrgPaymentHistory } from "@/lib/payments/payment-history";
+import { getOrgPaymentHistory, type PaymentHistoryRow } from "@/lib/payments/payment-history";
 import { buildInvoiceNumber } from "@/lib/invoices";
 import { Section } from "@/components/ui";
 import { BillingPortal } from "./BillingPortal";
@@ -12,92 +12,150 @@ export const dynamic = "force-dynamic";
 const PLAN_ORDER = ["enterprise", "starter", "professional"] as const;
 
 export default async function BillingPage() {
-  const user = await requireRole("ADMIN");
+  const user = await requireRoleOrNull("ADMIN");
+  if (!user) {
+    return (
+      <Section>
+        <div className="max-w-4xl mx-auto py-12 px-4">
+          <p className="text-muted-foreground text-center">
+            Billing is available to organization administrators.
+          </p>
+        </div>
+      </Section>
+    );
+  }
+
   const orgId = user.orgId;
 
-  const current = orgId ? await getOrgPlan(orgId) : null;
-  const plans = await prisma.plan.findMany({
-    orderBy: { priceMonthly: "asc" },
-  });
+  // ── Current plan ────────────────────────────────────────────────────────────
+  let current: {
+    key: string; name: string; status: string; billingCycle: string | null;
+    seatLimit: number; seats: number; currentPeriodEnd: string | null;
+    features: Record<string, unknown>;
+  } | null = null;
 
-  const rawSub = orgId
-    ? await prisma.subscription.findUnique({
+  if (orgId) {
+    try {
+      const plan = await getOrgPlan(orgId);
+      current = {
+        key: plan.key,
+        name: plan.name,
+        status: plan.status,
+        billingCycle: plan.billingCycle,
+        seatLimit: plan.seatLimit,
+        seats: plan.seats,
+        currentPeriodEnd: plan.currentPeriodEnd
+          ? plan.currentPeriodEnd.toISOString().slice(0, 10)
+          : null,
+        features: plan.features,
+      };
+    } catch {
+      // No subscription yet
+    }
+  }
+
+  // ── Plans ───────────────────────────────────────────────────────────────────
+  let plans: {
+    key: string; name: string; priceMonthly: number; priceAnnual: number;
+    seatLimit: number; features: Record<string, unknown>;
+  }[] = [];
+  try {
+    const allPlans = await prisma.plan.findMany({
+      orderBy: { priceMonthly: "asc" },
+    });
+    plans = allPlans
+      .filter((p) => p.key !== "free")
+      .sort((a, b) => {
+        const ai = PLAN_ORDER.indexOf(a.key as (typeof PLAN_ORDER)[number]);
+        const bi = PLAN_ORDER.indexOf(b.key as (typeof PLAN_ORDER)[number]);
+        return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+      })
+      .map((p) => ({
+        key: p.key,
+        name: p.name,
+        priceMonthly: p.priceMonthly,
+        priceAnnual: p.priceAnnual,
+        seatLimit: p.seatLimit,
+        features: p.features as Record<string, unknown>,
+      }));
+  } catch {
+    plans = [];
+  }
+
+  // ── Trial info ──────────────────────────────────────────────────────────────
+  let trialInfo = { isTrialing: false, daysRemaining: null as number | null, expired: false };
+  if (orgId) {
+    try {
+      const rawSub = await prisma.subscription.findUnique({
         where: { orgId },
         include: { plan: true },
-      })
-    : null;
-  const trialInfo = rawSub
-    ? getTrialInfo(rawSub)
-    : { isTrialing: false, daysRemaining: null, expired: false };
+      });
+      if (rawSub) {
+        trialInfo = getTrialInfo(rawSub);
+      }
+    } catch {
+      // Non-critical
+    }
+  }
 
-  const paymentHistory = orgId ? await getOrgPaymentHistory(orgId) : [];
+  // ── Payment history ─────────────────────────────────────────────────────────
+  let paymentHistory: PaymentHistoryRow[] = [];
+  let planNames: Record<string, string> = {};
 
-  const invoices = orgId
-    ? await prisma.invoice.findMany({
+  if (orgId) {
+    try {
+      paymentHistory = await getOrgPaymentHistory(orgId);
+      const plansForNames = await prisma.plan.findMany({
+        select: { key: true, name: true },
+      });
+      planNames = Object.fromEntries(plansForNames.map((p) => [p.key, p.name]));
+    } catch {
+      paymentHistory = [];
+    }
+  }
+
+  const paymentHistoryWithNames = paymentHistory;
+
+  // ── Invoices ────────────────────────────────────────────────────────────────
+  let invoices: {
+    id: string; invoiceNumber: string; status: string;
+    amountPaise: number; periodStart: string | null; periodEnd: string | null;
+    paidAt: string | null; createdAt: string; planName: string;
+  }[] = [];
+
+  if (orgId) {
+    try {
+      const invoiceRows = await prisma.invoice.findMany({
         where: { orgId },
         orderBy: { createdAt: "desc" },
         include: {
           subscription: { include: { plan: true } },
         },
-      })
-    : [];
-
-  const paidPlans = plans
-    .filter((p) => p.key !== "free" && (p.key as string) !== "consultant")
-    .sort((a, b) => {
-      const ai = PLAN_ORDER.indexOf(a.key as (typeof PLAN_ORDER)[number]);
-      const bi = PLAN_ORDER.indexOf(b.key as (typeof PLAN_ORDER)[number]);
-      return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
-    });
-
-  const planNames = Object.fromEntries(plans.map((p) => [p.key, p.name]));
-
-  const invoiceRows = invoices.map((inv) => ({
-    id: inv.id,
-    invoiceNumber: buildInvoiceNumber(inv.id, inv.createdAt),
-    status: inv.status,
-    amountPaise: inv.amountPaise,
-    periodStart: inv.periodStart.toISOString().slice(0, 10),
-    periodEnd: inv.periodEnd.toISOString().slice(0, 10),
-    paidAt: inv.paidAt?.toISOString().slice(0, 10) ?? null,
-    createdAt: inv.createdAt.toISOString().slice(0, 10),
-    planName:
-      inv.subscription?.plan?.name ?? inv.planKey ?? "—",
-  }));
+      });
+      invoices = invoiceRows.map((inv) => ({
+        id: inv.id,
+        invoiceNumber: buildInvoiceNumber(inv.id, inv.createdAt),
+        status: inv.status,
+        amountPaise: inv.amountPaise,
+        periodStart: inv.periodStart.toISOString().slice(0, 10),
+        periodEnd: inv.periodEnd.toISOString().slice(0, 10),
+        paidAt: inv.paidAt?.toISOString().slice(0, 10) ?? null,
+        createdAt: inv.createdAt.toISOString().slice(0, 10),
+        planName: inv.subscription?.plan?.name ?? inv.planKey ?? "—",
+      }));
+    } catch {
+      // Invoice table may not exist yet — show empty list
+    }
+  }
 
   return (
     <Section>
       <BillingPortal
-        current={
-          current
-            ? {
-                key: current.key,
-                name: current.name,
-                status: current.status,
-                billingCycle: current.billingCycle,
-                seatLimit: current.seatLimit,
-                seats: current.seats,
-                currentPeriodEnd: current.currentPeriodEnd
-                  ? current.currentPeriodEnd.toISOString().slice(0, 10)
-                  : null,
-                features: current.features,
-              }
-            : null
-        }
-        plans={paidPlans.map((p) => ({
-          key: p.key,
-          name: p.name,
-          priceMonthly: p.priceMonthly,
-          priceAnnual: p.priceAnnual,
-          seatLimit: p.seatLimit,
-          features: p.features as PlanFeatures,
-        }))}
+        current={current}
+        plans={plans}
         trialInfo={trialInfo}
-        paymentHistory={paymentHistory.map((p) => ({
-          ...p,
-          planName: (p.planKey && planNames[p.planKey]) || p.planKey || "—",
-        }))}
-        invoices={invoiceRows}
+        paymentHistory={paymentHistoryWithNames}
+        invoices={invoices}
       />
     </Section>
   );

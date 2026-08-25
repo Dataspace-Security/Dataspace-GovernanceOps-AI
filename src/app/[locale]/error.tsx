@@ -36,7 +36,7 @@ export default function ErrorPage({
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             {t("retry")}
           </Button>
-          <Button href="/pricing">
+          <Button href="/dashboard">
             <Home className="h-4 w-4" aria-hidden="true" />
             {t("home")}
           </Button>

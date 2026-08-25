@@ -19,6 +19,7 @@ export type PaymentHistoryRow = {
   provider: string;
   method: string | null;
   planKey: string | null;
+  planName: string;
   billingCycle: string | null;
   periodStart: string | null;
   periodEnd: string | null;
@@ -50,6 +51,7 @@ export async function getOrgPaymentHistory(
         provider: meta.provider ?? "unknown",
         method: meta.method ?? null,
         planKey: meta.planKey ?? null,
+        planName: meta.planKey ?? "—",
         billingCycle: meta.billingCycle ?? null,
         periodStart: meta.periodStart?.slice(0, 10) ?? null,
         periodEnd: meta.periodEnd?.slice(0, 10) ?? null,
