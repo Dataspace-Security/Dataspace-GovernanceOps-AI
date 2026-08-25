@@ -491,7 +491,11 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           className="bg-surface-muted flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         >
           <WorkspaceHubTabs />
-          <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+          {/* Compact section padding in the app shell — marketing pages keep
+              the large --section-pad from the layout theme tokens. */}
+          <div className="min-h-0 flex-1 overflow-y-auto [--section-pad:1.5rem] sm:[--section-pad:1.75rem]">
+            {children}
+          </div>
         </main>
       </div>
     </div>

@@ -7,8 +7,8 @@ import { activeHubTabsForPath, sectionNavKey } from "./workspace-hubs";
 
 /**
  * Per-hub sub-navigation tab bar for the SEBI + DPDP workspaces — the same
- * pattern as <IsoHubTabs/>, sourced from workspace-hubs.ts. Renders sticky below
- * the context band for hubs that group several pages; returns null elsewhere
+ * pattern as <IsoHubTabs/>, sourced from workspace-hubs.ts. Sits flush under
+ * the context band (outside the scrolling page pane); returns null elsewhere
  * (single-page hubs, the launcher, platform routes, and the whole ISO workspace,
  * which carries its own tab bar). Wrapped in a labelled <nav> landmark.
  */
@@ -35,7 +35,7 @@ export function WorkspaceHubTabs() {
   return (
     <nav
       aria-label={t(sectionNavKey(pathname))}
-      className="border-border bg-card sticky top-[var(--topbar-height)] z-30 border-b px-4 sm:px-6"
+      className="border-border bg-card shrink-0 border-b px-4 sm:px-6"
     >
       <div className="mx-auto flex max-w-[84rem] flex-wrap gap-x-5">
         {tabs.map((tab) => {
