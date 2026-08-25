@@ -87,8 +87,8 @@ function isFreshDatabase() {
 }
 
 // Exit code 0 means the live database already has the shape schema.prisma
-// describes. Anything else (a real difference, or an error we cannot classify)
-// falls back to running the repairs, which is the historical behaviour.
+// describes. We compare the live DB (via DATABASE_URL) against the datamodel
+// in schema.prisma — not schema.prisma against itself.
 function matchesSchema() {
   try {
     runQuiet(
@@ -96,7 +96,7 @@ function matchesSchema() {
         "migrate",
         "diff",
         "--from-schema-datasource",
-        "prisma/schema.prisma",
+        MIGRATION_URL,
         "--to-schema-datamodel",
         "prisma/schema.prisma",
         "--exit-code",
@@ -244,9 +244,10 @@ repairSql(
   15000,
 );
 
-// Step 2d: Drop old type, create new one matching schema.prisma
+// Step 2d: Drop old type (no CASCADE — columns were already converted to TEXT
+// in Step 2c), create new one matching schema.prisma
 repairSql(
-  `DROP TYPE IF EXISTS "PlanKey" CASCADE;
+  `DROP TYPE IF EXISTS "PlanKey";
    CREATE TYPE "PlanKey" AS ENUM ('free', 'starter', 'professional', 'enterprise');`,
   "PlanKey.recreate enum",
   15000,
