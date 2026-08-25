@@ -971,6 +971,7 @@ function ItemRow({
       () =>
         fetch(`/api/compliance/item/${item.id}/evidence`, {
           method: "POST",
+          headers: { ...csrfHeaders() },
           body: fd,
         }),
       "Evidence attached",

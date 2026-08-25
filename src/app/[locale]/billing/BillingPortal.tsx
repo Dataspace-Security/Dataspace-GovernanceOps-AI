@@ -11,8 +11,10 @@ import {
   CircleCheck,
   Phone,
   Download,
+  Loader2,
 } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui";
+import { useSearchParams } from "next/navigation";
 import { useRouter } from "@/i18n/navigation";
 import { formatPrice, cn } from "@/lib/utils";
 import type { PlanFeatures } from "@/lib/billing";
@@ -131,12 +133,51 @@ export function BillingPortal({
   const [showPhoneDialog, setShowPhoneDialog] = useState(false);
   const [phoneInput, setPhoneInput] = useState("");
   const [pendingPlanKey, setPendingPlanKey] = useState<string | null>(null);
+  const [reconciling, setReconciling] = useState(false);
+
+  const searchParams = useSearchParams();
 
   // Keep the billing-cycle toggle aligned with the org's active subscription.
   useEffect(() => {
     const activeCycle = normalizeBillingCycle(current?.billingCycle);
     if (activeCycle) setCycle(activeCycle);
   }, [current?.billingCycle]);
+
+  // After Cashfree redirects the browser back to /billing?cf_status=…&order_id=…,
+  // the webhook may have updated the subscription. Refresh the server-rendered
+  // data, then poll to wait for the webhook to actually fire, and toast
+  // success / failure based on the eventual status.
+  useEffect(() => {
+    const cfStatus = searchParams.get("cf_status") || searchParams.get("payment_status");
+    if (!cfStatus) return;
+    setReconciling(true);
+    let cancelled = false;
+    (async () => {
+      router.refresh();
+      for (let i = 0; i < 5; i += 1) {
+        await new Promise((r) => setTimeout(r, 1000));
+        if (cancelled) return;
+        router.refresh();
+      }
+      if (cancelled) return;
+      const upper = cfStatus.toUpperCase();
+      if (["SUCCESS", "PAID", "SUCCESSFUL", "CAPTURED"].includes(upper)) {
+        toast.success("Payment successful — plan updated.");
+      } else if (["FAILED", "FAILURE", "EXPIRED"].includes(upper)) {
+        toast.error("Payment failed. No charges were made.");
+      } else if (["CANCELLED", "USER_DROPPED", "CANCELLED_BY_USER"].includes(upper)) {
+        toast("Payment cancelled.", { icon: "⚠️" });
+      }
+      setReconciling(false);
+      const url = new URL(window.location.href);
+      ["cf_status", "order_id", "payment_status", "order_token"].forEach((k) => url.searchParams.delete(k));
+      window.history.replaceState({}, "", url.toString());
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   async function choose(planKey: string, providedPhone?: string) {
     setBusy(planKey);

@@ -470,25 +470,21 @@ function parseReceipt(receipt: string): ParsedReceipt | null {
   if (parts.length < 4) return null;
 
   if (parts[0] === "sub") {
-    const [, planKey, cycle, orgId] = parts;
-    if (
-      !orgId ||
-      !planKey ||
-      !cycle ||
-      (cycle !== "monthly" && cycle !== "annual")
-    ) {
-      return null;
-    }
+    const [, planKey, cycle, orgId, ...rest] = parts;
+    if (!orgId || !planKey || !cycle) return null;
+    // Receipt uses short cycle codes: "mo" → "monthly", "yr" → "annual"
+    const billingCycle = cycle === "yr" ? "annual" : cycle === "mo" ? "monthly" : cycle;
+    if (billingCycle !== "monthly" && billingCycle !== "annual") return null;
     return {
       kind: "subscription",
       orgId,
       planKey,
-      billingCycle: cycle,
+      billingCycle,
     };
   }
 
   if (parts[0] === "fwk") {
-    const [, frameworkKey, mode, orgId] = parts;
+    const [, frameworkKey, mode, orgId, ...rest] = parts;
     if (!orgId || !frameworkKey || (mode !== "trial" && mode !== "buy")) {
       return null;
     }
