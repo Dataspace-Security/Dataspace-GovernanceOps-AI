@@ -10,6 +10,7 @@ import {
   Headphones,
   CircleCheck,
   Phone,
+  Download,
 } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
@@ -62,6 +63,18 @@ type TrialInfoVM = {
   expired: boolean;
 };
 
+type InvoiceRow = {
+  id: string;
+  invoiceNumber: string;
+  status: string;
+  amountPaise: number;
+  periodStart: string | null;
+  periodEnd: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  planName: string;
+};
+
 function featureList(f: PlanFeatures): string[] {
   const out: string[] = [];
   out.push(
@@ -82,21 +95,6 @@ function featureList(f: PlanFeatures): string[] {
   return out;
 }
 
-function loadScript(id: string, src: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (typeof window === "undefined") return resolve(false);
-    const existing = document.getElementById(id);
-    if (existing) return resolve(true);
-    const script = document.createElement("script");
-    script.id = id;
-    script.src = src;
-    script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
-
 function CurrentRibbon() {
   return (
     <div
@@ -113,11 +111,13 @@ export function BillingPortal({
   plans,
   trialInfo,
   paymentHistory = [],
+  invoices = [],
 }: {
   current: CurrentVM | null;
   plans: PlanVM[];
   trialInfo?: TrialInfoVM;
   paymentHistory?: PaymentRow[];
+  invoices?: InvoiceRow[];
 }) {
   const router = useRouter();
   const plansRef = useRef<HTMLDivElement>(null);
@@ -607,6 +607,85 @@ export function BillingPortal({
           </div>
         </Card>
       )}
+
+      {/* Invoices */}
+      <Card>
+        <div className="mb-4 flex items-center gap-2">
+          <Download className="text-muted-foreground h-5 w-5" />
+          <h2 className="text-lg font-bold">Invoices</h2>
+        </div>
+        {invoices.length === 0 ? (
+          <p className="text-muted-foreground text-sm">No invoices yet.</p>
+        ) : (
+          <div className="border-border rounded-card overflow-x-auto border">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-border border-b">
+                  <th className="p-3 text-left font-semibold">Invoice #</th>
+                  <th className="p-3 text-left font-semibold">Date</th>
+                  <th className="p-3 text-left font-semibold">Plan</th>
+                  <th className="p-3 text-left font-semibold">Period</th>
+                  <th className="p-3 text-left font-semibold">Status</th>
+                  <th className="p-3 text-right font-semibold">Amount</th>
+                  <th className="p-3 text-center font-semibold">Download</th>
+                </tr>
+              </thead>
+              <tbody>
+                {invoices.map((inv) => {
+                  const statusVariant =
+                    inv.status === "paid"
+                      ? "success"
+                      : inv.status === "issued"
+                        ? "default"
+                        : inv.status === "draft"
+                          ? "neutral"
+                        : inv.status === "void"
+                          ? "danger"
+                        : "neutral";
+                  return (
+                    <tr
+                      key={inv.id}
+                      className="border-border border-b last:border-0"
+                    >
+                      <td className="p-3 font-mono text-xs">
+                        {inv.invoiceNumber}
+                      </td>
+                      <td className="p-3 whitespace-nowrap">
+                        {inv.createdAt
+                          ? new Date(inv.createdAt).toLocaleDateString()
+                          : "—"}
+                      </td>
+                      <td className="p-3 font-medium">{inv.planName}</td>
+                      <td className="p-3 text-xs whitespace-nowrap">
+                        {inv.periodStart && inv.periodEnd
+                          ? `${inv.periodStart} → ${inv.periodEnd}`
+                          : "—"}
+                      </td>
+                      <td className="p-3 capitalize">
+                        <Badge variant={statusVariant}>{inv.status}</Badge>
+                      </td>
+                      <td className="p-3 text-right font-mono">
+                        {formatPrice(inv.amountPaise)}
+                      </td>
+                      <td className="p-3 text-center">
+                        <a
+                          href={`/api/billing/invoices/${inv.id}/pdf`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Download PDF"
+                          className="border-border bg-transparent hover:bg-surface-muted text-foreground inline-flex h-9 w-9 items-center justify-center rounded-md border transition"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </a>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
 
       {showPhoneDialog && (
         <div className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm duration-200">

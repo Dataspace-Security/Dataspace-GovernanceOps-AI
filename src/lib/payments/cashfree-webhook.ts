@@ -54,6 +54,11 @@ const SUCCESS_EVENT_TYPES = new Set([
   "order.paid",
 ]);
 
+const REFUND_EVENT_TYPES = new Set([
+  "PAYMENT_REFUND_WEBHOOK",
+  "PAYMENT_CHARGEBACK_WEBHOOK",
+]);
+
 const SIGNATURE_HEADERS = [
   {
     signature: "x-webhook-signature",
@@ -72,7 +77,43 @@ const SIGNATURE_HEADERS = [
   },
 ];
 
+function logStructured(
+  level: "error" | "warn" | "info",
+  message: string,
+  context: Record<string, unknown>,
+) {
+  const payload = {
+    timestamp: new Date().toISOString(),
+    level,
+    source: "cashfree-webhook",
+    message,
+    ...context,
+  };
+  const out = JSON.stringify(payload);
+  if (level === "error") console.error(out);
+  else if (level === "warn") console.warn(out);
+  else console.log(out);
+}
+
 export async function handleCashfreeWebhook(req: Request): Promise<Response> {
+  try {
+    return await processCashfreeWebhook(req);
+  } catch (error: unknown) {
+    const errMessage = error instanceof Error ? error.message : String(error);
+    const errStack = error instanceof Error ? error.stack : undefined;
+    logStructured("error", "webhook handler crashed", {
+      error: errMessage,
+      stack: errStack,
+    });
+    // 5xx so Cashfree retries the delivery
+    return NextResponse.json(
+      { ok: false, error: errMessage },
+      { status: 500 },
+    );
+  }
+}
+
+async function processCashfreeWebhook(req: Request): Promise<Response> {
   const raw = await req.text();
 
   if (!verifyCashfreeWebhook(req.headers, raw)) {
@@ -86,6 +127,12 @@ export async function handleCashfreeWebhook(req: Request): Promise<Response> {
     return NextResponse.json({ error: "Bad payload" }, { status: 400 });
   }
 
+  // Refund / chargeback — handled separately and ack'd with 200.
+  if (event.type && REFUND_EVENT_TYPES.has(event.type)) {
+    return await handleRefundEvent(event);
+  }
+
+  // Anything we don't care about — ack with 200 to stop Cashfree from retrying.
   if (!isSuccessEvent(event)) {
     return NextResponse.json({ ok: true, ignored: true });
   }
@@ -113,7 +160,7 @@ export async function handleCashfreeWebhook(req: Request): Promise<Response> {
   }
 
   if (parsed.kind === "subscription") {
-    await activateSubscription(
+    const sub = await activateSubscription(
       parsed.orgId,
       parsed.planKey as "starter" | "professional" | "enterprise",
       parsed.billingCycle,
@@ -127,13 +174,49 @@ export async function handleCashfreeWebhook(req: Request): Promise<Response> {
       where: { id: parsed.orgId },
     });
 
-    await writeAudit(null, "billing.payment.captured", parsed.orgId, {
-      planKey: parsed.planKey,
-      cycle: parsed.billingCycle,
-      provider: "cashfree",
-      cfOrderId: order.cf_order_id,
-      cfPaymentId: payment.cf_payment_id,
-    });
+    try {
+      await writeAudit(null, "billing.payment.captured", parsed.orgId, {
+        planKey: parsed.planKey,
+        cycle: parsed.billingCycle,
+        provider: "cashfree",
+        cfOrderId: order.cf_order_id,
+        cfPaymentId: payment.cf_payment_id,
+      });
+    } catch (auditErr) {
+      console.error("[cashfree-webhook] audit write failed", auditErr);
+    }
+
+    // Auto-create (or mark paid) the Invoice record for this payment.
+    try {
+      const periodStart = new Date();
+      const periodEnd = getPeriodEnd(parsed.billingCycle);
+      const amount = paymentAmountPaise;
+      const cfOrderId = String(order.cf_order_id ?? "");
+
+      await prisma.invoice.upsert({
+        where: { cashfreeOrderId: cfOrderId },
+        create: {
+          orgId: parsed.orgId,
+          subscriptionId: sub.id,
+          planKey: parsed.planKey as never,
+          billingCycle: parsed.billingCycle,
+          status: "paid",
+          amountPaise: amount,
+          currency: "INR",
+          periodStart,
+          periodEnd,
+          paidAt: new Date(),
+          cashfreeOrderId: cfOrderId,
+          cashfreePaymentId: paymentId,
+        },
+        update: {
+          status: "paid",
+          paidAt: new Date(),
+        },
+      });
+    } catch (invoiceErr) {
+      console.error("[cashfree-webhook] invoice create failed", invoiceErr);
+    }
 
     if (plan && org?.billingEmail) {
       const { subject, html } = paymentReceiptEmail(
@@ -147,8 +230,9 @@ export async function handleCashfreeWebhook(req: Request): Promise<Response> {
       );
     }
 
-    await prisma.paymentEvent.create({
-      data: {
+    await prisma.paymentEvent.upsert({
+      where: { payment_id: paymentId },
+      create: {
         order_id: order.order_id,
         payment_id: paymentId,
         event: event.type ?? "unknown",
@@ -163,11 +247,16 @@ export async function handleCashfreeWebhook(req: Request): Promise<Response> {
           method: payment.payment_method ?? undefined,
         }) as never,
       },
+      update: {
+        event: event.type ?? "unknown",
+        amount: paymentAmountPaise,
+      },
     });
 
     return NextResponse.json({ ok: true });
   }
 
+  // Framework flow: one-time purchase (or trial), NOT a subscription.
   const framework = FRAMEWORK_PRODUCTS.find(
     (item) => item.key === parsed.frameworkKey,
   );
@@ -183,17 +272,21 @@ export async function handleCashfreeWebhook(req: Request): Promise<Response> {
     entitlementStatus,
   );
 
-  await writeAudit(
-    null,
-    "framework.payment.captured",
-    `${parsed.orgId}:${parsed.frameworkKey}`,
-    {
-      mode: parsed.mode,
-      provider: "cashfree",
-      cfOrderId: order.cf_order_id,
-      cfPaymentId: payment.cf_payment_id,
-    },
-  );
+  try {
+    await writeAudit(
+      null,
+      "framework.payment.captured",
+      `${parsed.orgId}:${parsed.frameworkKey}`,
+      {
+        mode: parsed.mode,
+        provider: "cashfree",
+        cfOrderId: order.cf_order_id,
+        cfPaymentId: payment.cf_payment_id,
+      },
+    );
+  } catch (auditErr) {
+    console.error("[cashfree-webhook] audit write failed", auditErr);
+  }
 
   if (framework && framework.priceInr > 0) {
     const org = await prisma.organization.findUnique({
@@ -214,8 +307,9 @@ export async function handleCashfreeWebhook(req: Request): Promise<Response> {
     }
   }
 
-  await prisma.paymentEvent.create({
-    data: {
+  await prisma.paymentEvent.upsert({
+    where: { payment_id: paymentId },
+    create: {
       order_id: order.order_id,
       payment_id: paymentId,
       event: event.type ?? "unknown",
@@ -227,9 +321,71 @@ export async function handleCashfreeWebhook(req: Request): Promise<Response> {
         method: payment.payment_method ?? undefined,
       }) as never,
     },
+    update: {
+      event: event.type ?? "unknown",
+      amount: paymentAmountPaise,
+    },
   });
 
   return NextResponse.json({ ok: true });
+}
+
+async function handleRefundEvent(event: CashfreeWebhookEvent): Promise<Response> {
+  const order = event.data?.order;
+  const payment = event.data?.payment;
+  const cashfreeOrderId = order?.cf_order_id
+    ? String(order.cf_order_id)
+    : null;
+
+  logStructured("info", "received refund/chargeback event", {
+    type: event.type,
+    cashfreeOrderId,
+  });
+
+  // Mark the invoice as void if we can find it by cf_order_id.
+  // If no matching invoice exists (e.g. a framework one-time purchase), we
+  // still ack with 200 — Cashfree doesn't need to retry.
+  if (!cashfreeOrderId) {
+    logStructured("warn", "refund event without cf_order_id", {
+      type: event.type,
+    });
+    return NextResponse.json({ ok: true, ignored: true });
+  }
+
+  const invoice = await prisma.invoice.findUnique({
+    where: { cashfreeOrderId },
+  });
+
+  if (!invoice) {
+    logStructured("warn", "refund received for unknown invoice", {
+      type: event.type,
+      cashfreeOrderId,
+    });
+    return NextResponse.json({ ok: true, ignored: true });
+  }
+
+  await prisma.invoice.update({
+    where: { id: invoice.id },
+    data: { status: "void" },
+  });
+
+  try {
+    await writeAudit(null, "billing.payment.refunded", invoice.orgId, {
+      invoiceId: invoice.id,
+      eventType: event.type,
+      cashfreeOrderId,
+    });
+  } catch (auditErr) {
+    console.error("[cashfree-webhook] audit write failed", auditErr);
+  }
+
+  logStructured("info", "invoice voided due to refund/chargeback", {
+    invoiceId: invoice.id,
+    orgId: invoice.orgId,
+    type: event.type,
+  });
+
+  return NextResponse.json({ ok: true, voided: invoice.id });
 }
 
 function verifyCashfreeWebhook(headers: Headers, rawBody: string): boolean {
@@ -240,6 +396,21 @@ function verifyCashfreeWebhook(headers: Headers, rawBody: string): boolean {
     const signature = headers.get(candidate.signature);
     const timestamp = headers.get(candidate.timestamp);
     if (!signature || !timestamp) continue;
+
+    // Reject timestamps that are too old (or malformed) to prevent replay attacks.
+    // Cashfree allows a small tolerance window; we accept ±5 minutes.
+    const eventTime = new Date(timestamp).getTime();
+    const now = Date.now();
+    if (
+      !Number.isFinite(eventTime) ||
+      Math.abs(now - eventTime) > 5 * 60 * 1000
+    ) {
+      logStructured("warn", "webhook timestamp out of range", {
+        timestamp,
+        deltaMs: Math.abs(now - eventTime),
+      });
+      continue;
+    }
 
     if (
       candidate.format === "official" &&
@@ -296,10 +467,10 @@ function isSuccessEvent(event: CashfreeWebhookEvent): boolean {
 
 function parseReceipt(receipt: string): ParsedReceipt | null {
   const parts = receipt.split("_");
-  if (parts.length < 5) return null;
+  if (parts.length < 4) return null;
 
   if (parts[0] === "sub") {
-    const [, planKey, cycle, , orgId] = parts;
+    const [, planKey, cycle, orgId] = parts;
     if (
       !orgId ||
       !planKey ||
@@ -317,7 +488,7 @@ function parseReceipt(receipt: string): ParsedReceipt | null {
   }
 
   if (parts[0] === "fwk") {
-    const [, frameworkKey, mode, , orgId] = parts;
+    const [, frameworkKey, mode, orgId] = parts;
     if (!orgId || !frameworkKey || (mode !== "trial" && mode !== "buy")) {
       return null;
     }

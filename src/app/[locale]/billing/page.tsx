@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getOrgPlan, type PlanFeatures } from "@/lib/billing";
 import { getTrialInfo } from "@/lib/trial";
 import { getOrgPaymentHistory } from "@/lib/payments/payment-history";
+import { buildInvoiceNumber } from "@/lib/invoices";
 import { Section } from "@/components/ui";
 import { BillingPortal } from "./BillingPortal";
 
@@ -31,6 +32,16 @@ export default async function BillingPage() {
 
   const paymentHistory = orgId ? await getOrgPaymentHistory(orgId) : [];
 
+  const invoices = orgId
+    ? await prisma.invoice.findMany({
+        where: { orgId },
+        orderBy: { createdAt: "desc" },
+        include: {
+          subscription: { include: { plan: true } },
+        },
+      })
+    : [];
+
   const paidPlans = plans
     .filter((p) => p.key !== "free" && (p.key as string) !== "consultant")
     .sort((a, b) => {
@@ -40,6 +51,19 @@ export default async function BillingPage() {
     });
 
   const planNames = Object.fromEntries(plans.map((p) => [p.key, p.name]));
+
+  const invoiceRows = invoices.map((inv) => ({
+    id: inv.id,
+    invoiceNumber: buildInvoiceNumber(inv.id, inv.createdAt),
+    status: inv.status,
+    amountPaise: inv.amountPaise,
+    periodStart: inv.periodStart.toISOString().slice(0, 10),
+    periodEnd: inv.periodEnd.toISOString().slice(0, 10),
+    paidAt: inv.paidAt?.toISOString().slice(0, 10) ?? null,
+    createdAt: inv.createdAt.toISOString().slice(0, 10),
+    planName:
+      inv.subscription?.plan?.name ?? inv.planKey ?? "—",
+  }));
 
   return (
     <Section>
@@ -73,6 +97,7 @@ export default async function BillingPage() {
           ...p,
           planName: (p.planKey && planNames[p.planKey]) || p.planKey || "—",
         }))}
+        invoices={invoiceRows}
       />
     </Section>
   );

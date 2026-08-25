@@ -1,5 +1,7 @@
 "use client";
 
+import { resolveCheckoutMode } from "./cashfree-mode";
+
 declare global {
   interface Window {
     Cashfree?: (opts: { mode: "sandbox" | "production" }) => {
@@ -13,23 +15,65 @@ declare global {
 
 function loadScript(id: string, src: string): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
+
   const existing = document.getElementById(id) as HTMLScriptElement | null;
+
   if (existing) {
     if (window.Cashfree) return Promise.resolve(true);
     return new Promise((resolve) => {
-      existing.addEventListener("load", () => resolve(true), { once: true });
-      existing.addEventListener("error", () => resolve(false), { once: true });
+      const onDone = (_evt: Event) => {
+        existing.removeEventListener("load", onDone as EventListener);
+        existing.removeEventListener("error", onDone as EventListener);
+        resolve(existing.dataset.cfLoaded === "true");
+      };
+      existing.addEventListener("load", onDone, { once: true });
+      existing.addEventListener("error", onDone, { once: true });
+      // If load/error already fired before we attached listeners, resolve
+      // from the current state rather than leaving the promise hanging.
+      if (existing.dataset.cfLoaded === "true") resolve(true);
+      else if (existing.dataset.cfLoaded === "false") resolve(false);
     });
   }
+
   return new Promise((resolve) => {
     const script = document.createElement("script");
     script.id = id;
     script.src = src;
     script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
+    script.onload = () => {
+      script.dataset.cfLoaded = "true";
+      resolve(true);
+    };
+    script.onerror = () => {
+      script.dataset.cfLoaded = "false";
+      resolve(false);
+    };
     document.body.appendChild(script);
   });
+}
+
+const SDK_URLS = [
+  "https://sdk.cashfree.com/js/v3/cashfree.js",
+  "https://sdk.cashfree.com/js/v1/cashfree.js",
+];
+
+async function loadWithRetry(
+  id: string,
+  url: string,
+  attempts = 2,
+): Promise<boolean> {
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const loaded = await loadScript(id, url);
+      if (loaded) return true;
+    } catch {
+      // loadScript itself does not throw, but guard anyway
+    }
+    if (i < attempts - 1) {
+      await new Promise((r) => setTimeout(r, 500 * 2 ** i));
+    }
+  }
+  return false;
 }
 
 export async function triggerCashfreeCheckout(opts: {
@@ -40,23 +84,24 @@ export async function triggerCashfreeCheckout(opts: {
     throw new Error("Missing Cashfree payment session");
   }
 
-  const isDev =
-    process.env.NODE_ENV === "development" ||
-    (typeof window !== "undefined" &&
-      (window.location.hostname === "localhost" ||
-        window.location.hostname === "127.0.0.1"));
+  const mode = resolveCheckoutMode();
 
-  const isTestKey = process.env.NEXT_PUBLIC_CASHFREE_APP_ID?.startsWith("TEST");
+  let sdkLoaded = false;
+  for (const url of SDK_URLS) {
+    sdkLoaded = await loadWithRetry("cashfree-js-sdk", url);
+    if (sdkLoaded) break;
+  }
 
-  const mode = isTestKey || isDev ? "sandbox" : "production";
+  if (!sdkLoaded) {
+    throw new Error(
+      "Cashfree checkout script could not be downloaded — please check your network connection and try again.",
+    );
+  }
 
-  const loaded = await loadScript(
-    "cashfree-js-sdk",
-    "https://sdk.cashfree.com/js/v3/cashfree.js",
-  );
-
-  if (!loaded || !window.Cashfree) {
-    throw new Error("Cashfree checkout script could not be loaded");
+  if (!window.Cashfree) {
+    throw new Error(
+      "Cashfree SDK loaded from CDN but window.Cashfree is undefined. The SDK version may be incompatible.",
+    );
   }
 
   const cf = window.Cashfree({ mode });

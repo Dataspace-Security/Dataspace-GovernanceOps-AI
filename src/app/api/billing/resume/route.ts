@@ -49,7 +49,7 @@ export async function POST() {
 
   const cycle = sub.billingCycle === "annual" ? "annual" : "monthly";
 
-  await activateSubscription(user.orgId, sub.planKey, cycle, "resume");
+  await activateSubscription(user.orgId, sub.planKey, cycle, "cashfree");
 
   await writeAudit(user.id, "billing.resumed", user.orgId, {
     planKey: sub.planKey,

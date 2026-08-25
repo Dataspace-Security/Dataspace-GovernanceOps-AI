@@ -28,7 +28,7 @@ function parseNotes(notes: unknown): PaymentEventNotes {
   return notes as PaymentEventNotes;
 }
 
-/** Load payment events for an org (metadata lives in `notes` until DB migration runs). */
+/** Load payment events for an org. */
 export async function getOrgPaymentHistory(
   orgId: string,
 ): Promise<PaymentHistoryRow[]> {

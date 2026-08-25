@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/session";
+import { requireRole, ForbiddenError } from "@/lib/session";
 import { writeAudit } from "@/lib/audit";
+import { TRIAL_DURATION_MS } from "@/lib/billing-constants";
 
 /**
  * POST /api/billing/start-trial
@@ -11,7 +12,15 @@ import { writeAudit } from "@/lib/audit";
  * Only available when the org is on the Free plan (not already paying/trialing).
  */
 export async function POST() {
-  const user = await requireRole("ADMIN");
+  let user;
+  try {
+    user = await requireRole("ADMIN");
+  } catch (e) {
+    if (e instanceof ForbiddenError) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    throw e;
+  }
   if (!user.orgId) {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });
   }
@@ -43,9 +52,9 @@ export async function POST() {
     );
   }
 
-  // Switch to professional trial for 15 days.
+  // Switch to professional trial for TRIAL_DURATION_MS (15 days by default).
   const now = new Date();
-  const trialEndsAt = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
+  const trialEndsAt = new Date(now.getTime() + TRIAL_DURATION_MS);
 
   await prisma.subscription.update({
     where: { orgId: user.orgId },

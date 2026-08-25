@@ -59,39 +59,54 @@ export function createCashfreeAdapter(): ProviderAdapter {
       }
 
       const orderId = input.receipt;
-      const returnUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/billing?cf_status=success&order_id={order_id}`;
+      const returnUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/billing?cf_status=success&order_id=${orderId}`;
       const notifyUrl = resolveCashfreeWebhookUrl();
 
       // Use the standard Orders API (enabled by default for all accounts).
       // Docs: https://docs.cashfree.com/reference/pgcreateorder
-      const res = await fetch(`${CASHFREE_BASE}/pg/orders`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-version": "2023-08-01",
-          ...cashfreeAuthHeaders(),
-        },
-        body: JSON.stringify({
-          order_id: orderId,
-          order_amount: parseFloat(amountInRupees),
-          order_currency: input.currency ?? "INR",
-          order_note: input.receipt,
-          customer_details: {
-            customer_id: input.customer?.id ?? "unknown",
-            customer_name: input.customer?.name ?? "Customer",
-            customer_email: input.customer?.email ?? "",
-            customer_phone: customerPhone,
+      let res: Response;
+      try {
+        res = await fetch(`${CASHFREE_BASE}/pg/orders`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-version": "2023-08-01",
+            ...cashfreeAuthHeaders(),
           },
-          order_meta: {
-            return_url: returnUrl,
-            notify_url: notifyUrl,
-            payment_methods: "cc,dc,upi,nb,app",
-          },
-          order_expiry_time: new Date(
-            Date.now() + 24 * 60 * 60 * 1000,
-          ).toISOString(),
-        }),
-      });
+          body: JSON.stringify({
+            order_id: orderId,
+            order_amount: parseFloat(amountInRupees),
+            order_currency: input.currency ?? "INR",
+            order_note: input.receipt,
+            customer_details: {
+              customer_id: input.customer?.id ?? "unknown",
+              customer_name: input.customer?.name ?? "Customer",
+              customer_email: input.customer?.email ?? "",
+              customer_phone: customerPhone,
+            },
+            order_meta: {
+              return_url: returnUrl,
+              notify_url: notifyUrl,
+              payment_methods: "cc,dc,upi,nb,app",
+            },
+            order_expiry_time: new Date(
+              Date.now() + 24 * 60 * 60 * 1000,
+            ).toISOString(),
+          }),
+          signal: AbortSignal.timeout(10_000),
+        });
+      } catch (fetchErr: unknown) {
+        const errMessage =
+          fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+        const isAbort =
+          fetchErr instanceof Error &&
+          (fetchErr.name === "AbortError" || fetchErr.name === "TimeoutError");
+        throw new Error(
+          isAbort
+            ? `Cashfree order creation timed out after 10s: ${errMessage}`
+            : `Cashfree order creation network error: ${errMessage}`,
+        );
+      }
 
       if (!res.ok) {
         const err = await res.text();
@@ -172,7 +187,9 @@ function resolveCashfreeBaseUrl(): string {
   }
 
   const isSandbox =
-    appId?.startsWith("TEST") || secretKey?.startsWith("cfsk_ma_test_");
+    appId?.startsWith("TEST") ||
+    secretKey?.startsWith("cfsk_ma_test_") ||
+    secretKey?.startsWith("cfsk_test_");
   return isSandbox
     ? "https://sandbox.cashfree.com"
     : "https://api.cashfree.com";

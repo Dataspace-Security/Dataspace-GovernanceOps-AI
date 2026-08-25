@@ -107,6 +107,7 @@ model User {
   themePref            String        @default("light")
   layoutPref           String        @default("cards")
   emailVerified        DateTime?
+  image                String?
   consentAt            DateTime?
   termsAcceptedAt      DateTime?
   failedLoginCount     Int           @default(0)
@@ -420,13 +421,15 @@ model Subscription {
   compExpiresAt          DateTime?
   razorpaySubscriptionId String?            @unique
   // Payment provider for this subscription
-  provider               String?            @default("razorpay")
+  provider               String?            @default("cashfree")
   createdAt              DateTime           @default(now())
+  invoices               Invoice[]
 }
 
 // ── Payments ──────────────────────────────────────────────
 model PaymentEvent {
   id         String   @id @default(cuid())
+  orgId      String
   order_id   String?
   payment_id String   @unique
   event      String
@@ -434,8 +437,34 @@ model PaymentEvent {
   notes      Json?
   createdAt  DateTime @default(now())
 
+  @@index([orgId, createdAt])
   @@index([payment_id])
   @@index([createdAt])
+}
+
+model Invoice {
+  id                String        @id @default(cuid())
+  orgId             String
+  subscriptionId    String?
+  subscription      Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  planKey           PlanKey
+  billingCycle      BillingCycle
+  status            String        @default("draft") // draft | issued | paid | void
+  amountPaise       Int
+  currency          String        @default("INR")
+  periodStart       DateTime
+  periodEnd         DateTime
+  paidAt            DateTime?
+  cashfreeOrderId   String?       @unique
+  cashfreePaymentId String?       @unique
+  pdfStorageKey     String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([orgId, createdAt])
+  @@index([subscriptionId])
+  @@index([status])
+  @@unique([subscriptionId, periodStart, periodEnd])
 }
 
 // ── Universal Control Library + Framework Engine ─────────────
@@ -2060,25 +2089,25 @@ model IsoControlEvidence {
 
 // Risk register → treatment (clause 6.1). Drives which Annex A controls apply.
 model IsoRiskItem {
-  id           String    @id @default(cuid())
-  orgId        String
-  title        String
-  asset        String?
-  likelihood   Int // 1..5
-  impact       Int // 1..5
-  treatment    String    @default("mitigate") // mitigate | accept | transfer | avoid
-  controlCodes String[] // Annex A controls selected to treat it
-  ownerRole    String?
-  status       String    @default("open") // open | treated | accepted | closed
-  reviewDate   DateTime?
+  id                 String    @id @default(cuid())
+  orgId              String
+  title              String
+  asset              String?
+  likelihood         Int // 1..5
+  impact             Int // 1..5
+  treatment          String    @default("mitigate") // mitigate | accept | transfer | avoid
+  controlCodes       String[] // Annex A controls selected to treat it
+  ownerRole          String?
+  status             String    @default("open") // open | treated | accepted | closed
+  reviewDate         DateTime?
   // Residual risk after treatment (clause 6.1.2 / 8.3) + the risk owner's
   // acceptance of that residual (clause 6.1.3 f). acceptedBy is set server-side.
   residualLikelihood Int? // 1..5
   residualImpact     Int? // 1..5
   acceptedBy         String?
   acceptedAt         DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   @@index([orgId])
 }
@@ -2150,23 +2179,23 @@ model IsoAsset {
 // relationships, addressing security within agreements, ICT supply chain,
 // monitoring & review of supplier services, managing change to supplier services).
 model IsoSupplier {
-  id             String    @id @default(cuid())
-  orgId          String
-  name           String
-  service        String? // what they provide
-  tier           String    @default("medium") // critical | high | medium | low (criticality 5.19)
-  dataAccess     String    @default("none") // none | internal | confidential | restricted (sensitivity accessed)
-  ownerRole      String? // internal relationship owner
+  id               String    @id @default(cuid())
+  orgId            String
+  name             String
+  service          String? // what they provide
+  tier             String    @default("medium") // critical | high | medium | low (criticality 5.19)
+  dataAccess       String    @default("none") // none | internal | confidential | restricted (sensitivity accessed)
+  ownerRole        String? // internal relationship owner
   // 5.20 — security addressed within the supplier agreement
-  agreementInPlace Boolean @default(false)
+  agreementInPlace Boolean   @default(false)
   // 5.22 — supplier services monitored & reviewed
-  lastReviewedAt DateTime?
-  reviewCadence  String    @default("annual") // none | quarterly | semiannual | annual
-  controlCodes   String[] // Annex A controls relevant to this supplier
-  status         String    @default("active") // active | offboarding | terminated
-  notes          String?   @db.Text
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  lastReviewedAt   DateTime?
+  reviewCadence    String    @default("annual") // none | quarterly | semiannual | annual
+  controlCodes     String[] // Annex A controls relevant to this supplier
+  status           String    @default("active") // active | offboarding | terminated
+  notes            String?   @db.Text
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   @@index([orgId])
 }
@@ -2275,14 +2304,14 @@ model IsoMeasure {
 // time. Enables an effectiveness trend (sparkline) rather than just the latest
 // value. measuredAt is stamped server-side; value is free text to allow units.
 model IsoMeasurement {
-  id         String   @id @default(cuid())
+  id         String     @id @default(cuid())
   orgId      String
   measureId  String
   measure    IsoMeasure @relation(fields: [measureId], references: [id], onDelete: Cascade)
   value      String // recorded result (free text to allow units, e.g. "1.8%")
-  measuredAt DateTime @default(now()) // stamped server-side
-  note       String?  @db.Text
-  createdAt  DateTime @default(now())
+  measuredAt DateTime   @default(now()) // stamped server-side
+  note       String?    @db.Text
+  createdAt  DateTime   @default(now())
 
   @@index([orgId])
   @@index([measureId])
@@ -2315,19 +2344,19 @@ model IsoPolicyDocument {
 // assignable, due-dated tasks seeded from SoA gaps, Stage 1/2 readiness blockers
 // and open nonconformities, tracked on a kanban. Folded into the audit pack.
 model IsoRemediationTask {
-  id         String    @id @default(cuid())
-  orgId      String
-  title      String
-  detail     String?   @db.Text
-  source     String    @default("manual") // manual | soa_gap | stage1 | stage2 | nonconformity
-  sourceRef  String? // control code / gate key / finding id that seeded this task
+  id          String    @id @default(cuid())
+  orgId       String
+  title       String
+  detail      String?   @db.Text
+  source      String    @default("manual") // manual | soa_gap | stage1 | stage2 | nonconformity
+  sourceRef   String? // control code / gate key / finding id that seeded this task
   controlCode String? // related Annex A control, when applicable
-  ownerRole  String?
-  priority   String    @default("medium") // low | medium | high
-  status     String    @default("todo") // todo | in_progress | done
-  dueDate    DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  ownerRole   String?
+  priority    String    @default("medium") // low | medium | high
+  status      String    @default("todo") // todo | in_progress | done
+  dueDate     DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@unique([orgId, source, sourceRef])
   @@index([orgId])
@@ -2385,19 +2414,19 @@ model IsoCompetence {
 // by whom, through which channel and how often. A communication recorded later
 // than one cadence ago is overdue.
 model IsoCommunication {
-  id                String    @id @default(cuid())
-  orgId             String
-  topic             String // what is communicated (7.4 a)
-  direction         String    @default("internal") // internal | external | both (7.4)
-  audience          String? // with whom to communicate (7.4 c)
-  channel           String? // how to communicate: email, intranet, town-hall… (7.4 d)
-  cadence           String    @default("quarterly") // continuous | weekly | monthly | quarterly | annual | event_driven | adhoc (7.4 b)
-  ownerRole         String? // who communicates (7.4 c)
+  id                 String    @id @default(cuid())
+  orgId              String
+  topic              String // what is communicated (7.4 a)
+  direction          String    @default("internal") // internal | external | both (7.4)
+  audience           String? // with whom to communicate (7.4 c)
+  channel            String? // how to communicate: email, intranet, town-hall… (7.4 d)
+  cadence            String    @default("quarterly") // continuous | weekly | monthly | quarterly | annual | event_driven | adhoc (7.4 b)
+  ownerRole          String? // who communicates (7.4 c)
   lastCommunicatedAt DateTime? // stamped server-side when a communication is logged
-  controlCodes      String[] // Annex A controls this communication supports
-  status            String    @default("active") // active | retired
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  controlCodes       String[] // Annex A controls this communication supports
+  status             String    @default("active") // active | retired
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   @@index([orgId])
 }
@@ -2557,20 +2586,20 @@ model IsoTrustShare {
 // lifecycle (proposed → assessed → approved → implemented), so change control is
 // auditable.
 model IsoChange {
-  id             String    @id @default(cuid())
-  orgId          String
-  title          String // the planned change, e.g. "Migrate email to M365"
-  description    String    @db.Text // what is changing
-  reason         String? // the driver for the change
-  impact         String?   @db.Text // impact assessment on the ISMS (risk/controls/scope)
-  changeType     String    @default("process") // scope | policy | control | process | technology | organizational | other
-  ownerRole      String? // who is accountable for the change
-  status         String    @default("proposed") // proposed | assessed | approved | implemented | rejected
-  controlCodes   String[] // Annex A controls affected by the change
-  targetDate     DateTime? // when the change is planned to take effect
-  implementedAt  DateTime? // when the change was completed
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  id            String    @id @default(cuid())
+  orgId         String
+  title         String // the planned change, e.g. "Migrate email to M365"
+  description   String    @db.Text // what is changing
+  reason        String? // the driver for the change
+  impact        String?   @db.Text // impact assessment on the ISMS (risk/controls/scope)
+  changeType    String    @default("process") // scope | policy | control | process | technology | organizational | other
+  ownerRole     String? // who is accountable for the change
+  status        String    @default("proposed") // proposed | assessed | approved | implemented | rejected
+  controlCodes  String[] // Annex A controls affected by the change
+  targetDate    DateTime? // when the change is planned to take effect
+  implementedAt DateTime? // when the change was completed
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   @@index([orgId])
 }
@@ -2987,24 +3016,24 @@ enum CrossBorderApprovalStatus {
 /// A record of a cross-border transfer of personal data (§16) — destination,
 /// recipient, categories and the legal basis/safeguards relied on.
 model CrossBorderTransfer {
-  id             String            @id @default(cuid())
+  id             String                    @id @default(cuid())
   orgId          String
   destination    String // destination country / territory
   recipient      String? // receiving entity
   purpose        String?
   dataCategories String[]
   basis          String? // contract | intra-group | adequacy | consent | other
-  safeguards     String?           @db.Text
-  status         CrossBorderStatus @default(active)
-  notes          String?           @db.Text
+  safeguards     String?                   @db.Text
+  status         CrossBorderStatus         @default(active)
+  notes          String?                   @db.Text
   // S47-3: transfer-impact assessment + approval gate.
   approval       CrossBorderApprovalStatus @default(draft)
-  riskAssessment String?           @db.Text
+  riskAssessment String?                   @db.Text
   decidedBy      String? // user id/email who approved/rejected
   decidedAt      DateTime?
-  decisionNote   String?           @db.Text
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  decisionNote   String?                   @db.Text
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
 
   @@index([orgId])
 }

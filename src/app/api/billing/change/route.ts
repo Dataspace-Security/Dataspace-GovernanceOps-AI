@@ -1,17 +1,16 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole, ForbiddenError } from "@/lib/session";
-import { activateSubscription, getOrgPlan, planChangeBlockedReason } from "@/lib/billing";
+import {
+  activateSubscription,
+  classifyPlanChange,
+  planChangeBlockedReason,
+} from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 
 const schema = z.object({
-  planKey: z.enum([
-    "free",
-    "starter",
-    "professional",
-    "enterprise",
-  ]),
+  planKey: z.enum(["free", "starter", "professional", "enterprise"]),
 });
 
 /** Upgrade / downgrade the org's plan (keeps the current billing cycle). */
@@ -33,14 +32,34 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request" }, { status: 422 });
   }
 
-  const current = await getOrgPlan(user.orgId);
+  const current = await prisma.subscription.findUnique({
+    where: { orgId: user.orgId },
+    include: { plan: true },
+  });
+  if (!current) {
+    return NextResponse.json({ error: "No subscription" }, { status: 400 });
+  }
+
+  const currentPlanKey = current.planKey;
   const blocked = planChangeBlockedReason(
-    current.key,
+    currentPlanKey,
     parsed.data.planKey,
     current.billingCycle,
   );
   if (blocked) {
     return NextResponse.json({ error: blocked }, { status: 422 });
+  }
+
+  // Upgrades must go through the payment checkout flow
+  // (/api/billing/subscribe) so the payer completes payment before
+  // the higher-tier plan is activated. Downgrades are applied here
+  // immediately and take effect at the next billing cycle.
+  const changeKind = classifyPlanChange(currentPlanKey, parsed.data.planKey);
+  if (changeKind === "upgrade") {
+    return NextResponse.json(
+      { error: "Upgrades require payment. Use the plan selection above to complete checkout." },
+      { status: 422 },
+    );
   }
 
   const cycle = (current.billingCycle as "monthly" | "annual") ?? "monthly";
@@ -58,7 +77,7 @@ export async function POST(req: Request) {
     });
   }
   await writeAudit(user.id, "billing.change", user.orgId, {
-    from: current.key,
+    from: currentPlanKey,
     to: parsed.data.planKey,
   });
   return NextResponse.json({

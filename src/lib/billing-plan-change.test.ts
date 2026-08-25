@@ -20,12 +20,11 @@ describe("plan change rules", () => {
     expect(planChangeBlockedReason("starter", "professional")).toBeNull();
   });
 
-  it("blocks downgrades", () => {
+  it("allows downgrades (processed immediately, takes effect next cycle)", () => {
     expect(classifyPlanChange("enterprise", "professional")).toBe("downgrade");
     expect(classifyPlanChange("professional", "starter")).toBe("downgrade");
-    expect(planChangeBlockedReason("enterprise", "starter")).toMatch(
-      /Downgrades are not available/,
-    );
+    expect(planChangeBlockedReason("enterprise", "starter")).toBeNull();
+    expect(planChangeBlockedReason("professional", "free")).toBeNull();
   });
 
   it("blocks same plan on a different billing cycle", () => {

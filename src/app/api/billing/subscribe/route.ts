@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/session";
+import { requireRole, ForbiddenError } from "@/lib/session";
 import {
   activateSubscription,
   getOrgPlan,
@@ -28,7 +28,15 @@ const schema = z.object({
  */
 
 export async function POST(req: Request) {
-  const user = await requireRole("ADMIN");
+  let user;
+  try {
+    user = await requireRole("ADMIN");
+  } catch (e) {
+    if (e instanceof ForbiddenError) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    throw e;
+  }
   if (!user.orgId) {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });
   }
@@ -70,11 +78,12 @@ export async function POST(req: Request) {
 
   // When provider is configured and the plan is paid, create an order.
   if (isAvailable && price > 0) {
-    // Cashfree link_id max 50 chars. Format: sub_<plan>_<cycle>_<ts>_<last4>
-    const ts = Date.now().toString(36).slice(-4);
-    const shortOrg = user.orgId.slice(-4);
+    // Cashfree order_id must be unique per request (max 50 chars).
+    // Format: sub_<plan>_<cycle>_<orgIdShort>_<unix_seconds>
     const shortCycle = billingCycle === "annual" ? "yr" : "mo";
-    const receipt = `sub_${planKey}_${shortCycle}_${ts}_${shortOrg}`;
+    const uniqueId = Date.now().toString(36).slice(-4);
+    const orgShort = user.orgId.slice(-8);
+    const receipt = `sub_${planKey}_${shortCycle}_${orgShort}_${uniqueId}`;
     const adapter = await getProvider(providerKey);
 
     // Look up billing contact for the order's customer details.

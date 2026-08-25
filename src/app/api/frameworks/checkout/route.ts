@@ -77,7 +77,11 @@ export async function POST(req: Request) {
       );
     }
 
-    const receipt = `fwk_${frameworkKey}_${mode}_${Date.now()}_${user.orgId}`;
+    // Cashfree order_id must be unique per request (max 50 chars).
+    // Format: fwk_<key>_<mode>_<orgIdShort>_<unix_seconds>
+    const uniqueId = Date.now().toString(36).slice(-4);
+    const orgShort = user.orgId.slice(-8);
+    const receipt = `fwk_${frameworkKey}_${mode}_${orgShort}_${uniqueId}`;
     let order;
     try {
       order = await adapter.createOrder({

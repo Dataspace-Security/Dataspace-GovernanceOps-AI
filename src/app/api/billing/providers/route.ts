@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireRole, ForbiddenError } from "@/lib/session";
 import { getActiveProvider, getAvailableProviders } from "@/lib/payments";
 
 /**
@@ -8,6 +9,15 @@ import { getActiveProvider, getAvailableProviders } from "@/lib/payments";
  * their enabled/disabled status.
  */
 export async function GET() {
+  let user;
+  try {
+    user = await requireRole("MEMBER");
+  } catch (e) {
+    if (e instanceof ForbiddenError) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    throw e;
+  }
   const providers = getAvailableProviders();
   const active = getActiveProvider();
 
