@@ -194,7 +194,10 @@ export function ControlAnswers({
         headers: csrfHeaders(),
         body: fd,
       });
-      if (!r.ok) throw new Error("Could not attach evidence");
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        throw new Error(data.error ?? `Upload failed (${r.status})`);
+      }
       toast.success("Evidence attached");
       await reload();
       after();

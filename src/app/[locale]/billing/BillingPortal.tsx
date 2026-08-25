@@ -62,7 +62,6 @@ type TrialInfoVM = {
   expired: boolean;
 };
 
-
 function featureList(f: PlanFeatures): string[] {
   const out: string[] = [];
   out.push(
@@ -101,7 +100,7 @@ function loadScript(id: string, src: string): Promise<boolean> {
 function CurrentRibbon() {
   return (
     <div
-      className="pointer-events-none absolute top-5 -right-10 z-10 w-36 rotate-45 bg-primary py-1 text-center text-[10px] font-bold tracking-wider text-primary-foreground shadow-sm"
+      className="bg-primary text-primary-foreground pointer-events-none absolute top-5 -right-10 z-10 w-36 rotate-45 py-1 text-center text-[10px] font-bold tracking-wider shadow-sm"
       aria-hidden
     >
       CURRENT
@@ -157,7 +156,8 @@ export function BillingPortal({
         const data = await res.json().catch(() => ({}));
         if (
           res.status === 422 &&
-          (data.error?.toLowerCase().includes("phone") || data.code === "PHONE_REQUIRED")
+          (data.error?.toLowerCase().includes("phone") ||
+            data.code === "PHONE_REQUIRED")
         ) {
           setPendingPlanKey(planKey);
           setShowPhoneDialog(true);
@@ -186,7 +186,6 @@ export function BillingPortal({
     }
   }
 
-
   const onPaidPlan =
     current &&
     current.key !== "free" &&
@@ -198,6 +197,30 @@ export function BillingPortal({
   async function cancelSubscription() {
     if (!current || current.key === "free") return;
     setShowCancelConfirm(true);
+  }
+
+  async function resumeSubscription() {
+    if (!current || current.key === "free") return;
+    setBusy("resume");
+    try {
+      const res = await fetch("/api/billing/resume", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? "Failed to resume subscription");
+      }
+      toast.success("Subscription resumed. Your plan is now active.");
+      router.refresh();
+    } catch (e) {
+      toast.error(
+        e instanceof Error ? e.message : "Could not resume subscription.",
+      );
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function confirmCancel() {
@@ -213,10 +236,14 @@ export function BillingPortal({
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? "Failed to cancel subscription");
       }
-      toast.success("Subscription cancelled. You have access until your current period ends.");
+      toast.success(
+        "Subscription cancelled. You have access until your current period ends.",
+      );
       router.refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not cancel subscription.");
+      toast.error(
+        e instanceof Error ? e.message : "Could not cancel subscription.",
+      );
     } finally {
       setBusy(null);
     }
@@ -246,7 +273,9 @@ export function BillingPortal({
       toast.success(`Switched to ${targetCycle} billing.`);
       router.refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not change billing cycle.");
+      toast.error(
+        e instanceof Error ? e.message : "Could not change billing cycle.",
+      );
     } finally {
       setBusy(null);
     }
@@ -290,9 +319,9 @@ export function BillingPortal({
         className={cn(
           "relative flex flex-col overflow-hidden transition-shadow",
           isExactCurrent
-            ? "border-primary shadow-card ring-1 ring-primary/20"
+            ? "border-primary shadow-card ring-primary/20 ring-1"
             : isSamePlanOtherCycle
-              ? "border-primary/40 ring-1 ring-primary/10"
+              ? "border-primary/40 ring-primary/10 ring-1"
               : isDowngrade
                 ? "border-border opacity-75"
                 : "border-border hover:shadow-card",
@@ -379,7 +408,7 @@ export function BillingPortal({
 
       {/* Current plan banner */}
       {onPaidPlan && (
-        <div className="rounded-card border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
+        <div className="rounded-card border-primary/20 bg-primary/5 border px-4 py-3 text-sm">
           Already on <strong>{current?.name}</strong>.{" "}
           <button
             type="button"
@@ -393,13 +422,15 @@ export function BillingPortal({
         </div>
       )}
 
-      {trialInfo?.isTrialing && trialInfo.daysRemaining !== null && trialInfo.daysRemaining > 0 && (
-        <div className="rounded-card border border-primary/30 bg-primary/10 p-4 text-sm">
-          <strong>Free trial:</strong> {trialInfo.daysRemaining} day
-          {trialInfo.daysRemaining === 1 ? "" : "s"} remaining — choose a plan
-          below to keep access.
-        </div>
-      )}
+      {trialInfo?.isTrialing &&
+        trialInfo.daysRemaining !== null &&
+        trialInfo.daysRemaining > 0 && (
+          <div className="rounded-card border-primary/30 bg-primary/10 border p-4 text-sm">
+            <strong>Free trial:</strong> {trialInfo.daysRemaining} day
+            {trialInfo.daysRemaining === 1 ? "" : "s"} remaining — choose a plan
+            below to keep access.
+          </div>
+        )}
       {trialInfo?.expired && (
         <div className="rounded-card border-destructive/30 bg-destructive/10 text-destructive border p-4 text-sm">
           <strong>Trial expired — on Free plan.</strong> Choose a plan below to
@@ -424,11 +455,21 @@ export function BillingPortal({
               </p>
             </div>
             {current.status === "canceled" ? (
-              <Badge variant="warning" className="shrink-0">
-                Canceling
-              </Badge>
+              <>
+                <Badge variant="warning" className="shrink-0">
+                  Cancellation scheduled
+                </Badge>
+                <Button
+                  variant="secondary"
+                  onClick={resumeSubscription}
+                  disabled={busy === "resume"}
+                  className="shrink-0"
+                >
+                  {busy === "resume" ? "Resuming…" : "Resume plan"}
+                </Button>
+              </>
             ) : showCancelConfirm ? (
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex shrink-0 items-center gap-2">
                 <Button
                   size="sm"
                   variant="danger"
@@ -489,23 +530,20 @@ export function BillingPortal({
       )}
 
       {/* Plan cards — Enterprise | Starter | Professional */}
-      <div
-        ref={plansRef}
-        className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3"
-      >
+      <div ref={plansRef} className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {enterprisePlan && renderPlanCard(enterprisePlan)}
         {otherPlans.map((plan) => renderPlanCard(plan))}
       </div>
 
       {/* Trust badges */}
-      <div className="flex flex-wrap items-center justify-center gap-8 pt-2 text-sm text-muted-foreground">
+      <div className="text-muted-foreground flex flex-wrap items-center justify-center gap-8 pt-2 text-sm">
         <span className="inline-flex items-center gap-2">
           <Shield className="text-primary h-4 w-4" aria-hidden />
           Secure &amp; Reliable
         </span>
         <span className="inline-flex items-center gap-2">
-          <Headphones className="text-primary h-4 w-4" aria-hidden />
-          7 Day Support
+          <Headphones className="text-primary h-4 w-4" aria-hidden />7 Day
+          Support
         </span>
         <span className="inline-flex items-center gap-2">
           <CircleCheck className="text-primary h-4 w-4" aria-hidden />
@@ -520,7 +558,7 @@ export function BillingPortal({
             <Receipt className="text-muted-foreground h-5 w-5" />
             <h2 className="text-lg font-bold">Payment history</h2>
           </div>
-          <div className="border-border overflow-x-auto rounded-card border">
+          <div className="border-border rounded-card overflow-x-auto border">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-border border-b">
@@ -535,9 +573,8 @@ export function BillingPortal({
               </thead>
               <tbody>
                 {paymentHistory.map((p) => {
-                  const providerLabel = p.provider === "cashfree"
-                    ? "Cashfree"
-                    : p.provider;
+                  const providerLabel =
+                    p.provider === "cashfree" ? "Cashfree" : p.provider;
                   return (
                     <tr
                       key={p.id}
@@ -551,7 +588,9 @@ export function BillingPortal({
                       </td>
                       <td className="p-3 capitalize">{providerLabel}</td>
                       <td className="p-3 font-medium">{p.planName}</td>
-                      <td className="p-3 capitalize">{p.billingCycle ?? "—"}</td>
+                      <td className="p-3 capitalize">
+                        {p.billingCycle ?? "—"}
+                      </td>
                       <td className="p-3 text-xs whitespace-nowrap">
                         {p.periodStart && p.periodEnd
                           ? `${p.periodStart} → ${p.periodEnd}`
@@ -571,24 +610,25 @@ export function BillingPortal({
       )}
 
       {showPhoneDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-xl bg-card border border-border p-6 shadow-2xl space-y-4">
+        <div className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm duration-200">
+          <div className="bg-card border-border w-full max-w-md space-y-4 rounded-xl border p-6 shadow-2xl">
             <div className="flex items-start gap-3">
-              <div className="p-2.5 rounded-lg bg-primary/10 text-primary shrink-0">
+              <div className="bg-primary/10 text-primary shrink-0 rounded-lg p-2.5">
                 <Phone className="h-5 w-5" />
               </div>
               <div className="space-y-1">
-                <h3 className="text-base font-bold text-foreground">
+                <h3 className="text-foreground text-base font-bold">
                   Phone Number Required
                 </h3>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Cashfree Payment Gateway requires a valid contact number to send SMS payment receipts and transaction updates.
+                <p className="text-muted-foreground text-xs leading-relaxed">
+                  Cashfree Payment Gateway requires a valid contact number to
+                  send SMS payment receipts and transaction updates.
                 </p>
               </div>
             </div>
 
             <div className="space-y-2 pt-2">
-              <label className="text-xs font-semibold text-foreground">
+              <label className="text-foreground text-xs font-semibold">
                 Mobile Phone Number
               </label>
               <input
@@ -597,19 +637,23 @@ export function BillingPortal({
                 value={phoneInput}
                 onChange={(e) => setPhoneInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && phoneInput.trim() && pendingPlanKey) {
+                  if (
+                    e.key === "Enter" &&
+                    phoneInput.trim() &&
+                    pendingPlanKey
+                  ) {
                     choose(pendingPlanKey, phoneInput.trim());
                   }
                 }}
-                className="w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
+                className="border-border bg-background text-foreground focus:ring-primary/50 w-full rounded-lg border px-3.5 py-2.5 text-sm transition-all focus:ring-2 focus:outline-none"
                 autoFocus
               />
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-muted-foreground text-[11px]">
                 Format: +91 9876543210 or 10-digit mobile number
               </p>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+            <div className="border-border flex items-center justify-end gap-2 border-t pt-3">
               <Button
                 variant="outline"
                 size="sm"
@@ -638,4 +682,3 @@ export function BillingPortal({
     </div>
   );
 }
-

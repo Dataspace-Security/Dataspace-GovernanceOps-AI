@@ -64,8 +64,8 @@ const AUTH_ROUTE_PREFIXES = new Set([
 // instead of the double-submit CSRF pattern.
 const CSRF_EXEMPT_API_PREFIXES = [
   "/api/auth/",
-  "/api/billing/webhook",
   "/api/payments/webhook",
+  "/api/payments/webhook/cashfree",
   "/api/cron/",
   "/api/consent-manager/",
 ];

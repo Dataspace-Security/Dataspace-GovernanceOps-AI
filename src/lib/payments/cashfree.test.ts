@@ -9,7 +9,7 @@ describe("createCashfreeAdapter", () => {
   it("returns an adapter with correct metadata", () => {
     const adapter = createCashfreeAdapter();
     expect(adapter.label).toBe("Cashfree");
-    expect(adapter.webhookSignatureHeader).toBe("x-cashfree-signature");
+    expect(adapter.webhookSignatureHeader).toBe("x-webhook-signature");
     expect(adapter.checkoutScriptUrl).toBe(
       "https://sdk.cashfree.com/js/v3/cashfree.js",
     );
@@ -106,7 +106,6 @@ describe("createCashfreeAdapter", () => {
     vi.unstubAllEnvs();
   });
 
-
   it("throws on HTTP error from Cashfree", async () => {
     vi.stubEnv("CASHFREE_APP_ID", APP_ID);
     vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
@@ -147,7 +146,7 @@ describe("createCashfreeAdapter", () => {
 
     const parsed = JSON.parse(payload);
     const timestamp = parsed.timestamp ?? "";
-    const data = `${timestamp}${parsed.data}`;
+    const data = `${timestamp}.${payload}`;
     const expected = crypto
       .createHmac("sha256", SECRET_KEY)
       .update(data)
@@ -199,7 +198,8 @@ describe("createCashfreeAdapter", () => {
         currency: "INR",
         providerKey: "cashfree",
         checkoutData: {
-          linkUrl: "https://sandbox.cashfree.com/pg/orders/sessions/session_123",
+          linkUrl:
+            "https://sandbox.cashfree.com/pg/orders/sessions/session_123",
           paymentSessionId: "session_123",
           orderToken: "order_abc",
         },
@@ -252,6 +252,117 @@ describe("createCashfreeAdapter", () => {
     expect(body.order_meta.notify_url).toBe(
       "http://localhost:3000/api/payments/webhook/cashfree",
     );
+
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("uses an explicit CASHFREE_WEBHOOK_URL when configured", async () => {
+    vi.stubEnv("CASHFREE_APP_ID", APP_ID);
+    vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
+    vi.stubEnv(
+      "CASHFREE_WEBHOOK_URL",
+      "https://governanceops.dataspacesecurity.com/api/payments/webhook/cashfree",
+    );
+    vi.resetModules();
+    const { createCashfreeAdapter } = await import("./cashfree");
+
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          cf_order_id: "cf_link",
+          order_id: "sub_starter_monthly_999",
+          order_amount: 100.0,
+          order_currency: "INR",
+          order_status: "ACTIVE",
+          payment_session_id: "session_xyz",
+        }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const adapter = createCashfreeAdapter();
+    await adapter.createOrder({
+      amount: 10000,
+      receipt: "sub_starter_monthly_999",
+      customer: { phone: "9876543210" },
+    });
+
+    const [, options] = mockFetch.mock.calls[0];
+    const body = JSON.parse(options.body);
+    expect(body.order_meta.notify_url).toBe(
+      "https://governanceops.dataspacesecurity.com/api/payments/webhook/cashfree",
+    );
+
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("ignores a blank CASHFREE_BASE_URL and falls back to the default API base", async () => {
+    vi.stubEnv("CASHFREE_APP_ID", APP_ID);
+    vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
+    vi.stubEnv("CASHFREE_BASE_URL", "");
+    vi.resetModules();
+    const { createCashfreeAdapter } = await import("./cashfree");
+
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          cf_order_id: "cf_link",
+          order_id: "sub_starter_monthly_999",
+          order_amount: 100.0,
+          order_currency: "INR",
+          order_status: "ACTIVE",
+          payment_session_id: "session_xyz",
+        }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const adapter = createCashfreeAdapter();
+    await adapter.createOrder({
+      amount: 10000,
+      receipt: "sub_starter_monthly_999",
+      customer: { phone: "9876543210" },
+    });
+
+    const [url] = mockFetch.mock.calls[0];
+    expect(url).toBe("https://sandbox.cashfree.com/pg/orders");
+
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("normalizes a CASHFREE_BASE_URL that already includes /pg", async () => {
+    vi.stubEnv("CASHFREE_APP_ID", APP_ID);
+    vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
+    vi.stubEnv("CASHFREE_BASE_URL", "https://api.cashfree.com/pg");
+    vi.resetModules();
+    const { createCashfreeAdapter } = await import("./cashfree");
+
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          cf_order_id: "cf_link",
+          order_id: "sub_starter_monthly_999",
+          order_amount: 100.0,
+          order_currency: "INR",
+          order_status: "ACTIVE",
+          payment_session_id: "session_xyz",
+        }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const adapter = createCashfreeAdapter();
+    await adapter.createOrder({
+      amount: 10000,
+      receipt: "sub_starter_monthly_999",
+      customer: { phone: "9876543210" },
+    });
+
+    const [url] = mockFetch.mock.calls[0];
+    expect(url).toBe("https://api.cashfree.com/pg/orders");
 
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();

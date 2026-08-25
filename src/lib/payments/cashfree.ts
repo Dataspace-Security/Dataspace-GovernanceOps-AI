@@ -12,17 +12,18 @@
  */
 
 import crypto from "node:crypto";
-import type { ProviderAdapter, CreateOrderInput, CreateOrderResult } from "./types";
+import type {
+  ProviderAdapter,
+  CreateOrderInput,
+  CreateOrderResult,
+} from "./types";
 import { normalizeCustomerPhone } from "./customer-phone";
 
 const appId = process.env.CASHFREE_APP_ID;
 const secretKey = process.env.CASHFREE_SECRET_KEY;
-
-const CASHFREE_BASE =
-  process.env.CASHFREE_BASE_URL ??
-  (appId?.startsWith("TEST") || secretKey?.startsWith("cfsk_ma_test_")
-    ? "https://sandbox.cashfree.com"
-    : "https://api.cashfree.com");
+const CASHFREE_BASE = resolveCashfreeBaseUrl();
+const DEFAULT_WEBHOOK_URL =
+  "https://governanceops.dataspacesecurity.com/api/payments/webhook/cashfree";
 
 function cashfreeAuthHeaders(): Record<string, string> {
   if (!appId || !secretKey) return {};
@@ -38,12 +39,13 @@ export function createCashfreeAdapter(): ProviderAdapter {
 
     checkoutScriptUrl: "https://sdk.cashfree.com/js/v3/cashfree.js",
 
-    webhookSignatureHeader: "x-cashfree-signature",
+    webhookSignatureHeader: "x-webhook-signature",
 
-    goLiveHint:
-      "Use production CASHFREE_APP_ID and CASHFREE_SECRET_KEY",
+    goLiveHint: "Use production CASHFREE_APP_ID and CASHFREE_SECRET_KEY",
 
-    createOrder: async (input: CreateOrderInput): Promise<CreateOrderResult> => {
+    createOrder: async (
+      input: CreateOrderInput,
+    ): Promise<CreateOrderResult> => {
       if (!appId || !secretKey) {
         throw new Error("Cashfree is not configured");
       }
@@ -58,11 +60,11 @@ export function createCashfreeAdapter(): ProviderAdapter {
 
       const orderId = input.receipt;
       const returnUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/billing?cf_status=success&order_id={order_id}`;
-      const notifyUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/api/payments/webhook/cashfree`;
+      const notifyUrl = resolveCashfreeWebhookUrl();
 
       // Use the standard Orders API (enabled by default for all accounts).
       // Docs: https://docs.cashfree.com/reference/pgcreateorder
-      const res = await fetch(`${CASHFREE_BASE}/pg/v2/orders`, {
+      const res = await fetch(`${CASHFREE_BASE}/pg/orders`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -85,7 +87,9 @@ export function createCashfreeAdapter(): ProviderAdapter {
             notify_url: notifyUrl,
             payment_methods: "cc,dc,upi,nb,app",
           },
-          order_expiry_time: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+          order_expiry_time: new Date(
+            Date.now() + 24 * 60 * 60 * 1000,
+          ).toISOString(),
         }),
       });
 
@@ -127,7 +131,7 @@ export function createCashfreeAdapter(): ProviderAdapter {
       try {
         const payload = JSON.parse(rawBody);
         const timestamp = payload.timestamp ?? "";
-        const data = `${timestamp}${payload.data ?? rawBody}`;
+        const data = `${timestamp}.${rawBody}`;
         const expected = crypto
           .createHmac("sha256", secret)
           .update(data)
@@ -140,7 +144,11 @@ export function createCashfreeAdapter(): ProviderAdapter {
 
     buildCheckoutConfig(
       order: CreateOrderResult,
-      _options: { name: string; description: string; theme?: { color: string } },
+      _options: {
+        name: string;
+        description: string;
+        theme?: { color: string };
+      },
     ): Record<string, unknown> {
       return {
         linkUrl: order.checkoutData.linkUrl,
@@ -156,4 +164,35 @@ function timingSafeEqual(a: string, b: string): boolean {
   const bb = Buffer.from(b);
   if (ba.length !== bb.length) return false;
   return crypto.timingSafeEqual(ba, bb);
+}
+
+function nonEmptyEnv(key: string): string | undefined {
+  const value = process.env[key];
+  return value && value.trim() ? value.trim() : undefined;
+}
+
+function resolveCashfreeBaseUrl(): string {
+  const explicit = nonEmptyEnv("CASHFREE_BASE_URL");
+  if (explicit) {
+    const normalized = explicit.replace(/\/+$/, "");
+    return normalized.endsWith("/pg") ? normalized.slice(0, -3) : normalized;
+  }
+
+  const isSandbox =
+    appId?.startsWith("TEST") || secretKey?.startsWith("cfsk_ma_test_");
+  return isSandbox
+    ? "https://sandbox.cashfree.com"
+    : "https://api.cashfree.com";
+}
+
+function resolveCashfreeWebhookUrl(): string {
+  const explicit = nonEmptyEnv("CASHFREE_WEBHOOK_URL");
+  if (explicit) return explicit;
+
+  const appUrl = nonEmptyEnv("NEXT_PUBLIC_APP_URL");
+  if (appUrl) {
+    return `${appUrl.replace(/\/+$/, "")}/api/payments/webhook/cashfree`;
+  }
+
+  return DEFAULT_WEBHOOK_URL;
 }

@@ -28,9 +28,9 @@ function getSignatureKey(
 export function isS3Configured(): boolean {
   return Boolean(
     process.env.S3_BUCKET &&
-      process.env.S3_ENDPOINT &&
-      process.env.S3_ACCESS_KEY_ID &&
-      process.env.S3_SECRET_ACCESS_KEY,
+    process.env.S3_ENDPOINT &&
+    process.env.S3_ACCESS_KEY_ID &&
+    process.env.S3_SECRET_ACCESS_KEY,
   );
 }
 
@@ -40,7 +40,8 @@ function getS3Config() {
   const region = process.env.S3_REGION ?? "eu2";
   const accessKey = process.env.S3_ACCESS_KEY_ID ?? "";
   const secretKey = process.env.S3_SECRET_ACCESS_KEY ?? "";
-  return { bucket, endpoint, region, accessKey, secretKey };
+  const forcePathStyle = matchesBoolean(process.env.S3_FORCE_PATH_STYLE, true);
+  return { bucket, endpoint, region, accessKey, secretKey, forcePathStyle };
 }
 
 function encodeS3Key(key: string): string {
@@ -57,14 +58,26 @@ async function s3Request(
   contentType?: string,
 ): Promise<Response> {
   const config = getS3Config();
-  if (!config.bucket || !config.endpoint || !config.accessKey || !config.secretKey) {
+  if (
+    !config.bucket ||
+    !config.endpoint ||
+    !config.accessKey ||
+    !config.secretKey
+  ) {
     throw new Error("S3 object storage is not properly configured");
   }
 
   const urlObj = new URL(config.endpoint);
   const encodedKey = encodeS3Key(key);
-  const canonicalUri = `/${config.bucket}/${encodedKey}`;
-  const fullUrl = `${config.endpoint}${canonicalUri}`;
+  const host = config.forcePathStyle
+    ? urlObj.host
+    : `${config.bucket}.${urlObj.host}`;
+  const canonicalUri = config.forcePathStyle
+    ? `/${config.bucket}/${encodedKey}`
+    : `/${encodedKey}`;
+  const fullUrl = config.forcePathStyle
+    ? `${config.endpoint}${canonicalUri}`
+    : `${urlObj.protocol}//${config.bucket}.${urlObj.host}${canonicalUri}`;
 
   const now = new Date();
   const amzDate = now.toISOString().replace(/[:-]/g, "").split(".")[0] + "Z";
@@ -74,7 +87,7 @@ async function s3Request(
 
   // Build headers map
   const headersMap: Record<string, string> = {
-    host: urlObj.host,
+    host,
     "x-amz-content-sha256": payloadHash,
     "x-amz-date": amzDate,
   };
@@ -84,8 +97,9 @@ async function s3Request(
   }
 
   const sortedHeaderKeys = Object.keys(headersMap).sort();
-  const canonicalHeaders =
-    sortedHeaderKeys.map((k) => `${k.toLowerCase()}:${headersMap[k].trim()}\n`).join("");
+  const canonicalHeaders = sortedHeaderKeys
+    .map((k) => `${k.toLowerCase()}:${headersMap[k].trim()}\n`)
+    .join("");
   const signedHeaders = sortedHeaderKeys.map((k) => k.toLowerCase()).join(";");
 
   const canonicalRequest = [
@@ -105,8 +119,15 @@ async function s3Request(
     sha256(canonicalRequest),
   ].join("\n");
 
-  const signingKey = getSignatureKey(config.secretKey, dateStamp, config.region, "s3");
-  const signature = createHmac("sha256", signingKey).update(stringToSign, "utf8").digest("hex");
+  const signingKey = getSignatureKey(
+    config.secretKey,
+    dateStamp,
+    config.region,
+    "s3",
+  );
+  const signature = createHmac("sha256", signingKey)
+    .update(stringToSign, "utf8")
+    .digest("hex");
 
   const authorizationHeader = `AWS4-HMAC-SHA256 Credential=${config.accessKey}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
@@ -122,6 +143,11 @@ async function s3Request(
   });
 
   return response;
+}
+
+function matchesBoolean(value: string | undefined, fallback: boolean): boolean {
+  if (value === undefined || value === "") return fallback;
+  return ["1", "true", "yes", "on"].includes(value.toLowerCase());
 }
 
 export async function putS3Object(
