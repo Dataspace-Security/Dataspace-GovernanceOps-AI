@@ -233,19 +233,19 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
     await prisma.paymentEvent.upsert({
       where: { payment_id: paymentId },
       create: {
+        orgId: parsed.orgId,
         order_id: order.order_id,
         payment_id: paymentId,
         event: event.type ?? "unknown",
         amount: paymentAmountPaise,
         notes: buildPaymentEventNotes({
-          orgId: parsed.orgId,
           provider: "cashfree",
           planKey: parsed.planKey,
           billingCycle: parsed.billingCycle,
           periodStart: new Date().toISOString(),
           periodEnd: getPeriodEnd(parsed.billingCycle).toISOString(),
           method: payment.payment_method ?? undefined,
-        }) as never,
+        }),
       },
       update: {
         event: event.type ?? "unknown",
@@ -310,16 +310,16 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
   await prisma.paymentEvent.upsert({
     where: { payment_id: paymentId },
     create: {
+      orgId: parsed.orgId,
       order_id: order.order_id,
       payment_id: paymentId,
       event: event.type ?? "unknown",
       amount: paymentAmountPaise,
       notes: buildPaymentEventNotes({
-        orgId: parsed.orgId,
         provider: "cashfree",
         frameworkKey: parsed.frameworkKey,
         method: payment.payment_method ?? undefined,
-      }) as never,
+      }),
     },
     update: {
       event: event.type ?? "unknown",
