@@ -57,6 +57,8 @@ type CurrentVM = {
   seats: number;
   currentPeriodEnd: string | null;
   features: PlanFeatures;
+  pendingPlanKey?: string | null;
+  pendingPlanName?: string | null;
 };
 
 type TrialInfoVM = {
@@ -182,6 +184,33 @@ export function BillingPortal({
   async function choose(planKey: string, providedPhone?: string) {
     setBusy(planKey);
     try {
+      // Downgrades go through the change API (no payment — defers to period end).
+      // Upgrades go through subscribe (charges immediately).
+      const selectionKind = classifyPlanSelection(
+        currentPlanKey,
+        current?.billingCycle,
+        planKey,
+        cycle,
+      );
+      if (selectionKind === "downgrade") {
+        const res = await fetch("/api/billing/change", {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json", ...csrfHeaders() },
+          body: JSON.stringify({ planKey }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error ?? "Failed to schedule downgrade");
+        }
+        toast.success(
+          `Downgrade to ${planKey} scheduled. Access continues until ${current?.currentPeriodEnd ? new Date(current.currentPeriodEnd).toLocaleDateString() : "your period ends"}.`,
+        );
+        router.refresh();
+        return;
+      }
+
+      // Upgrade or new plan — charge now.
       const res = await fetch("/api/billing/subscribe", {
         method: "POST",
         credentials: "include",
@@ -341,14 +370,14 @@ export function BillingPortal({
       : isSamePlanOtherCycle
         ? `Active (${currentBillingCycle})`
         : isDowngrade
-          ? "Downgrade"
+          ? "Schedule downgrade"
           : isCustom
             ? "Contact plan"
             : isUpgrade
               ? "Upgrade plan"
               : "Choose plan";
 
-    const canPurchase = !isExactCurrent && !isSamePlanOtherCycle && !isCustom;
+    const canPurchase = !isExactCurrent && !isSamePlanOtherCycle && !isCustom && !isDowngrade;
     const canContactSales = isCustom && isUpgrade;
     const isBlocked = isExactCurrent || isSamePlanOtherCycle;
 
@@ -400,6 +429,11 @@ export function BillingPortal({
           onClick={() => {
             if (isSamePlanOtherCycle) {
               changeBillingCycle(cycle);
+              return;
+            }
+            if (isDowngrade) {
+              // Downgrades are scheduled — no payment, take effect at period end.
+              choose(plan.key);
               return;
             }
             if (canContactSales) {
@@ -477,6 +511,45 @@ export function BillingPortal({
           unlock full access.
         </div>
       )}
+
+      {/* Pending downgrade */}
+      {current?.pendingPlanKey &&
+        current?.pendingPlanName &&
+        current.key !== "free" && (
+          <div className="rounded-card border-amber-500/30 bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-200 border px-4 py-3 text-sm">
+            <span className="font-medium">
+              Downgrade to {current.pendingPlanName} scheduled
+            </span>
+            {" — takes effect on "}
+            {current.currentPeriodEnd
+              ? new Date(current.currentPeriodEnd).toLocaleDateString()
+              : "your next billing date"}
+            {". "}
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  setBusy("cancel-downgrade");
+                  await fetch("/api/billing/change", {
+                    method: "DELETE",
+                    credentials: "include",
+                    headers: { "content-type": "application/json", ...csrfHeaders() },
+                  });
+                  toast.success("Downgrade cancelled.");
+                  router.refresh();
+                } catch {
+                  toast.error("Could not cancel downgrade.");
+                } finally {
+                  setBusy(null);
+                }
+              }}
+              disabled={busy !== null}
+              className="font-medium underline underline-offset-2"
+            >
+              {busy === "cancel-downgrade" ? "Cancelling…" : "Cancel downgrade"}
+            </button>
+          </div>
+        )}
 
       {/* Cancel subscription */}
       {current && current.key !== "free" && (

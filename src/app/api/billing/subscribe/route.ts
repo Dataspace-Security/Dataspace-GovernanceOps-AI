@@ -7,6 +7,7 @@ import {
   getOrgPlan,
   planChangeBlockedReason,
   resolveOrgBillingPhone,
+  planTierRank,
 } from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
 import { getActiveProvider, getAvailableProviders, getProvider } from "@/lib/payments";
@@ -22,10 +23,38 @@ const schema = z.object({
  * POST /api/billing/subscribe
  *
  * Flow:
- * 1. Uses Cashfree payment provider.
- * 2. If Cashfree is enabled and plan price > 0 → create an order via Cashfree.
- * 3. Otherwise (no keys, or plan is free) → dev-activate immediately.
+ * - Downgrades must use /api/billing/change (no payment, scheduled).
+ * - Upgrades / new plans charge immediately. For upgrades mid-cycle, we
+ *   compute proration: only charge for days remaining in the current cycle.
+ * - If Cashfree is enabled and effective price > 0 → create an order.
+ * - Otherwise (no keys, or plan is free) → dev-activate immediately.
  */
+
+function computeProratedPrice(args: {
+  fullPricePaise: number;
+  cycle: "monthly" | "annual";
+  currentPeriodEnd: Date | null;
+  now?: Date;
+}): { amount: number; explanation: string } {
+  const { fullPricePaise, cycle, currentPeriodEnd } = args;
+  const now = args.now ?? new Date();
+  if (!currentPeriodEnd) return { amount: fullPricePaise, explanation: "Full cycle" };
+  const end = new Date(currentPeriodEnd).getTime();
+  if (!Number.isFinite(end) || end <= now.getTime()) {
+    return { amount: fullPricePaise, explanation: "Period ended" };
+  }
+  const periodLengthMs =
+    cycle === "annual" ? 365 * 24 * 60 * 60 * 1000 : 30 * 24 * 60 * 60 * 1000;
+  const remainingMs = end - now.getTime();
+  // floor at 1 day so we never charge nothing or a token amount
+  const daysRemaining = Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
+  const cycleDays = cycle === "annual" ? 365 : 30;
+  const amount = Math.round((fullPricePaise * daysRemaining) / cycleDays);
+  return {
+    amount: Math.max(1, amount),
+    explanation: `Prorated for ${daysRemaining} day${daysRemaining === 1 ? "" : "s"} remaining of ${cycle} cycle`,
+  };
+}
 
 export async function POST(req: Request) {
   let user;
@@ -56,19 +85,60 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unknown plan" }, { status: 404 });
   }
 
-  const currentPlan = await getOrgPlan(user.orgId);
+  const existingSub = await prisma.subscription.findUnique({
+    where: { orgId: user.orgId },
+    include: { plan: true },
+  });
+  const currentPlanKey = existingSub?.planKey ?? "free";
+  const fromRank = planTierRank(currentPlanKey);
+  const toRank = planTierRank(planKey);
+
+  // Force downgrades through /api/billing/change (no payment).
+  if (
+    existingSub &&
+    fromRank > 0 &&
+    toRank > 0 &&
+    toRank < fromRank
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Downgrades must be scheduled (no payment). Use the schedule downgrade button instead.",
+      },
+      { status: 422 },
+    );
+  }
+
   const blocked = planChangeBlockedReason(
-    currentPlan.key,
+    currentPlanKey,
     planKey,
-    currentPlan.billingCycle,
+    existingSub?.billingCycle,
     billingCycle,
   );
   if (blocked) {
     return NextResponse.json({ error: blocked }, { status: 422 });
   }
 
-  const price =
+  const fullPrice =
     billingCycle === "annual" ? plan.priceAnnual : plan.priceMonthly;
+
+  // Apply proration for mid-cycle upgrades.
+  let price = fullPrice;
+  let prorationNote: string | null = null;
+  if (
+    existingSub?.status === "active" &&
+    existingSub.currentPeriodEnd &&
+    fromRank > 0 &&
+    toRank > fromRank
+  ) {
+    const { amount, explanation } = computeProratedPrice({
+      fullPricePaise: fullPrice,
+      cycle: billingCycle,
+      currentPeriodEnd: existingSub.currentPeriodEnd,
+    });
+    price = amount;
+    prorationNote = explanation;
+  }
 
   // Decide which provider to use: request override > active provider.
   const active = getActiveProvider();

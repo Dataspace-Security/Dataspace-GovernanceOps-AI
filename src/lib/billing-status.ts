@@ -24,6 +24,7 @@ export function grantIsActive(
     compExpiresAt?: Date | string | null;
     trialEndsAt?: Date | string | null;
     currentPeriodEnd?: Date | string | null;
+    pendingPlanKey?: string | null;
   },
   now: Date,
 ): boolean {

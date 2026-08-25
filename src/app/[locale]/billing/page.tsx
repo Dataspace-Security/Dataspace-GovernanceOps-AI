@@ -27,38 +27,12 @@ export default async function BillingPage() {
 
   const orgId = user.orgId;
 
-  // ── Current plan ────────────────────────────────────────────────────────────
-  let current: {
-    key: string; name: string; status: string; billingCycle: string | null;
-    seatLimit: number; seats: number; currentPeriodEnd: string | null;
-    features: Record<string, unknown>;
-  } | null = null;
-
-  if (orgId) {
-    try {
-      const plan = await getOrgPlan(orgId);
-      current = {
-        key: plan.key,
-        name: plan.name,
-        status: plan.status,
-        billingCycle: plan.billingCycle,
-        seatLimit: plan.seatLimit,
-        seats: plan.seats,
-        currentPeriodEnd: plan.currentPeriodEnd
-          ? plan.currentPeriodEnd.toISOString().slice(0, 10)
-          : null,
-        features: plan.features,
-      };
-    } catch {
-      // No subscription yet
-    }
-  }
-
-  // ── Plans ───────────────────────────────────────────────────────────────────
+  // ── Plans (load first — needed for pendingPlanName resolution) ─────────────
   let plans: {
     key: string; name: string; priceMonthly: number; priceAnnual: number;
     seatLimit: number; features: Record<string, unknown>;
   }[] = [];
+  let planKeyToName: Record<string, string> = {};
   try {
     const allPlans = await prisma.plan.findMany({
       orderBy: { priceMonthly: "asc" },
@@ -78,8 +52,45 @@ export default async function BillingPage() {
         seatLimit: p.seatLimit,
         features: p.features as Record<string, unknown>,
       }));
+    planKeyToName = Object.fromEntries(allPlans.map((p) => [p.key, p.name]));
   } catch {
     plans = [];
+  }
+
+  // ── Current plan ────────────────────────────────────────────────────────────
+  let current: {
+    key: string; name: string; status: string; billingCycle: string | null;
+    seatLimit: number; seats: number; currentPeriodEnd: string | null;
+    features: Record<string, unknown>;
+    pendingPlanKey: string | null;
+    pendingPlanName: string | null;
+  } | null = null;
+
+  if (orgId) {
+    try {
+      const plan = await getOrgPlan(orgId);
+      const rawSub = await prisma.subscription.findUnique({
+        where: { orgId },
+        select: { pendingPlanKey: true as const },
+      });
+      const pendingPlanKey = rawSub?.pendingPlanKey ?? null;
+      current = {
+        key: plan.key,
+        name: plan.name,
+        status: plan.status,
+        billingCycle: plan.billingCycle,
+        seatLimit: plan.seatLimit,
+        seats: plan.seats,
+        currentPeriodEnd: plan.currentPeriodEnd
+          ? plan.currentPeriodEnd.toISOString().slice(0, 10)
+          : null,
+        features: plan.features,
+        pendingPlanKey,
+        pendingPlanName: pendingPlanKey ? planKeyToName[pendingPlanKey] ?? null : null,
+      };
+    } catch {
+      // No subscription yet
+    }
   }
 
   // ── Trial info ──────────────────────────────────────────────────────────────
