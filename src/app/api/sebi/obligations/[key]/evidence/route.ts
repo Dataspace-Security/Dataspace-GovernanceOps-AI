@@ -31,94 +31,100 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ key: string }> },
 ) {
-  const { user, orgId } = await requireOrg();
-  const { key: obligationKey } = await params;
+  try {
+    const { user, orgId } = await requireOrg();
+    const { key: obligationKey } = await params;
 
-  if (!SEBI_OBLIGATION_KEYS.has(obligationKey)) {
-    return NextResponse.json({ error: "Unknown obligation" }, { status: 404 });
-  }
-  if (!(await hasFrameworkEntitlement(orgId, "sebi_cscrf"))) {
-    return NextResponse.json(
-      { error: "SEBI CSCRF is not part of your plan." },
-      { status: 403 },
-    );
-  }
-
-  const contentType = req.headers.get("content-type") ?? "";
-  let data: {
-    kind: "file" | "link";
-    url?: string;
-    fileName?: string;
-    fileUrl?: string;
-    note?: string;
-  };
-
-  // Ensure a tracking record exists to anchor the evidence.
-  const record = await prisma.sebiObligationRecord.upsert({
-    where: { orgId_obligationKey: { orgId, obligationKey } },
-    update: {},
-    create: { orgId, obligationKey },
-    select: { id: true },
-  });
-
-  if (contentType.includes("multipart/form-data")) {
-    const form = await req.formData().catch(() => null);
-    const file = form?.get("file");
-    if (!form || !(file instanceof File)) {
-      return NextResponse.json({ error: "Invalid file" }, { status: 422 });
+    if (!SEBI_OBLIGATION_KEYS.has(obligationKey)) {
+      return NextResponse.json({ error: "Unknown obligation" }, { status: 404 });
     }
-    if (!isAllowedType(file.name)) {
+    if (!(await hasFrameworkEntitlement(orgId, "sebi_cscrf"))) {
       return NextResponse.json(
-        { error: "Unsupported file type" },
-        { status: 422 },
+        { error: "SEBI CSCRF is not part of your plan." },
+        { status: 403 },
       );
     }
-    if (file.size > MAX_EVIDENCE_BYTES) {
-      return NextResponse.json(
-        { error: "File too large (max 10 MB)" },
-        { status: 422 },
-      );
-    }
-    const bytes = Buffer.from(await file.arrayBuffer());
-    const { key } = await putEvidenceFile(
-      `sebi-obligation/${record.id}`,
-      file.name,
-      bytes,
-    );
-    data = {
-      kind: "file",
-      fileName: file.name,
-      fileUrl: key,
-      note: (form.get("note") as string) || undefined,
+
+    const contentType = req.headers.get("content-type") ?? "";
+    let data: {
+      kind: "file" | "link";
+      url?: string;
+      fileName?: string;
+      fileUrl?: string;
+      note?: string;
     };
-  } else {
-    const parsed = linkSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid request" }, { status: 422 });
+
+    // Ensure a tracking record exists to anchor the evidence.
+    const record = await prisma.sebiObligationRecord.upsert({
+      where: { orgId_obligationKey: { orgId, obligationKey } },
+      update: {},
+      create: { orgId, obligationKey },
+      select: { id: true },
+    });
+
+    if (contentType.includes("multipart/form-data")) {
+      const form = await req.formData().catch(() => null);
+      const file = form?.get("file");
+      if (!form || !(file instanceof File)) {
+        return NextResponse.json({ error: "Invalid file" }, { status: 422 });
+      }
+      if (!isAllowedType(file.name)) {
+        return NextResponse.json(
+          { error: "Unsupported file type" },
+          { status: 422 },
+        );
+      }
+      if (file.size > MAX_EVIDENCE_BYTES) {
+        return NextResponse.json(
+          { error: "File too large (max 10 MB)" },
+          { status: 422 },
+        );
+      }
+      const bytes = Buffer.from(await file.arrayBuffer());
+      const { key } = await putEvidenceFile(
+        `sebi-obligation/${record.id}`,
+        file.name,
+        bytes,
+      );
+      data = {
+        kind: "file",
+        fileName: file.name,
+        fileUrl: key,
+        note: (form.get("note") as string) || undefined,
+      };
+    } else {
+      const parsed = linkSchema.safeParse(await req.json().catch(() => null));
+      if (!parsed.success) {
+        return NextResponse.json({ error: "Invalid request" }, { status: 422 });
+      }
+      data = { kind: "link", url: parsed.data.url, note: parsed.data.note };
     }
-    data = { kind: "link", url: parsed.data.url, note: parsed.data.note };
-  }
 
-  const evidence = await prisma.sebiObligationEvidence.create({
-    data: {
-      recordId: record.id,
+    const evidence = await prisma.sebiObligationEvidence.create({
+      data: {
+        recordId: record.id,
+        kind: data.kind,
+        url: data.url ?? null,
+        fileName: data.fileName ?? null,
+        fileUrl: data.fileUrl ?? null,
+        note: data.note ?? null,
+        status: "uploaded",
+        uploadedBy: user.id,
+      },
+      select: { id: true },
+    });
+
+    await writeAudit(user.id, "sebi.obligation.evidence.add", evidence.id, {
+      orgId,
+      obligationKey,
       kind: data.kind,
-      url: data.url ?? null,
-      fileName: data.fileName ?? null,
-      fileUrl: data.fileUrl ?? null,
-      note: data.note ?? null,
-      status: "uploaded",
-      uploadedBy: user.id,
-    },
-    select: { id: true },
-  });
-
-  await writeAudit(user.id, "sebi.obligation.evidence.add", evidence.id, {
-    orgId,
-    obligationKey,
-    kind: data.kind,
-  });
-  return NextResponse.json({ evidenceId: evidence.id, status: "uploaded" });
+    });
+    return NextResponse.json({ evidenceId: evidence.id, status: "uploaded" });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Upload failed";
+    console.error("[sebi-evidence] POST failed:", message, err);
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }
 
 /** Remove an evidence item from an obligation (tenant-scoped, audited). */
