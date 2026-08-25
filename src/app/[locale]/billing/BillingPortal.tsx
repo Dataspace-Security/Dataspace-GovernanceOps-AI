@@ -20,6 +20,7 @@ import {
   normalizeBillingCycle,
 } from "@/lib/billing-plan-change";
 import { csrfHeaders } from "@/lib/csrf";
+import { triggerCashfreeCheckout } from "@/lib/payments/cashfree-checkout";
 
 type PaymentRow = {
   id: string;
@@ -34,18 +35,6 @@ type PaymentRow = {
   periodStart: string | null;
   periodEnd: string | null;
 };
-
-declare global {
-  interface Window {
-    Cashfree?: (opts: { mode: "sandbox" | "production" }) => {
-      checkout: (opts: {
-        paymentSessionId: string;
-        returnUrl?: string;
-        redirectTarget?: "_self" | "_modal" | "_blank";
-      }) => void;
-    };
-  }
-}
 
 type PlanVM = {
   key: string;
@@ -185,21 +174,10 @@ export function BillingPortal({
         return;
       }
 
-      if (data.checkoutData?.linkUrl) {
-        window.location.href = data.checkoutData.linkUrl;
-        return;
-      }
-
-      const sessionId = data.checkoutData?.paymentSessionId;
-      if (!sessionId) {
-        toast.error("Could not open Cashfree checkout — missing session.");
-        return;
-      }
-      await loadScript("cashfree-sdk", "https://sdk.cashfree.com/js/v1/cashfree.js");
-      const cf = window.Cashfree?.({ mode: "sandbox" });
-      cf?.checkout({
-        paymentSessionId: sessionId,
-        redirectTarget: "_modal",
+      await triggerCashfreeCheckout({
+        paymentSessionId: data.checkoutData?.paymentSessionId,
+        linkUrl: data.checkoutData?.linkUrl,
+        redirectTarget: "_self",
       });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not change plan.");

@@ -36,12 +36,12 @@ export function createCashfreeAdapter(): ProviderAdapter {
   return {
     label: "Cashfree",
 
-    checkoutScriptUrl: null, // Uses redirect to hosted checkout page
+    checkoutScriptUrl: "https://sdk.cashfree.com/js/v3/cashfree.js",
 
     webhookSignatureHeader: "x-cashfree-signature",
 
     goLiveHint:
-      "Use production CASHFREE_APP_ID/CASHFREE_SECRET_KEY and set CASHFREE_WEBHOOK_SECRET",
+      "Use production CASHFREE_APP_ID and CASHFREE_SECRET_KEY",
 
     createOrder: async (input: CreateOrderInput): Promise<CreateOrderResult> => {
       if (!appId || !secretKey) {
@@ -49,79 +49,80 @@ export function createCashfreeAdapter(): ProviderAdapter {
       }
 
       const amountInRupees = (input.amount / 100).toFixed(2);
-      const customerPhone =
-        normalizeCustomerPhone(input.customer?.phone) ??
-        normalizeCustomerPhone(process.env.CASHFREE_DEFAULT_CUSTOMER_PHONE);
+      const customerPhone = normalizeCustomerPhone(input.customer?.phone);
       if (!customerPhone) {
         throw new Error(
-          "Customer phone is required for Cashfree checkout. Add a phone to your organisation contact or set CASHFREE_DEFAULT_CUSTOMER_PHONE in sandbox.",
+          "Customer phone is required for Cashfree checkout. Add a phone to your organisation billing contact.",
         );
       }
 
-      // Use the Payment Links API because the Cashfree SDK CDN (sdk.cashfree.com)
-      // is currently unavailable. The link URL is a hosted checkout that opens
-      // directly in the browser with no SDK required.
-      const res = await fetch(`${CASHFREE_BASE}/pg/links`, {
+      const orderId = input.receipt;
+      const returnUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/billing?cf_status=success&order_id={order_id}`;
+      const notifyUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/api/payments/webhook/cashfree`;
+
+      // Use the standard Orders API (enabled by default for all accounts).
+      // Docs: https://docs.cashfree.com/reference/pgcreateorder
+      const res = await fetch(`${CASHFREE_BASE}/pg/orders`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-api-version": "2022-09-01",
+          "x-api-version": "2023-08-01",
           ...cashfreeAuthHeaders(),
         },
         body: JSON.stringify({
-          link_id: input.receipt,
-          link_amount: parseFloat(amountInRupees),
-          link_currency: input.currency ?? "INR",
-          link_purpose: input.receipt,
+          order_id: orderId,
+          order_amount: parseFloat(amountInRupees),
+          order_currency: input.currency ?? "INR",
+          order_note: input.receipt,
           customer_details: {
             customer_id: input.customer?.id ?? "unknown",
             customer_name: input.customer?.name ?? "Customer",
             customer_email: input.customer?.email ?? "",
             customer_phone: customerPhone,
           },
-          link_meta: {
-            return_url: `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/billing?cf_status=success`,
-            notify_url: `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/api/payments/webhook/cashfree`,
+          order_meta: {
+            return_url: returnUrl,
+            notify_url: notifyUrl,
             payment_methods: "cc,dc,upi,nb,app",
           },
-          link_expiry_time: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+          order_expiry_time: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
         }),
       });
 
       if (!res.ok) {
         const err = await res.text();
-        throw new Error(`Cashfree link creation failed: ${res.status} ${err}`);
+        throw new Error(`Cashfree order creation failed: ${res.status} ${err}`);
       }
 
       const data = (await res.json()) as {
-        link_id: string;
-        link_amount: number;
-        link_currency: string;
-        link_url: string;
-        link_status: string;
+        cf_order_id: string;
+        order_id: string;
+        order_amount: number;
+        order_currency: string;
+        order_status: string;
+        payment_session_id: string;
       };
 
-      if (data.link_status !== "ACTIVE") {
-        throw new Error(
-          `Cashfree link is not active: ${data.link_status}`,
-        );
-      }
+      // Build the hosted checkout URL using the payment_session_id.
+      // Sandbox: https://sandbox.cashfree.com/pg/orders/sessions/{session_id}
+      // Prod: https://api.cashfree.com/pg/orders/sessions/{session_id} (or via JS SDK)
+      const checkoutUrl = `${CASHFREE_BASE}/pg/orders/sessions/${data.payment_session_id}`;
 
       return {
-        orderId: data.link_id,
-        amount: Math.round(data.link_amount * 100),
-        currency: data.link_currency,
+        orderId: data.order_id,
+        amount: Math.round(data.order_amount * 100),
+        currency: data.order_currency,
         providerKey: "cashfree",
         checkoutData: {
-          linkUrl: data.link_url,
-          paymentSessionId: data.link_id,
-          orderToken: data.link_id,
+          linkUrl: checkoutUrl,
+          paymentSessionId: data.payment_session_id,
+          orderToken: data.order_id,
         },
       };
     },
 
     verifyWebhookSignature(rawBody: string, signature: string): boolean {
-      const secret = process.env.CASHFREE_WEBHOOK_SECRET;
+      const secret = process.env.CASHFREE_SECRET_KEY;
       if (!secret) return false;
       try {
         const payload = JSON.parse(rawBody);

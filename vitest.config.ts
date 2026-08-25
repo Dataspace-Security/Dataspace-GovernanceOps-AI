@@ -13,7 +13,6 @@ export default defineConfig({
     // Fixed secrets so signature-verification logic is testable.
     env: {
       CASHFREE_SECRET_KEY: "test_cashfree_secret_key",
-      CASHFREE_WEBHOOK_SECRET: "test_cashfree_webhook_secret",
     },
   },
 });
