@@ -19,6 +19,7 @@ import {
   frameworkWorkspacePath,
 } from "@/lib/framework-catalog";
 import { csrfHeaders } from "@/lib/csrf";
+import { triggerCashfreeCheckout } from "@/lib/payments/cashfree-checkout";
 
 type Product = {
   key: string;
@@ -124,12 +125,12 @@ export function FrameworkCatalog({
         return;
       }
 
-      // Open the Cashfree payment link in a new tab or location.
-      const checkoutUrl = data.paymentLinkUrl ?? data.checkoutData?.linkUrl;
-      if (checkoutUrl) {
-        window.location.href = checkoutUrl;
-        toast.success("Opening Cashfree checkout page...");
-      }
+      toast.success("Opening Cashfree checkout...");
+      await triggerCashfreeCheckout({
+        paymentSessionId: data.checkoutData?.paymentSessionId,
+        linkUrl: data.paymentLinkUrl ?? data.checkoutData?.linkUrl,
+        redirectTarget: "_self",
+      });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed");
     } finally {

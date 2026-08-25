@@ -10,7 +10,9 @@ describe("createCashfreeAdapter", () => {
     const adapter = createCashfreeAdapter();
     expect(adapter.label).toBe("Cashfree");
     expect(adapter.webhookSignatureHeader).toBe("x-cashfree-signature");
-    expect(adapter.checkoutScriptUrl).toBeNull();
+    expect(adapter.checkoutScriptUrl).toBe(
+      "https://sdk.cashfree.com/js/v3/cashfree.js",
+    );
   });
 
   it("throws when CASHFREE_APP_ID or SECRET_KEY is missing", async () => {
@@ -27,18 +29,19 @@ describe("createCashfreeAdapter", () => {
     vi.unstubAllEnvs();
   });
 
-  it("creates a payment link via the Cashfree PG Links API", async () => {
+  it("creates an order via the Cashfree PG Orders API", async () => {
     vi.stubEnv("CASHFREE_APP_ID", APP_ID);
     vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
     vi.resetModules();
     const { createCashfreeAdapter } = await import("./cashfree");
 
     const mockResponse = {
-      link_id: "link_abc",
-      link_amount: 500.0,
-      link_currency: "INR",
-      link_url: "https://payments-test.cashfree.com/links/Cat25qoelkfg_AAAAAACnINU",
-      link_status: "ACTIVE",
+      cf_order_id: "cf_123",
+      order_id: "sub_starter_monthly_123456",
+      order_amount: 500.0,
+      order_currency: "INR",
+      order_status: "ACTIVE",
+      payment_session_id: "session_abc123",
     };
 
     const mockFetch = vi.fn().mockResolvedValue({
@@ -61,33 +64,29 @@ describe("createCashfreeAdapter", () => {
       },
     });
 
-    expect(result.orderId).toBe("link_abc");
-    expect(result.amount).toBe;
+    expect(result.orderId).toBe("sub_starter_monthly_123456");
+    expect(result.amount).toBe(50000);
     expect(result.currency).toBe("INR");
     expect(result.providerKey).toBe("cashfree");
-    expect(result.checkoutData.linkUrl).toBe(
-      "https://payments-test.cashfree.com/links/Cat25qoelkfg_AAAAAACnINU",
-    );
-    expect(result.checkoutData.paymentSessionId).toBe("link_abc");
-    expect(result.checkoutData.orderToken).toBe("link_abc");
+    expect(result.checkoutData.paymentSessionId).toBe("session_abc123");
+    expect(result.checkoutData.orderToken).toBe("sub_starter_monthly_123456");
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
     const [url, options] = mockFetch.mock.calls[0];
-    expect(url).toBe("https://sandbox.cashfree.com/pg/links");
+    expect(url).toBe("https://sandbox.cashfree.com/pg/orders");
     expect(options.method).toBe("POST");
-    expect(options.headers["x-api-version"]).toBe("2022-09-01");
+    expect(options.headers["x-api-version"]).toBe("2023-08-01");
     expect(options.headers["X-Client-Id"]).toBe(APP_ID);
     expect(options.headers["X-Client-Secret"]).toBe(SECRET_KEY);
 
     const body = JSON.parse(options.body);
-    expect(body.link_id).toBe("sub_starter_monthly_123456");
-    expect(body.link_amount).toBe(500.0);
-    expect(body.link_currency).toBe("INR");
-    expect(body.link_purpose).toBe("sub_starter_monthly_123456");
+    expect(body.order_id).toBe("sub_starter_monthly_123456");
+    expect(body.order_amount).toBe(500.0);
+    expect(body.order_currency).toBe("INR");
     expect(body.customer_details.customer_id).toBe("org_1");
     expect(body.customer_details.customer_name).toBe("Test Org");
-    expect(body.link_meta.payment_methods).toBe("cc,dc,upi,nb,app");
-    expect(body.link_expiry_time).toBeTruthy();
+    expect(body.order_meta.payment_methods).toBe("cc,dc,upi,nb,app");
+    expect(body.order_expiry_time).toBeTruthy();
 
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -128,7 +127,7 @@ describe("createCashfreeAdapter", () => {
         receipt: "test_receipt",
         customer: { phone: "9876543210" },
       }),
-    ).rejects.toThrow(/Cashfree link creation failed/);
+    ).rejects.toThrow(/Cashfree order creation failed/);
 
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -186,7 +185,7 @@ describe("createCashfreeAdapter", () => {
     vi.unstubAllEnvs();
   });
 
-  it("builds checkout config with linkUrl and order token", async () => {
+  it("builds checkout config with order data", async () => {
     vi.stubEnv("CASHFREE_APP_ID", APP_ID);
     vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
     vi.resetModules();
@@ -195,29 +194,29 @@ describe("createCashfreeAdapter", () => {
     const adapter = createCashfreeAdapter();
     const config = adapter.buildCheckoutConfig(
       {
-        orderId: "link_abc",
+        orderId: "order_abc",
         amount: 50000,
         currency: "INR",
         providerKey: "cashfree",
         checkoutData: {
-          linkUrl: "https://payments-test.cashfree.com/links/Cat25qoelkfg",
-          paymentSessionId: "link_abc",
-          orderToken: "link_abc",
+          linkUrl: "https://sandbox.cashfree.com/pg/orders/sessions/session_123",
+          paymentSessionId: "session_123",
+          orderToken: "order_abc",
         },
       },
       { name: "Test", description: "Test desc" },
     );
 
-    expect(config.orderToken).toBe("link_abc");
-    expect(config.paymentSessionId).toBe("link_abc");
+    expect(config.orderToken).toBe("order_abc");
+    expect(config.paymentSessionId).toBe("session_123");
     expect(config.linkUrl).toBe(
-      "https://payments-test.cashfree.com/links/Cat25qoelkfg",
+      "https://sandbox.cashfree.com/pg/orders/sessions/session_123",
     );
 
     vi.unstubAllEnvs();
   });
 
-  it("includes return URL with link meta during link creation", async () => {
+  it("includes return URL with order_meta during order creation", async () => {
     vi.stubEnv("CASHFREE_APP_ID", APP_ID);
     vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
@@ -228,11 +227,12 @@ describe("createCashfreeAdapter", () => {
       ok: true,
       json: () =>
         Promise.resolve({
-          link_id: "cf_link",
-          link_amount: 100.0,
-          link_currency: "INR",
-          link_url: "https://payments-test.cashfree.com/links/abc",
-          link_status: "ACTIVE",
+          cf_order_id: "cf_link",
+          order_id: "fwk_sebi_purchase_999",
+          order_amount: 100.0,
+          order_currency: "INR",
+          order_status: "ACTIVE",
+          payment_session_id: "session_xyz",
         }),
     });
     vi.stubGlobal("fetch", mockFetch);
@@ -246,10 +246,10 @@ describe("createCashfreeAdapter", () => {
 
     const [, options] = mockFetch.mock.calls[0];
     const body = JSON.parse(options.body);
-    expect(body.link_meta.return_url).toBe(
-      "http://localhost:3000/billing?cf_status=success",
+    expect(body.order_meta.return_url).toBe(
+      "http://localhost:3000/billing?cf_status=success&order_id={order_id}",
     );
-    expect(body.link_meta.notify_url).toBe(
+    expect(body.order_meta.notify_url).toBe(
       "http://localhost:3000/api/payments/webhook/cashfree",
     );
 
