@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export type PaymentEventNotes = {
@@ -59,6 +60,6 @@ export async function getOrgPaymentHistory(
 /** Build notes payload compatible with the current PaymentEvent table. */
 export function buildPaymentEventNotes(
   input: PaymentEventNotes & Record<string, unknown>,
-): Record<string, unknown> {
-  return input;
+): Prisma.InputJsonValue {
+  return input as Prisma.InputJsonValue;
 }
