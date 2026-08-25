@@ -176,7 +176,6 @@ export function BillingPortal({
 
       await triggerCashfreeCheckout({
         paymentSessionId: data.checkoutData?.paymentSessionId,
-        linkUrl: data.checkoutData?.linkUrl,
         redirectTarget: "_self",
       });
     } catch (e) {

@@ -198,8 +198,6 @@ describe("createCashfreeAdapter", () => {
         currency: "INR",
         providerKey: "cashfree",
         checkoutData: {
-          linkUrl:
-            "https://sandbox.cashfree.com/pg/orders/sessions/session_123",
           paymentSessionId: "session_123",
           orderToken: "order_abc",
         },
@@ -209,9 +207,7 @@ describe("createCashfreeAdapter", () => {
 
     expect(config.orderToken).toBe("order_abc");
     expect(config.paymentSessionId).toBe("session_123");
-    expect(config.linkUrl).toBe(
-      "https://sandbox.cashfree.com/pg/orders/sessions/session_123",
-    );
+    expect(config.linkUrl).toBeUndefined();
 
     vi.unstubAllEnvs();
   });

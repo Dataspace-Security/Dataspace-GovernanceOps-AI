@@ -107,18 +107,12 @@ export function createCashfreeAdapter(): ProviderAdapter {
         payment_session_id: string;
       };
 
-      // Build the hosted checkout URL using the payment_session_id.
-      // Sandbox: https://sandbox.cashfree.com/pg/orders/sessions/{session_id}
-      // Prod: https://api.cashfree.com/pg/orders/sessions/{session_id} (or via JS SDK)
-      const checkoutUrl = `${CASHFREE_BASE}/pg/orders/sessions/${data.payment_session_id}`;
-
       return {
         orderId: data.order_id,
         amount: Math.round(data.order_amount * 100),
         currency: data.order_currency,
         providerKey: "cashfree",
         checkoutData: {
-          linkUrl: checkoutUrl,
           paymentSessionId: data.payment_session_id,
           orderToken: data.order_id,
         },
@@ -151,7 +145,6 @@ export function createCashfreeAdapter(): ProviderAdapter {
       },
     ): Record<string, unknown> {
       return {
-        linkUrl: order.checkoutData.linkUrl,
         paymentSessionId: order.checkoutData.paymentSessionId,
         orderToken: order.orderId,
       };

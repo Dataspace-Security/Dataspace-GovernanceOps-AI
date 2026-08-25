@@ -128,7 +128,6 @@ export function FrameworkCatalog({
       toast.success("Opening Cashfree checkout...");
       await triggerCashfreeCheckout({
         paymentSessionId: data.checkoutData?.paymentSessionId,
-        linkUrl: data.paymentLinkUrl ?? data.checkoutData?.linkUrl,
         redirectTarget: "_self",
       });
     } catch (e) {
