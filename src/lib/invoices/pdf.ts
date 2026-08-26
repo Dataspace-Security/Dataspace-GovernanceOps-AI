@@ -5,9 +5,11 @@
  * StandardFonts (Helvetica family). All user-supplied text is run through
  * winAnsi() before drawing so no WinAnsi-encoding errors surface on
  * non-ASCII characters. See src/lib/pdf/winansi.ts.
+ *
+ * Note: Helvetica cannot draw ₹ — amounts use "Rs." for INR.
  */
 
-import { PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { winAnsi } from "@/lib/pdf/winansi";
 
 // ── Colours ───────────────────────────────────────────────────────────────────
@@ -17,6 +19,7 @@ const MUTED = rgb(0.42, 0.45, 0.52);
 const NAVY = rgb(0.094, 0.157, 0.298);
 const WHITE = rgb(1, 1, 1);
 const HAIR = rgb(0.74, 0.77, 0.81);
+const ROW_BG = rgb(0.97, 0.98, 0.99);
 
 // Status colour coding
 const STATUS_COLORS: Record<string, ReturnType<typeof rgb>> = {
@@ -45,6 +48,7 @@ export interface InvoicePDFInput {
     key: string;
   };
   org: {
+    id?: string;
     name: string;
     billingEmail: string | null;
   };
@@ -57,36 +61,37 @@ export interface InvoicePDFInput {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-/** Format a number of paise into a human-readable currency string. */
-function formatPaise(paise: number, currency: string): string {
+/** Format paise for PDF (WinAnsi-safe — no ₹ glyph). */
+export function formatPaise(paise: number, currency: string): string {
   const rupees = paise / 100;
-  const sym = currency === "INR" ? "₹" : currency;
-  return `${sym} ${rupees.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const amount = rupees.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  if (currency === "INR") return `Rs. ${amount}`;
+  return `${currency} ${amount}`;
 }
 
-/** Format a Date for display. */
+/** Format a Date for display (ASCII-safe month names). */
 function fmtDate(d: Date): string {
-  return d.toLocaleDateString("en-IN", {
+  return d.toLocaleDateString("en-GB", {
     day: "numeric",
-    month: "long",
+    month: "short",
     year: "numeric",
   });
 }
 
-/** Pad a string to the left. */
-function lpad(s: string, len: number): string {
-  return s.padStart(len, "0");
-}
-
 // ── PDF generation ────────────────────────────────────────────────────────────
 
-export async function generateInvoicePDF(input: InvoicePDFInput): Promise<Uint8Array> {
+export async function generateInvoicePDF(
+  input: InvoicePDFInput,
+): Promise<Uint8Array> {
   const { invoice, plan, org, subscription } = input;
 
   const W = 595.28; // A4 width in points
   const H = 841.89; // A4 height in points
-  const M = 50; // margin
-  const CW = W - 2 * M; // content width
+  const M = 48; // margin
+  const right = W - M;
 
   const pdf = await PDFDocument.create();
   const page: PDFPage = pdf.addPage([W, H]);
@@ -94,19 +99,30 @@ export async function generateInvoicePDF(input: InvoicePDFInput): Promise<Uint8A
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
 
-  // Shortcuts for drawing text (all text is winAnsi-sanitised).
   const drawText = (
     s: string,
     x: number,
     y: number,
     size: number,
-    f: typeof font = font,
+    f: PDFFont = font,
     color: ReturnType<typeof rgb> = INK,
-  ) =>
-    page.drawText(winAnsi(s), { x, y, size, font: f, color });
+  ) => page.drawText(winAnsi(s), { x, y, size, font: f, color });
 
-  const measureWidth = (s: string, size: number, f: typeof font = font) =>
+  const measureWidth = (s: string, size: number, f: PDFFont = font) =>
     f.widthOfTextAtSize(winAnsi(s), size);
+
+  /** Draw text right-aligned so the trailing edge sits at `rightX`. */
+  const drawRight = (
+    s: string,
+    rightX: number,
+    y: number,
+    size: number,
+    f: PDFFont = font,
+    color: ReturnType<typeof rgb> = INK,
+  ) => {
+    const w = measureWidth(s, size, f);
+    drawText(s, rightX - w, y, size, f, color);
+  };
 
   const hline = (x1: number, x2: number, y: number, thickness = 0.6) =>
     page.drawLine({
@@ -127,37 +143,44 @@ export async function generateInvoicePDF(input: InvoicePDFInput): Promise<Uint8A
     color: NAVY,
   });
 
-  drawText("Dataspace Security", M + 8, H - 34, 24, bold, WHITE);
-  drawText("GovernanceOps AI Platform", M + 8, H - 56, 11, font, rgb(0.72, 0.78, 0.88));
+  drawText("Dataspace Security", M, H - 34, 22, bold, WHITE);
+  drawText(
+    "GovernanceOps AI Platform",
+    M,
+    H - 54,
+    11,
+    font,
+    rgb(0.72, 0.78, 0.88),
+  );
 
-  // ── 2. Invoice metadata (top-right) ─────────────────────────────────────────
+  // ── 2. Invoice metadata (top-right, right-aligned) ───────────────────────────
 
   let y = H - bandH - 28;
 
-  drawText("Invoice", W - M, y, 14, bold, INK);
-  y -= 22;
-  drawText(`Invoice #:  ${invoice.invoiceNumber}`, W - M, y, 9.5, font, MUTED);
-  y -= 13;
-  drawText(`Date:  ${fmtDate(invoice.createdAt)}`, W - M, y, 9.5, font, MUTED);
-  y -= 13;
+  drawRight("Invoice", right, y, 16, bold, INK);
+  y -= 20;
+  drawRight(`Invoice #: ${invoice.invoiceNumber}`, right, y, 9.5, font, MUTED);
+  y -= 14;
+  drawRight(`Date: ${fmtDate(invoice.createdAt)}`, right, y, 9.5, font, MUTED);
+  y -= 16;
 
-  // Status badge
+  // Status badge (anchored to the right)
   const statusText = invoice.status.toUpperCase();
   const statusCol = STATUS_COLORS[invoice.status.toLowerCase()] || MUTED;
   const statusW = measureWidth(statusText, 8, bold) + 16;
   page.drawRectangle({
-    x: W - M - statusW,
+    x: right - statusW,
     y: y - 3,
     width: statusW,
     height: 14,
     color: statusCol,
   });
-  drawText(statusText, W - M - statusW + 8, y, 8, bold, WHITE);
+  drawText(statusText, right - statusW + 8, y, 8, bold, WHITE);
 
   // ── 3. Bill-to section ───────────────────────────────────────────────────────
 
-  y -= 40;
-  hline(M, W - M, y, 0.8);
+  y -= 36;
+  hline(M, right, y, 0.8);
   y -= 18;
   drawText("BILL TO", M, y, 9, bold, MUTED);
   y -= 14;
@@ -167,70 +190,108 @@ export async function generateInvoicePDF(input: InvoicePDFInput): Promise<Uint8A
     drawText(org.billingEmail, M, y, 9.5, font, INK);
     y -= 14;
   }
-  drawText("Organisation ID: " + invoice.id, M, y, 9, font, MUTED);
+  if (org.id) {
+    drawText(`Organisation ID: ${org.id}`, M, y, 8.5, font, MUTED);
+    y -= 14;
+  }
 
   // ── 4. Line items table ──────────────────────────────────────────────────────
 
-  y -= 28;
-  hline(M, W - M, y, 0.8);
-  y -= 6;
+  y -= 16;
+  hline(M, right, y, 0.8);
+  y -= 4;
 
-  // Table header row
-  const colX = [M, M + 260, M + 400, W - M];
-  drawText("Description", colX[0], y, 9, bold, MUTED);
-  drawText("Billing Cycle", colX[1], y, 9, bold, MUTED);
-  drawText("Amount", colX[3], y, 9, bold, MUTED);
+  // Column anchors: description left, cycle mid, amount right-aligned
+  const descX = M;
+  const cycleX = M + 280;
+  const amountRight = right;
+
+  // Header background
+  page.drawRectangle({
+    x: M,
+    y: y - 12,
+    width: right - M,
+    height: 18,
+    color: ROW_BG,
+  });
+  y -= 8;
+  drawText("Description", descX + 4, y, 9, bold, MUTED);
+  drawText("Billing Cycle", cycleX, y, 9, bold, MUTED);
+  drawRight("Amount", amountRight - 4, y, 9, bold, MUTED);
   y -= 14;
 
-  hline(M, W - M, y, 0.4);
-  y -= 6;
+  hline(M, right, y, 0.4);
+  y -= 14;
 
   // Line item row
-  const lineDesc = `${plan.name}  (${plan.key})`;
-  drawText(lineDesc, colX[0], y, 10, bold, INK);
+  const lineDesc = `${plan.name} (${plan.key})`;
+  drawText(lineDesc, descX + 4, y, 10, bold, INK);
   drawText(
-    subscription.billingCycle.charAt(0).toUpperCase() + subscription.billingCycle.slice(1),
-    colX[1],
+    subscription.billingCycle.charAt(0).toUpperCase() +
+      subscription.billingCycle.slice(1),
+    cycleX,
     y,
     10,
     font,
     INK,
   );
-  drawText(
+  drawRight(
     formatPaise(invoice.amountPaise, invoice.currency),
-    colX[3],
+    amountRight - 4,
     y,
     10,
     bold,
     INK,
   );
-  y -= 18;
-
-  hline(M, W - M, y, 0.4);
-  y -= 6;
-
-  // ── 5. Totals ───────────────────────────────────────────────────────────────
-
-  const subtotal = invoice.amountPaise;
-  const tax = 0; // 0% tax for now
-  const total = subtotal + tax;
-
-  drawText("Subtotal", colX[2], y, 10, font, MUTED);
-  drawText(formatPaise(subtotal, invoice.currency), colX[3], y, 10, font, INK);
   y -= 16;
 
-  drawText("Tax (0%)", colX[2], y, 10, font, MUTED);
-  drawText(formatPaise(tax, invoice.currency), colX[3], y, 10, font, INK);
-  y -= 14;
-
-  hline(M, W - M, y, 0.8);
+  hline(M, right, y, 0.4);
   y -= 18;
 
-  drawText("TOTAL", colX[2], y, 12, bold, INK);
-  drawText(formatPaise(total, invoice.currency), colX[3], y, 12, bold, INK);
-  y -= 22;
+  // ── 5. Totals (right column) ─────────────────────────────────────────────────
 
-  hline(M, W - M, y, 0.8);
+  const subtotal = invoice.amountPaise;
+  const tax = 0;
+  const total = subtotal + tax;
+  const labelX = M + 340;
+
+  drawText("Subtotal", labelX, y, 10, font, MUTED);
+  drawRight(
+    formatPaise(subtotal, invoice.currency),
+    amountRight - 4,
+    y,
+    10,
+    font,
+    INK,
+  );
+  y -= 15;
+
+  drawText("Tax (0%)", labelX, y, 10, font, MUTED);
+  drawRight(
+    formatPaise(tax, invoice.currency),
+    amountRight - 4,
+    y,
+    10,
+    font,
+    INK,
+  );
+  y -= 12;
+
+  hline(labelX, right, y, 0.8);
+  y -= 16;
+
+  drawText("TOTAL", labelX, y, 12, bold, INK);
+  drawRight(
+    formatPaise(total, invoice.currency),
+    amountRight - 4,
+    y,
+    12,
+    bold,
+    INK,
+  );
+  y -= 20;
+
+  hline(M, right, y, 0.8);
   y -= 20;
 
   // ── 6. Billing period ───────────────────────────────────────────────────────
@@ -255,30 +316,22 @@ export async function generateInvoicePDF(input: InvoicePDFInput): Promise<Uint8A
   const footY = M + 10;
   page.drawLine({
     start: { x: M, y: M + 22 },
-    end: { x: W - M, y: M + 22 },
+    end: { x: right, y: M + 22 },
     color: HAIR,
     thickness: 0.6,
   });
+  const thanks = "Thank you for your business";
   drawText(
-    "Thank you for your business",
-    W / 2 - measureWidth("Thank you for your business", 9) / 2,
+    thanks,
+    W / 2 - measureWidth(thanks, 9) / 2,
     footY,
     9,
     font,
     MUTED,
   );
 
-  // ── Page number ─────────────────────────────────────────────────────────────
-
   const pageLabel = "Page 1 of 1";
-  drawText(
-    pageLabel,
-    W - M - measureWidth(pageLabel, 8),
-    footY,
-    8,
-    font,
-    MUTED,
-  );
+  drawRight(pageLabel, right, footY, 8, font, MUTED);
 
   return pdf.save();
 }

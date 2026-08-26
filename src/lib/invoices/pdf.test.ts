@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { generateInvoicePDF, type InvoicePDFInput } from "./pdf";
+import { generateInvoicePDF, formatPaise, type InvoicePDFInput } from "./pdf";
 import { buildInvoiceNumber, getInvoiceFilePath } from "./index";
 
 describe("invoice module", () => {
@@ -16,13 +16,23 @@ describe("invoice module", () => {
       createdAt: new Date("2026-07-31"),
     },
     plan: { name: "Pro", key: "pro" },
-    org: { name: "Acme Corp", billingEmail: "billing@acme.com" },
+    org: {
+      id: "org_acme",
+      name: "Acme Corp",
+      billingEmail: "billing@acme.com",
+    },
     subscription: {
       id: "sub_123",
       billingCycle: "monthly",
       currentPeriodEnd: new Date("2026-08-31"),
     },
   };
+
+  it("formats INR with Rs. (WinAnsi-safe, not ₹)", () => {
+    expect(formatPaise(1000, "INR")).toBe("Rs. 10.00");
+    expect(formatPaise(499900, "INR")).toBe("Rs. 4,999.00");
+    expect(formatPaise(0, "INR")).toBe("Rs. 0.00");
+  });
 
   it("generates a PDF with a valid magic header", async () => {
     const bytes = await generateInvoicePDF(baseInput);
@@ -53,6 +63,17 @@ describe("invoice module", () => {
     });
     const header = new TextDecoder().decode(out.slice(0, 5));
     expect(header).toBe("%PDF-");
+  });
+
+  it("handles long invoice numbers without throwing", async () => {
+    const out = await generateInvoicePDF({
+      ...baseInput,
+      invoice: {
+        ...baseInput.invoice,
+        invoiceNumber: "INV-2026-00633",
+      },
+    });
+    expect(new TextDecoder().decode(out.slice(0, 5))).toBe("%PDF-");
   });
 
   it("buildInvoiceNumber produces a human-friendly number", () => {

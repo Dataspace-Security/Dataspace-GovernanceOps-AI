@@ -34,6 +34,7 @@ const MAP: Record<string, string> = {
   "✗": "x",
   "✘": "x",
   "™": "(TM)",
+  "₹": "Rs.",
 };
 
 export function winAnsi(s: string): string {
