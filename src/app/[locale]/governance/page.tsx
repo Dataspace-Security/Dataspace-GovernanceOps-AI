@@ -27,6 +27,7 @@ export default async function GovernancePage({
   if (!user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title={t("Nav.governance")}
         description={t("Stubs.governance")}
         upgradeTo={upgradePlanFor("governance")}
@@ -79,6 +80,7 @@ export default async function GovernancePage({
   if (!panel || !panel.entitled || !panel.heatMap) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title={t("Nav.governance")}
         description={t("Stubs.governance")}
         upgradeTo={upgradePlanFor("governance")}
@@ -90,6 +92,7 @@ export default async function GovernancePage({
   if (!a) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title={t("Nav.governance")}
         description={t("Stubs.governance")}
         upgradeTo={upgradePlanFor("governance")}

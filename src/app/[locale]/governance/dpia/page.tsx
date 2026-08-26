@@ -17,6 +17,7 @@ export default async function DpiaPage() {
   if (!entitled || !user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title="Data Protection Impact Assessments"
         description="Run DPDP-aligned DPIAs for high-risk processing: a templated questionnaire, an auto-computed risk rating, mitigation actions and a sign-off trail."
         upgradeTo={upgradePlanFor("governance")}

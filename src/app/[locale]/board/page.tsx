@@ -40,6 +40,7 @@ export default async function BoardPage() {
   if (!entitled) {
     return (
       <FeatureUpsell
+        isAdmin={true}
         title="Executive Board Portal"
         description="A CXO-ready view of org-wide compliance — overall score & trend, top risks, regulatory exposure and per-framework scorecards, with a one-click board report PDF."
         upgradeTo={upgradePlanFor("monitoring")}

@@ -19,6 +19,7 @@ export default async function ConsentPage() {
   if (!entitled || !user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title="Consent Management"
         description="Define your consent purposes, collect and withdraw consent from data principals, and keep an auditable consent ledger under the DPDP Act."
         upgradeTo={upgradePlanFor("governance")}

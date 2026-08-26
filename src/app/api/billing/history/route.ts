@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireRole, ForbiddenError } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { getOrgPlan } from "@/lib/billing";
 import { getOrgPaymentHistory } from "@/lib/payments/payment-history";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
   let user;
   try {
     user = await requireRole("ADMIN");
@@ -16,32 +15,28 @@ export async function GET() {
     }
     throw e;
   }
-  if (!user.orgId) {
-    return NextResponse.json({ error: "No organisation" }, { status: 400 });
-  }
 
-  const [plan, payments, subscription, planRows] = await Promise.all([
-    getOrgPlan(user.orgId),
-    getOrgPaymentHistory(user.orgId),
-    prisma.subscription.findUnique({
-      where: { orgId: user.orgId },
-      include: { plan: true },
-    }),
+  const isSuperAdmin = user.role === "SUPER_ADMIN";
+  const { searchParams } = new URL(req.url);
+  const targetOrgId = searchParams.get("orgId");
+  const orgId = isSuperAdmin && targetOrgId && targetOrgId !== user.orgId
+    ? targetOrgId
+    : user.orgId!;
+
+  const [payments, planRows] = await Promise.all([
+    getOrgPaymentHistory(orgId),
     prisma.plan.findMany({ select: { key: true, name: true } }),
   ]);
-
   const planNames = Object.fromEntries(planRows.map((p) => [p.key, p.name]));
 
   const formatted = payments.map((p) => ({
     ...p,
-    planName:
-      (p.planKey && planNames[p.planKey]) ||
-      subscription?.plan?.name ||
-      p.planKey,
+    planName: (p.planKey && planNames[p.planKey]) || p.planKey,
   }));
 
   return NextResponse.json({
-    current: plan,
+    currentOrgId: orgId,
+    isSuperAdmin,
     payments: formatted,
   });
 }

@@ -28,6 +28,7 @@ export default async function ChildrenPage() {
     const t = await getTranslations();
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title={t("Nav.children")}
         description={t("Stubs.governance")}
         upgradeTo={upgradePlanFor("governance")}

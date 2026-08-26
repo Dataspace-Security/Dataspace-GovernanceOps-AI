@@ -93,6 +93,7 @@ export default async function GovernanceOverviewPage() {
     const t = await getTranslations();
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title={t("Nav.governance")}
         description={t("Stubs.governance")}
         upgradeTo={upgradePlanFor("governance")}

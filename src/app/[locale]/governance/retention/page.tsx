@@ -20,6 +20,7 @@ export default async function RetentionPage() {
   if (!entitled || !user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title="Retention"
         description="Define how long personal data may be kept and erase it once the purpose is served or consent is withdrawn — the DPDP §8(7) storage-limitation backbone."
         upgradeTo={upgradePlanFor("governance")}

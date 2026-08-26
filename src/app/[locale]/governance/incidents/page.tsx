@@ -17,6 +17,7 @@ export default async function IncidentsPage() {
   if (!entitled || !user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title="Breach & Incident Management"
         description="Log personal-data breaches, run the DPDP 72-hour Board-notification clock, notify affected principals, and keep a full audit trail."
         upgradeTo={upgradePlanFor("governance")}

@@ -25,6 +25,7 @@ export default async function RegionsPage() {
   if (!entitled || !user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title="Region Compliance Heat Map"
         description="See DPDP posture across your retail estate by region — franchise trust, store coverage and open data-principal requests at a glance."
         upgradeTo={upgradePlanFor("governance")}

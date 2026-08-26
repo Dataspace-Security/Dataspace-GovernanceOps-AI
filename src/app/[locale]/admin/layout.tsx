@@ -18,6 +18,7 @@ const navItems = [
   { href: "/admin/library", label: "Control library" },
   { href: "/admin/regwatch", label: "Regulatory Watch" },
   { href: "/admin/payments", label: "Payments" },
+  { href: "/admin/billing", label: "Billing", superOnly: true },
   { href: "/admin/analytics", label: "Analytics" },
   { href: "/admin/audit", label: "Audit log" },
   { href: "/admin/logger", label: "System logs" },

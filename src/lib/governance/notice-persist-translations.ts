@@ -4,7 +4,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
-import { getOpenAiApiKey } from "@/lib/ai/adapter";
+import { aiEnabled } from "@/lib/ai/adapter";
 import {
   NOTICE_LANGUAGES,
   noticeItemsComplete,
@@ -32,11 +32,11 @@ export async function persistNoticeTranslations(input: {
     return { ok: false, error: "English notice is incomplete" };
   }
 
-  if (!getOpenAiApiKey()) {
+  if (!aiEnabled) {
     return {
       ok: false,
       error:
-        "OPENAI_API_KEY is required to generate notice translations on publish. Set it in .env and restart the server.",
+        "AI provider not configured. Set ANTHROPIC_API_KEY or OPENAI_API_KEY in .env and restart the server.",
     };
   }
 

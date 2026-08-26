@@ -25,6 +25,7 @@ export default async function ProcessorsPage() {
         title="Processor & DPA Lifecycle"
         description="Track Data Processing Agreements, sub-processors and flow-down obligations for every vendor — with an expiry clock under the DPDP Act."
         upgradeTo={upgradePlanFor("governance")}
+        isAdmin={hasRole(user.role, "ADMIN")}
       />
     );
   }

@@ -24,7 +24,6 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:dev:migrate": "node scripts/migrate-and-grant.dev.mjs"
   },
-
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
@@ -41,10 +40,10 @@
     "next-intl": "^4.13.0",
     "pdf-lib": "^1.17.1",
     "react": "19.2.4",
-
     "react-dom": "19.2.4",
     "react-hot-toast": "^2.6.0",
     "react-markdown": "^10.1.0",
+    "recharts": "^3.10.1",
     "remark-gfm": "^4.0.1",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.6.0",

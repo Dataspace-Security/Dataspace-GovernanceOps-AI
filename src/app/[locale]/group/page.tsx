@@ -1,8 +1,10 @@
 import { Building2, ShieldAlert, ClipboardCheck, Gauge } from "lucide-react";
 import { getTranslations } from "next-intl/server";
+import { requireUser } from "@/lib/session";
 import { requireGroupScope } from "@/lib/group/scope";
 import { getGroupPortfolio } from "@/lib/group/queries";
 import { prisma } from "@/lib/prisma";
+import { hasRole } from "@/lib/utils";
 import { Section, KPICard, Card, StatusChip } from "@/components/ui";
 import { FeatureUpsell } from "@/components/FeatureUpsell";
 import { GroupOnboard } from "./GroupOnboard";
@@ -19,11 +21,14 @@ export const dynamic = "force-dynamic";
 
 export default async function GroupPage() {
   const t = await getTranslations("Nav");
+  const user = await requireUser();
+  const isAdmin = hasRole(user.role, "ADMIN");
   const scope = await requireGroupScope();
 
   if (!scope.ok) {
     return (
       <FeatureUpsell
+        isAdmin={isAdmin}
         title={t("group")}
         description="Oversee many franchise sub-tenant organisations — each an independent Data Fiduciary — from one read-only group cockpit, metered by your plan."
         upgradeTo="enterprise"

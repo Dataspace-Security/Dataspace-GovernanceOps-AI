@@ -23,6 +23,7 @@ export default async function GovernanceWorkspacePage() {
   if (!entitled || !user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title="Governance Workspace"
         description="Vendor risk register, system inventory, evidence library and per-assessment RoPA, data-flow mapping, domain maturity and risk heat map."
         upgradeTo={upgradePlanFor("governance")}

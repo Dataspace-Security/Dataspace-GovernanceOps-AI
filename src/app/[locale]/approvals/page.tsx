@@ -16,6 +16,7 @@ export default async function ApprovalsPage() {
   if (!entitled || !user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title="Approvals"
         description="Maker-checker workflows for assessments, policies, exceptions and risk acceptances — with a full audit trail and lock-on-approve."
         upgradeTo={upgradePlanFor("approvals")}

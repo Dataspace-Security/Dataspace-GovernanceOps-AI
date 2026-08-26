@@ -17,6 +17,7 @@ export default async function DataStoresPage() {
   if (!entitled || !user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title="Data Stores"
         description="A register of every system that holds personal data — classified, risk-scored, cross-border aware, and linked to your RoPA. The DPDP §8 data-inventory backbone."
         upgradeTo={upgradePlanFor("governance")}

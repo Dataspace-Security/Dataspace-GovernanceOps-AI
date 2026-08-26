@@ -17,6 +17,7 @@ export default async function RegulatoryWatchPage() {
   if (!entitled || !user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title="Regulatory Watch"
         description="A live feed of DPDP, RBI, SEBI, CERT-In and ISO updates — automatically mapped to the controls they impact, so you know exactly what to re-assess when the rules change."
         upgradeTo={upgradePlanFor("monitoring")}

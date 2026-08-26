@@ -21,10 +21,8 @@ export async function GET(req: Request) {
     }
     throw e;
   }
-  if (!user.orgId) {
-    return NextResponse.json({ error: "No organisation" }, { status: 400 });
-  }
 
+  const isSuperAdmin = user.role === "SUPER_ADMIN";
   const { searchParams } = new URL(req.url);
   const parsed = querySchema.safeParse(Object.fromEntries(searchParams));
   if (!parsed.success) {
@@ -32,21 +30,35 @@ export async function GET(req: Request) {
   }
   const { page, limit, status } = parsed.data;
 
-  const where: Record<string, unknown> = { orgId: user.orgId };
+  const targetOrgId = searchParams.get("orgId");
+  const orgId =
+    isSuperAdmin && targetOrgId && targetOrgId !== user.orgId
+      ? targetOrgId
+      : user.orgId!;
+  if (!orgId) {
+    return NextResponse.json({ error: "No organisation" }, { status: 400 });
+  }
+
+  const where: Record<string, unknown> = { orgId };
   if (status) where.status = status;
 
   const [invoices, total] = await Promise.all([
     prisma.invoice.findMany({
       where,
-      include: {
-        subscription: { include: { plan: true } },
-      },
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * limit,
       take: limit,
     }),
     prisma.invoice.count({ where }),
   ]);
+
+  // Resolve plan names via separate lookup
+  const planKeys = [...new Set(invoices.map((inv) => inv.planKey))];
+  const plans = await prisma.plan.findMany({
+    where: { key: { in: planKeys as any[] } },
+    select: { key: true, name: true },
+  });
+  const planKeyToName = Object.fromEntries(plans.map((p) => [p.key, p.name]));
 
   const data = invoices.map((inv) => ({
     id: inv.id,
@@ -58,7 +70,7 @@ export async function GET(req: Request) {
     periodEnd: inv.periodEnd.toISOString().slice(0, 10),
     paidAt: inv.paidAt?.toISOString().slice(0, 10) ?? null,
     createdAt: inv.createdAt.toISOString().slice(0, 10),
-    planName: inv.subscription?.plan?.name ?? inv.planKey,
+    planName: planKeyToName[inv.planKey] ?? inv.planKey,
   }));
 
   return NextResponse.json({ invoices: data, total, page, limit });

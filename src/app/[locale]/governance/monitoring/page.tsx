@@ -22,6 +22,7 @@ export default async function MonitoringPage() {
   if (!entitled || !user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title="Continuous Monitoring"
         description="A live control-health board — every control graded critical, warning or healthy from your latest assessment and evidence."
         upgradeTo={upgradePlanFor("governance")}

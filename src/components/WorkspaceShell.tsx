@@ -339,7 +339,9 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-dvh min-h-0 flex-col overflow-hidden">
-      <TrialBanner show={isTrialing} daysRemaining={daysRemaining} planKey={planKey} />
+      {isTrialing && isAdmin && (
+        <TrialBanner show={isTrialing} daysRemaining={daysRemaining} planKey={planKey} />
+      )}
       {/* Full-width aubergine context band — workspace identity strip */}
       <header className="bg-band text-band-foreground border-band-border sticky top-0 z-40 flex h-[var(--topbar-height)] shrink-0 items-center gap-2 border-b px-3 sm:gap-3 sm:px-4">
         {/* Mobile menu */}

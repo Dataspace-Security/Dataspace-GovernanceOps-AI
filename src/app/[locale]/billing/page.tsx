@@ -139,9 +139,6 @@ export default async function BillingPage() {
       const invoiceRows = await prisma.invoice.findMany({
         where: { orgId },
         orderBy: { createdAt: "desc" },
-        include: {
-          subscription: { include: { plan: true } },
-        },
       });
       invoices = invoiceRows.map((inv) => ({
         id: inv.id,
@@ -152,10 +149,10 @@ export default async function BillingPage() {
         periodEnd: inv.periodEnd.toISOString().slice(0, 10),
         paidAt: inv.paidAt?.toISOString().slice(0, 10) ?? null,
         createdAt: inv.createdAt.toISOString().slice(0, 10),
-        planName: inv.subscription?.plan?.name ?? inv.planKey ?? "—",
+        planName: planKeyToName[inv.planKey] ?? inv.planKey ?? "—",
       }));
-    } catch {
-      // Invoice table may not exist yet — show empty list
+    } catch (err) {
+      console.error("[billing/page] invoice query failed", err);
     }
   }
 

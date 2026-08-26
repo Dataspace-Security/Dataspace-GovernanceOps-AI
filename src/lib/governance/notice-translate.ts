@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 import { z } from "zod";
-import { getOpenAiApiKey, llmJson } from "@/lib/ai/adapter";
+import { getOpenAiApiKey, llmJson, aiEnabled } from "@/lib/ai/adapter";
 import {
   NOTICE_LANGUAGES,
   NOTICE_SECTION_LABELS,
@@ -198,11 +198,11 @@ export async function resolveNoticeForLanguage(input: {
     return { ok: true, mode: "translated", text: cached };
   }
 
-  if (!getOpenAiApiKey()) {
+  if (!aiEnabled) {
     return {
       ok: false,
       error:
-        "This language is not stored yet. Republish the notice (with OPENAI_API_KEY set) to generate translations, or set OPENAI_API_KEY for on-demand fallback.",
+        "This language is not stored yet. Republish the notice with an AI provider configured (ANTHROPIC_API_KEY or OPENAI_API_KEY) to generate translations.",
       status: 503,
     };
   }

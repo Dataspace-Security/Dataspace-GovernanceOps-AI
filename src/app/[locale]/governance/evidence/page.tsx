@@ -17,6 +17,7 @@ export default async function EvidenceHubPage() {
   if (!entitled || !user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title="Evidence Hub"
         description="An auditor-facing repository of every piece of compliance evidence, grouped by control area."
         upgradeTo={upgradePlanFor("governance")}

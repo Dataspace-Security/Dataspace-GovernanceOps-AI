@@ -24,6 +24,7 @@ export default async function TransfersPage() {
     const t = await getTranslations();
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title={t("Nav.transfers")}
         description={t("Stubs.governance")}
         upgradeTo={upgradePlanFor("governance")}

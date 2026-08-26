@@ -34,6 +34,7 @@ export async function AiPageContent({
   if (!aiFeature || !user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title={t("Nav.ai")}
         description={t("Stubs.ai")}
         upgradeTo={upgradePlanFor("ai")}

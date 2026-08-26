@@ -18,6 +18,7 @@ export default async function DprConsolePage() {
   if (!entitled || !user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title="Data Principal Requests"
         description="Receive, track and resolve data-principal rights requests and grievances under the DPDP Act — with SLA clocks and a full audit trail."
         upgradeTo={upgradePlanFor("governance")}

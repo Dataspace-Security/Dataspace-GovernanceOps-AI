@@ -8,15 +8,18 @@ const PLAN_LABEL: Record<string, string> = {
   consultant: "Consultant",
 };
 
-/** Locked-feature upsell shown when the org's plan doesn't include a module. */
+/** Locked-feature upsell shown when the org's plan doesn't include a module.
+ *  Non-admin members see a read-only notice; admins see the upgrade CTA. */
 export function FeatureUpsell({
   title,
   description,
   upgradeTo,
+  isAdmin = false,
 }: {
   title: string;
   description: string;
   upgradeTo: string;
+  isAdmin?: boolean;
 }) {
   return (
     <Section>
@@ -29,9 +32,11 @@ export function FeatureUpsell({
         <p className="text-primary mt-4 text-sm font-semibold">
           Available on the {PLAN_LABEL[upgradeTo] ?? upgradeTo} plan
         </p>
-        <Button href="/billing" className="mt-6">
-          Upgrade plan <ArrowRight className="h-4 w-4" />
-        </Button>
+        {isAdmin && (
+          <Button href="/billing" className="mt-6">
+            Upgrade plan <ArrowRight className="h-4 w-4" />
+          </Button>
+        )}
       </Card>
     </Section>
   );

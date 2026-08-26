@@ -21,6 +21,7 @@ export default async function PersonnelPage() {
   if (!entitled || !user.orgId) {
     return (
       <FeatureUpsell
+        isAdmin={user.role === "ADMIN" || user.role === "SUPER_ADMIN"}
         title="Personnel"
         description="Who can access personal data, plus privacy-training acknowledgement and clean offboarding — the DPDP §8(5) accountability story."
         upgradeTo={upgradePlanFor("governance")}
