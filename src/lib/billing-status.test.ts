@@ -113,4 +113,10 @@ describe("grantIsActive (trial expiry)", () => {
       grantIsActive({ status: "canceled", trialEndsAt: future }, now),
     ).toBe(false);
   });
+
+  it("keeps an active paid plan when trialEndsAt is past (trial-used marker)", () => {
+    expect(
+      grantIsActive({ status: "active", trialEndsAt: past }, now),
+    ).toBe(true);
+  });
 });

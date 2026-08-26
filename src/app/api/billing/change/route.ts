@@ -47,6 +47,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "No subscription" }, { status: 400 });
   }
 
+  const now = new Date();
+  if (
+    current.status === "trialing" &&
+    current.trialEndsAt &&
+    current.trialEndsAt.getTime() > now.getTime()
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "During your free trial, choose a plan above to purchase. Downgrades apply only after you have a paid subscription.",
+      },
+      { status: 422 },
+    );
+  }
+
   const currentPlanKey = current.planKey;
   const blocked = planChangeBlockedReason(
     currentPlanKey,

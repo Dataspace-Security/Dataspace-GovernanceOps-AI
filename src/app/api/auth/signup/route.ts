@@ -96,7 +96,7 @@ export async function POST(req: Request) {
     });
 
     // New orgs start on Free — no automatic trial. Users can upgrade or start
-    // a 15-day Pro trial from /billing when they're ready.
+    // a 7-day Pro trial from /billing when they're ready.
     const starterPlan = await prisma.plan.findUnique({ where: { key: "free" } });
     await tx.subscription.create({
       data: {

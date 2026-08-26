@@ -89,12 +89,21 @@ export async function POST(req: Request) {
     where: { orgId: user.orgId },
     include: { plan: true },
   });
+  const now = new Date();
+  const isTrialing =
+    existingSub?.status === "trialing" &&
+    !!existingSub.trialEndsAt &&
+    existingSub.trialEndsAt.getTime() > now.getTime();
+  // During trial, any paid plan is a new purchase (not current / not downgrade).
   const currentPlanKey = existingSub?.planKey ?? "free";
-  const fromRank = planTierRank(currentPlanKey);
+  const effectiveFromKey = isTrialing ? "free" : currentPlanKey;
+  const fromRank = planTierRank(effectiveFromKey);
   const toRank = planTierRank(planKey);
 
   // Force downgrades through /api/billing/change (no payment).
+  // Skipped while trialing — user may buy Starter/Professional/Enterprise now.
   if (
+    !isTrialing &&
     existingSub &&
     fromRank > 0 &&
     toRank > 0 &&
@@ -110,9 +119,9 @@ export async function POST(req: Request) {
   }
 
   const blocked = planChangeBlockedReason(
-    currentPlanKey,
+    effectiveFromKey,
     planKey,
-    existingSub?.billingCycle,
+    isTrialing ? null : existingSub?.billingCycle,
     billingCycle,
   );
   if (blocked) {
@@ -149,11 +158,21 @@ export async function POST(req: Request) {
   // When provider is configured and the plan is paid, create an order.
   if (isAvailable && price > 0) {
     // Cashfree order_id must be unique per request (max 50 chars).
-    // Format: sub_<plan>_<cycle>_<orgIdShort>_<unix_seconds>
-    const shortCycle = billingCycle === "annual" ? "yr" : "mo";
     const uniqueId = Date.now().toString(36).slice(-4);
-    const orgShort = user.orgId.slice(-8);
-    const receipt = `sub_${planKey}_${shortCycle}_${orgShort}_${uniqueId}`;
+    const { buildSubscriptionOrderId } = await import(
+      "@/lib/payments/subscription-order"
+    );
+    let receipt = buildSubscriptionOrderId({
+      planKey,
+      billingCycle,
+      orgId: user.orgId,
+      uniqueId,
+    });
+    if (receipt.length > 50) {
+      // Fallback for unexpectedly long ids — last 8 of org (legacy).
+      const shortCycle = billingCycle === "annual" ? "yr" : "mo";
+      receipt = `sub_${planKey}_${shortCycle}_${user.orgId.slice(-8)}_${uniqueId}`;
+    }
     const adapter = await getProvider(providerKey);
 
     // Look up billing contact for the order's customer details.

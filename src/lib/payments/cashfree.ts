@@ -167,6 +167,91 @@ export function createCashfreeAdapter(): ProviderAdapter {
   };
 }
 
+export type CashfreeOrderSnapshot = {
+  orderId: string;
+  cfOrderId: string | null;
+  orderStatus: string;
+  orderAmount: number;
+  customerId: string | null;
+  paymentId: string | null;
+};
+
+/** Fetch an order from Cashfree (used after return-URL to activate without webhook). */
+export async function fetchCashfreeOrder(
+  orderId: string,
+): Promise<CashfreeOrderSnapshot> {
+  if (!appId || !secretKey) {
+    throw new Error("Cashfree is not configured");
+  }
+
+  const res = await fetch(
+    `${CASHFREE_BASE}/pg/orders/${encodeURIComponent(orderId)}`,
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-version": "2023-08-01",
+        ...cashfreeAuthHeaders(),
+      },
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`Cashfree order fetch failed: ${res.status} ${err}`);
+  }
+
+  const data = (await res.json()) as {
+    order_id?: string;
+    cf_order_id?: string | number;
+    order_status?: string;
+    order_amount?: number;
+    customer_details?: { customer_id?: string };
+  };
+
+  let paymentId: string | null = null;
+  try {
+    const payRes = await fetch(
+      `${CASHFREE_BASE}/pg/orders/${encodeURIComponent(orderId)}/payments`,
+      {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-version": "2023-08-01",
+          ...cashfreeAuthHeaders(),
+        },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (payRes.ok) {
+      const payments = (await payRes.json()) as Array<{
+        cf_payment_id?: string | number;
+        payment_status?: string;
+      }>;
+      const success = payments.find((p) =>
+        ["SUCCESS", "SUCCESSFUL", "PAID"].includes(
+          (p.payment_status ?? "").toUpperCase(),
+        ),
+      );
+      if (success?.cf_payment_id != null) {
+        paymentId = String(success.cf_payment_id);
+      }
+    }
+  } catch {
+    // Payments list is best-effort; order_status is enough to activate.
+  }
+
+  return {
+    orderId: data.order_id ?? orderId,
+    cfOrderId: data.cf_order_id != null ? String(data.cf_order_id) : null,
+    orderStatus: (data.order_status ?? "").toUpperCase(),
+    orderAmount: Number(data.order_amount ?? 0),
+    customerId: data.customer_details?.customer_id ?? null,
+    paymentId,
+  };
+}
+
 function timingSafeEqual(a: string, b: string): boolean {
   const ba = Buffer.from(a);
   const bb = Buffer.from(b);

@@ -85,6 +85,7 @@ export async function PATCH(
   // clears any prior one.
   await activateSubscription(orgId, plan.key, billingCycle, undefined, {
     compExpiresAt: expiresAt,
+    startImmediately: true,
   });
   await writeAudit(auth.user.id, "admin.org.plan.set", orgId, {
     planKey,

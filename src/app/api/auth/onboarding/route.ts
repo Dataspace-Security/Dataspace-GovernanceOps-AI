@@ -41,10 +41,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: orgError }, { status: 422 });
   }
 
-  // Create org + link user in one transaction.
+  // Create org + Free subscription + link user in one transaction.
   const result = await prisma.$transaction(async (tx) => {
     const org = await tx.organization.create({
       data: { name: orgName.trim(), billingEmail: session.user.email! },
+    });
+
+    const freePlan = await tx.plan.findUnique({ where: { key: "free" } });
+    await tx.subscription.create({
+      data: {
+        orgId: org.id,
+        planKey: "free",
+        status: "active",
+        billingCycle: "monthly",
+        seatsUsed: freePlan?.seatLimit ?? 2,
+      },
     });
 
     const user = await tx.user.update({

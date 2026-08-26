@@ -2,14 +2,17 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole, ForbiddenError } from "@/lib/session";
 import { writeAudit } from "@/lib/audit";
-import { TRIAL_DURATION_MS } from "@/lib/billing-constants";
+import {
+  TRIAL_DURATION_MS,
+  TRIAL_DURATION_DAYS,
+} from "@/lib/billing-constants";
 
 /**
  * POST /api/billing/start-trial
  *
- * Start a 15-day trial of the Professional plan for the current org.
+ * Start a 7-day trial of the Professional plan for the current org.
  * Idempotent: if the org is already trialing, returns the existing trial info.
- * Only available when the org is on the Free plan (not already paying/trialing).
+ * Only available when the org is on Free and has never used a trial.
  */
 export async function POST() {
   let user;
@@ -25,23 +28,52 @@ export async function POST() {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });
   }
 
-  const sub = await prisma.subscription.findUnique({
+  let sub = await prisma.subscription.findUnique({
     where: { orgId: user.orgId },
     include: { plan: true },
   });
 
+  // OAuth onboarding used to skip subscription creation — heal that here.
   if (!sub) {
-    return NextResponse.json({ error: "No subscription found" }, { status: 404 });
+    const freePlan = await prisma.plan.findUnique({ where: { key: "free" } });
+    sub = await prisma.subscription.create({
+      data: {
+        orgId: user.orgId,
+        planKey: "free",
+        status: "active",
+        billingCycle: "monthly",
+        seatsUsed: freePlan?.seatLimit ?? 2,
+      },
+      include: { plan: true },
+    });
   }
 
+  const now = new Date();
+
   // Already trialing — return current state (idempotent).
-  if (sub.status === "trialing" && sub.trialEndsAt) {
+  if (
+    sub.status === "trialing" &&
+    sub.trialEndsAt &&
+    sub.trialEndsAt.getTime() > now.getTime()
+  ) {
     return NextResponse.json({
       ok: true,
       alreadyTrialing: true,
       planKey: sub.planKey,
       trialEndsAt: sub.trialEndsAt.toISOString(),
+      trialDays: TRIAL_DURATION_DAYS,
     });
+  }
+
+  // Trial already used (ended) — do not allow a second free trial.
+  if (sub.trialEndsAt && sub.trialEndsAt.getTime() <= now.getTime()) {
+    return NextResponse.json(
+      {
+        error:
+          "Your free trial has ended. Please choose a paid plan to continue.",
+      },
+      { status: 400 },
+    );
   }
 
   // Already on a paid plan (not free) — don't allow trial.
@@ -52,8 +84,6 @@ export async function POST() {
     );
   }
 
-  // Switch to professional trial for TRIAL_DURATION_MS (15 days by default).
-  const now = new Date();
   const trialEndsAt = new Date(now.getTime() + TRIAL_DURATION_MS);
 
   await prisma.subscription.update({
@@ -69,12 +99,14 @@ export async function POST() {
 
   await writeAudit(user.id, "billing.trial_started", user.orgId, {
     planKey: "professional",
+    trialDays: TRIAL_DURATION_DAYS,
     trialEndsAt: trialEndsAt.toISOString(),
   });
 
   return NextResponse.json({
     ok: true,
     planKey: "professional",
+    trialDays: TRIAL_DURATION_DAYS,
     trialEndsAt: trialEndsAt.toISOString(),
   });
 }

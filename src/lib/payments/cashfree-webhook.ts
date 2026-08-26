@@ -11,6 +11,7 @@ import {
 import { writeAudit } from "@/lib/audit";
 import { FRAMEWORK_PRODUCTS } from "@/lib/framework-catalog";
 import { buildPaymentEventNotes } from "@/lib/payments/payment-history";
+import { parseSubscriptionOrderId } from "@/lib/payments/subscription-order";
 
 type CashfreeWebhookPayment = {
   cf_payment_id?: string | number;
@@ -160,8 +161,17 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
   }
 
   if (parsed.kind === "subscription") {
+    const resolvedOrgId = await resolveOrgIdFromRef(parsed.orgId);
+    if (!resolvedOrgId) {
+      logStructured("error", "subscription webhook org not found", {
+        orgRef: parsed.orgId,
+        orderId: order.order_id,
+      });
+      return NextResponse.json({ ok: false, error: "org_not_found" }, { status: 404 });
+    }
+
     const sub = await activateSubscription(
-      parsed.orgId,
+      resolvedOrgId,
       parsed.planKey as "starter" | "professional" | "enterprise",
       parsed.billingCycle,
       "cashfree",
@@ -171,11 +181,11 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
       where: { key: parsed.planKey as never },
     });
     const org = await prisma.organization.findUnique({
-      where: { id: parsed.orgId },
+      where: { id: resolvedOrgId },
     });
 
     try {
-      await writeAudit(null, "billing.payment.captured", parsed.orgId, {
+      await writeAudit(null, "billing.payment.captured", resolvedOrgId, {
         planKey: parsed.planKey,
         cycle: parsed.billingCycle,
         provider: "cashfree",
@@ -196,7 +206,7 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
       await prisma.invoice.upsert({
         where: { cashfreeOrderId: cfOrderId },
         create: {
-          orgId: parsed.orgId,
+          orgId: resolvedOrgId,
           subscriptionId: sub.id,
           planKey: parsed.planKey as never,
           billingCycle: parsed.billingCycle,
@@ -233,7 +243,7 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
     await prisma.paymentEvent.upsert({
       where: { payment_id: paymentId },
       create: {
-        orgId: parsed.orgId,
+        orgId: resolvedOrgId,
         order_id: order.order_id,
         payment_id: paymentId,
         event: event.type ?? "unknown",
@@ -470,21 +480,18 @@ function parseReceipt(receipt: string): ParsedReceipt | null {
   if (parts.length < 4) return null;
 
   if (parts[0] === "sub") {
-    const [, planKey, cycle, orgId, ...rest] = parts;
-    if (!orgId || !planKey || !cycle) return null;
-    // Receipt uses short cycle codes: "mo" → "monthly", "yr" → "annual"
-    const billingCycle = cycle === "yr" ? "annual" : cycle === "mo" ? "monthly" : cycle;
-    if (billingCycle !== "monthly" && billingCycle !== "annual") return null;
+    const parsed = parseSubscriptionOrderId(receipt);
+    if (!parsed) return null;
     return {
       kind: "subscription",
-      orgId,
-      planKey,
-      billingCycle,
+      orgId: parsed.orgRef,
+      planKey: parsed.planKey,
+      billingCycle: parsed.billingCycle,
     };
   }
 
   if (parts[0] === "fwk") {
-    const [, frameworkKey, mode, orgId, ...rest] = parts;
+    const [, frameworkKey, mode, orgId] = parts;
     if (!orgId || !frameworkKey || (mode !== "trial" && mode !== "buy")) {
       return null;
     }
@@ -504,6 +511,23 @@ function getPeriodEnd(cycle: "monthly" | "annual"): Date {
   if (cycle === "annual") end.setFullYear(end.getFullYear() + 1);
   else end.setMonth(end.getMonth() + 1);
   return end;
+}
+
+async function resolveOrgIdFromRef(orgRef: string): Promise<string | null> {
+  const exact = await prisma.organization.findUnique({
+    where: { id: orgRef },
+    select: { id: true },
+  });
+  if (exact) return exact.id;
+  // Legacy receipts used the last 8 characters of the org cuid.
+  if (orgRef.length >= 6 && orgRef.length <= 12) {
+    const match = await prisma.organization.findFirst({
+      where: { id: { endsWith: orgRef } },
+      select: { id: true },
+    });
+    return match?.id ?? null;
+  }
+  return null;
 }
 
 function getFrameworkExpiry(mode: "trial" | "buy"): Date {
