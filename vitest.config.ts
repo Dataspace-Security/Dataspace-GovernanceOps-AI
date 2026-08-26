@@ -5,6 +5,13 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
+      // Mock `server-only` so server modules can be imported from tests.
+      // The real package throws at import time when it thinks the caller is
+      // a client component — which Vitest's node environment incorrectly
+      // detects via transitive imports.
+      "server-only": fileURLToPath(
+        new URL("./tests/__mocks__/server-only.ts", import.meta.url),
+      ),
     },
   },
   test: {
