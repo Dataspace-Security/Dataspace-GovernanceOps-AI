@@ -399,7 +399,14 @@ function verifyCashfreeWebhook(headers: Headers, rawBody: string): boolean {
 
     // Reject timestamps that are too old (or malformed) to prevent replay attacks.
     // Cashfree allows a small tolerance window; we accept ±5 minutes.
-    const eventTime = new Date(timestamp).getTime();
+    // Timestamps may arrive as ISO strings, Unix seconds, or Unix milliseconds.
+    const numericTs = Number(timestamp);
+    const eventTime =
+      Number.isFinite(numericTs) && numericTs > 1_000_000_000_000
+        ? numericTs // already milliseconds
+        : Number.isFinite(numericTs)
+          ? numericTs * 1000 // seconds → ms
+          : new Date(timestamp).getTime(); // ISO string fallback
     const now = Date.now();
     if (
       !Number.isFinite(eventTime) ||
@@ -407,7 +414,7 @@ function verifyCashfreeWebhook(headers: Headers, rawBody: string): boolean {
     ) {
       logStructured("warn", "webhook timestamp out of range", {
         timestamp,
-        deltaMs: Math.abs(now - eventTime),
+        deltaMs: Number.isFinite(eventTime) ? Math.abs(now - eventTime) : null,
       });
       continue;
     }
