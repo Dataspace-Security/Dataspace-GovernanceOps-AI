@@ -19,6 +19,7 @@ import { useRouter } from "@/i18n/navigation";
 import { formatPrice, cn } from "@/lib/utils";
 import type { PlanFeatures } from "@/lib/billing";
 import {
+  classifyPlanChange,
   classifyPlanSelection,
   normalizeBillingCycle,
 } from "@/lib/billing-plan-change";
@@ -237,9 +238,7 @@ export function BillingPortal({
   async function choose(planKey: string, providedPhone?: string) {
     setBusy(planKey);
     try {
-      // Downgrades go through the change API (no payment — defers to period end).
-      // Upgrades go through subscribe (charges immediately).
-      // During trial, currentPlanKey is "free" so every paid plan is a purchase.
+      // Downgrades → change API (no payment). Upgrades / purchases → subscribe.
       const selectionKind = classifyPlanSelection(
         currentPlanKey,
         isOnTrial ? null : current?.billingCycle,
@@ -257,14 +256,25 @@ export function BillingPortal({
           const data = await res.json().catch(() => ({}));
           throw new Error(data.error ?? "Failed to schedule downgrade");
         }
+        const data = await res.json().catch(() => ({}));
+        const when = data.effectiveAt
+          ? formatTrialEndDate(data.effectiveAt) ??
+            new Date(data.effectiveAt).toISOString().slice(0, 10)
+          : isOnTrial
+            ? formatTrialEndDate(trialInfo?.endsAt)
+            : current?.currentPeriodEnd
+              ? new Date(current.currentPeriodEnd).toLocaleDateString()
+              : null;
         toast.success(
-          `Downgrade to ${planKey} scheduled. Access continues until ${current?.currentPeriodEnd ? new Date(current.currentPeriodEnd).toLocaleDateString() : "your period ends"}.`,
+          when
+            ? `Downgrade to ${planKey} scheduled — takes effect ${when}.`
+            : `Downgrade to ${planKey} scheduled.`,
         );
         router.refresh();
         return;
       }
 
-      // Upgrade or new plan — charge now.
+      // Upgrade or new plan — charge now (or defer until trial ends if still trialing).
       const res = await fetch("/api/billing/subscribe", {
         method: "POST",
         credentials: "include",
@@ -293,7 +303,11 @@ export function BillingPortal({
       setShowPhoneDialog(false);
 
       if (data.devActivated || !data.orderId) {
-        toast.success(`Activated ${planKey} (dev mode)`);
+        toast.success(
+          data.deferred
+            ? `Plan purchased — starts after your free trial ends.`
+            : `Activated ${planKey} (dev mode)`,
+        );
         router.refresh();
         return;
       }
@@ -309,18 +323,26 @@ export function BillingPortal({
     }
   }
 
-  // While trialing Professional, treat selection as from Free so every paid
-  // plan (including Professional) is purchasable — not "current" / downgrade.
   const isOnTrial = Boolean(trialInfo?.isTrialing);
   const onPaidPlan =
     !!current &&
     current.key !== "free" &&
     current.status === "active" &&
     !isOnTrial;
-  const currentPlanKey = isOnTrial ? "free" : (current?.key ?? "free");
+  // Compare against the real plan (trial Professional, etc.) — never fake "free",
+  // so lower tiers always show Schedule downgrade.
+  const currentPlanKey = current?.key ?? "free";
   const currentBillingCycle = isOnTrial
     ? null
     : normalizeBillingCycle(current?.billingCycle);
+  const pendingIsDowngrade =
+    !!current?.pendingPlanKey &&
+    current.pendingPlanKey !== "free" &&
+    classifyPlanChange(currentPlanKey, current.pendingPlanKey) === "downgrade";
+  const pendingIsPurchase =
+    !!current?.pendingPlanKey &&
+    current.pendingPlanKey !== "free" &&
+    !pendingIsDowngrade;
 
   async function cancelSubscription() {
     if (!current || current.key === "free") return;
@@ -417,45 +439,46 @@ export function BillingPortal({
       plan.key,
       cycle,
     );
-    // Visual "current" = whatever plan the org is actually on (incl. trial).
     const isSubscribedPlan =
       !!current && current.key === plan.key && current.key !== "free";
     const isPaidCurrent = isSubscribedPlan && !isOnTrial;
     const isSamePlanOtherCycle =
       !isOnTrial && selectionKind === "same-plan-other-cycle";
-    const isDowngrade = !isOnTrial && selectionKind === "downgrade";
-    const isUpgrade = selectionKind === "upgrade" || isOnTrial;
+    const isDowngrade = selectionKind === "downgrade";
+    const isUpgrade = selectionKind === "upgrade";
+    const isSameTier = selectionKind === "current";
     const isCustom = price === 0;
     const features = featureList(plan.features);
     const isTrialPlan =
       isOnTrial && current?.key === plan.key && current?.status === "trialing";
     const isDeferredPurchase =
-      isOnTrial && current?.pendingPlanKey === plan.key;
+      isOnTrial &&
+      pendingIsPurchase &&
+      current?.pendingPlanKey === plan.key;
 
     const ctaLabel = isPaidCurrent
       ? "Current plan"
       : isDeferredPurchase
         ? "Starts after free trial"
-        : isSamePlanOtherCycle
-          ? `Active (${currentBillingCycle})`
-          : isDowngrade
-            ? "Schedule downgrade"
+        : isDowngrade
+          ? "Schedule downgrade"
+          : isSamePlanOtherCycle
+            ? `Active (${currentBillingCycle})`
             : isCustom
               ? "Contact plan"
-              : isOnTrial
+              : isOnTrial && (isSameTier || isUpgrade)
                 ? "Purchase plan"
                 : isUpgrade
                   ? "Upgrade plan"
                   : "Choose plan";
 
-    // During trial every paid plan stays purchasable, except one already bought.
     const canPurchase =
       !isPaidCurrent &&
       !isDeferredPurchase &&
       !isSamePlanOtherCycle &&
       !isCustom &&
       !isDowngrade;
-    const canContactSales = isCustom && (isUpgrade || isOnTrial);
+    const canContactSales = isCustom && isUpgrade;
     const isBlocked =
       isPaidCurrent || isSamePlanOtherCycle || isDeferredPurchase;
 
@@ -491,6 +514,13 @@ export function BillingPortal({
                 Free trial
               </Badge>
             ) : null}
+            {isDowngrade &&
+              current?.pendingPlanKey === plan.key &&
+              pendingIsDowngrade && (
+                <Badge variant="neutral" className="shrink-0">
+                  Downgrade scheduled
+                </Badge>
+              )}
             {isPaidCurrent && (
               <Badge variant="neutral" className="shrink-0">
                 Active
@@ -658,9 +688,7 @@ export function BillingPortal({
         )}
 
       {/* Paid plan purchased during trial — starts after trialEndsAt */}
-      {isOnTrial &&
-        current?.pendingPlanKey &&
-        current?.pendingPlanName && (
+      {isOnTrial && pendingIsPurchase && current?.pendingPlanName && (
           <div className="rounded-card border-primary/40 bg-primary/5 border px-4 py-3 text-sm">
             <strong>{current.pendingPlanName} purchased</strong>
             <p className="text-muted-foreground mt-0.5">
@@ -684,19 +712,21 @@ export function BillingPortal({
         </div>
       )}
 
-      {/* Pending downgrade — only for paid (non-trial) subscriptions */}
+      {/* Pending downgrade (paid period end, or after trial) */}
       {current?.pendingPlanKey &&
         current?.pendingPlanName &&
         current.key !== "free" &&
-        !isOnTrial && (
+        pendingIsDowngrade && (
           <div className="rounded-card border-amber-500/30 bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-200 border px-4 py-3 text-sm">
             <span className="font-medium">
               Downgrade to {current.pendingPlanName} scheduled
             </span>
             {" — takes effect on "}
-            {current.currentPeriodEnd
-              ? new Date(current.currentPeriodEnd).toLocaleDateString()
-              : "your next billing date"}
+            {isOnTrial && trialInfo?.endsAt
+              ? formatTrialEndDate(trialInfo.endsAt) ?? "trial end"
+              : current.currentPeriodEnd
+                ? new Date(current.currentPeriodEnd).toLocaleDateString()
+                : "your next billing date"}
             {". "}
             <button
               type="button"
@@ -706,7 +736,10 @@ export function BillingPortal({
                   await fetch("/api/billing/change", {
                     method: "DELETE",
                     credentials: "include",
-                    headers: { "content-type": "application/json", ...csrfHeaders() },
+                    headers: {
+                      "content-type": "application/json",
+                      ...csrfHeaders(),
+                    },
                   });
                   toast.success("Downgrade cancelled.");
                   router.refresh();

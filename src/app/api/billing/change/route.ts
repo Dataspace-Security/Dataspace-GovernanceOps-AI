@@ -48,19 +48,10 @@ export async function POST(req: Request) {
   }
 
   const now = new Date();
-  if (
+  const isTrialing =
     current.status === "trialing" &&
-    current.trialEndsAt &&
-    current.trialEndsAt.getTime() > now.getTime()
-  ) {
-    return NextResponse.json(
-      {
-        error:
-          "During your free trial, choose a plan above to purchase. Downgrades apply only after you have a paid subscription.",
-      },
-      { status: 422 },
-    );
-  }
+    !!current.trialEndsAt &&
+    current.trialEndsAt.getTime() > now.getTime();
 
   const currentPlanKey = current.planKey;
   const blocked = planChangeBlockedReason(
@@ -83,20 +74,29 @@ export async function POST(req: Request) {
     );
   }
 
-  // Downgrade (or no-op same-plan request): schedule the change for the
-  // next billing cycle. If user clicks the same current plan again, clear
-  // any pending downgrade. No charge ever.
+  // Same plan: clear a scheduled downgrade (keep a deferred purchase intact).
   if (currentPlanKey === parsed.data.planKey) {
-    await prisma.subscription.update({
-      where: { id: current.id },
-      data: { pendingPlanKey: null },
-    });
+    const pendingIsLower =
+      current.pendingPlanKey &&
+      classifyPlanChange(currentPlanKey, current.pendingPlanKey) ===
+        "downgrade";
+    if (pendingIsLower) {
+      await prisma.subscription.update({
+        where: { id: current.id },
+        data: { pendingPlanKey: null },
+      });
+    }
     return NextResponse.json({
       scheduled: false,
       planKey: currentPlanKey,
       message: "Plan unchanged.",
     });
   }
+
+  // Downgrade: schedule for trial end (while trialing) or period end (paid).
+  const effectiveAt = isTrialing
+    ? current.trialEndsAt
+    : current.currentPeriodEnd;
 
   await prisma.subscription.update({
     where: { id: current.id },
@@ -106,13 +106,14 @@ export async function POST(req: Request) {
   await writeAudit(user.id, "billing.downgrade.scheduled", user.orgId, {
     from: currentPlanKey,
     to: parsed.data.planKey,
-    effectiveAt: current.currentPeriodEnd,
+    effectiveAt,
+    duringTrial: isTrialing,
   });
 
   return NextResponse.json({
     scheduled: true,
     planKey: parsed.data.planKey,
-    effectiveAt: current.currentPeriodEnd,
+    effectiveAt,
   });
 }
 
@@ -138,6 +139,19 @@ export async function DELETE(req: Request) {
   if (!current || !current.pendingPlanKey) {
     return NextResponse.json({ ok: true });
   }
+
+  // Only cancel a scheduled *downgrade*. Do not clear a deferred purchase
+  // of the same/higher plan bought during trial.
+  const pendingIsLower =
+    classifyPlanChange(current.planKey, current.pendingPlanKey) ===
+    "downgrade";
+  if (!pendingIsLower) {
+    return NextResponse.json({
+      ok: false,
+      error: "No scheduled downgrade to cancel.",
+    });
+  }
+
   await prisma.subscription.update({
     where: { id: current.id },
     data: { pendingPlanKey: null },
