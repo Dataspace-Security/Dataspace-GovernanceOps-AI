@@ -110,7 +110,7 @@ export default async function BillingPage() {
       });
       if (rawSub) {
         trialInfo = getTrialInfo({
-          status: plan.status === "free" ? "active" : (rawSub.status as string),
+          status: plan.status === "free" ? "active" : rawSub.status,
           trialEndsAt: plan.trialEndsAt ?? rawSub.trialEndsAt,
           planKey: plan.key,
         });

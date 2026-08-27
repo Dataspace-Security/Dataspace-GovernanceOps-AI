@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import type { SubscriptionStatus, PlanKey } from "@prisma/client";
 import { getTrialInfo } from "@/lib/trial";
 
 type PlanInfo = {
@@ -53,9 +54,9 @@ export function useTrialInfo() {
         setPlanPurchased(pending || paidActive);
 
         const info = getTrialInfo({
-          status: plan.status === "free" ? "active" : plan.status,
+          status: (plan.status === "free" ? "active" : plan.status) as SubscriptionStatus,
           trialEndsAt: plan.trialEndsAt ? new Date(plan.trialEndsAt) : null,
-          planKey: plan.key as import("@prisma/client").PlanKey,
+          planKey: plan.key as PlanKey,
         });
 
         if (!cancelled) {
