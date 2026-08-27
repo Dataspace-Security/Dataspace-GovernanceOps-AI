@@ -38,7 +38,7 @@ export async function GET(
 
   const org = await prisma.organization.findUnique({
     where: { id: user.orgId },
-    select: { name: true, billingEmail: true },
+    select: { id: true, name: true, billingEmail: true },
   });
   if (!org) {
     return NextResponse.json({ error: "Organisation not found" }, { status: 404 });
@@ -65,6 +65,7 @@ export async function GET(
       key: invoice.planKey,
     },
     org: {
+      id: org.id,
       name: org.name,
       billingEmail: org.billingEmail,
     },

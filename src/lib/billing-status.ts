@@ -42,7 +42,10 @@ export function grantIsActive(
     const end = new Date(sub.compExpiresAt).getTime();
     if (Number.isFinite(end) && end <= now.getTime()) return false;
   }
-  if (sub.trialEndsAt) {
+  // trialEndsAt only gates while status is still "trialing".
+  // After purchase we keep a past trialEndsAt as a "trial used" marker —
+  // that must NOT revoke an active paid plan.
+  if (sub.status === "trialing" && sub.trialEndsAt) {
     const trialEnd = new Date(sub.trialEndsAt).getTime();
     if (Number.isFinite(trialEnd) && trialEnd <= now.getTime()) return false;
   }

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { FileCheck2, FileX2, Paperclip, Link2, Lock } from "lucide-react";
 import { StatusChip } from "@/components/ui";
+import { EvidenceLinkModal } from "@/components/EvidenceLinkModal";
 import { cn } from "@/lib/utils";
 import { csrfHeaders } from "@/lib/csrf";
 
@@ -91,6 +92,7 @@ export function ControlAnswers({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [linkItemId, setLinkItemId] = useState<string | null>(null);
 
   const url = `/api/controls/detail?assessmentId=${encodeURIComponent(
     assessmentId,
@@ -152,28 +154,19 @@ export function ControlAnswers({
     }
   };
 
-  const addLink = async (itemId: string) => {
-    const raw = window.prompt("Evidence link (full URL, e.g. https://…):");
-    if (raw === null) return;
-    let link = raw.trim();
-    if (!link) return;
-    if (!/^https?:\/\//i.test(link)) link = `https://${link}`;
-    try {
-      new URL(link);
-    } catch {
-      toast.error("That doesn't look like a valid URL.");
-      return;
-    }
+  const submitLink = async (url: string) => {
+    if (!linkItemId) return;
     setBusy(true);
     try {
-      const r = await fetch(`/api/compliance/item/${itemId}/evidence`, {
+      const r = await fetch(`/api/compliance/item/${linkItemId}/evidence`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...csrfHeaders() },
-        body: JSON.stringify({ kind: "link", url: link }),
+        body: JSON.stringify({ kind: "link", url }),
       });
       if (!r.ok) throw new Error("Could not attach evidence");
       toast.success("Evidence linked");
+      setLinkItemId(null);
       await reload();
       after();
     } catch (e) {
@@ -331,7 +324,7 @@ export function ControlAnswers({
                     <>
                       <button
                         type="button"
-                        onClick={() => addLink(q.id)}
+                        onClick={() => setLinkItemId(q.id)}
                         disabled={busy}
                         className="border-border hover:bg-surface-muted inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] disabled:opacity-50"
                       >
@@ -367,6 +360,13 @@ export function ControlAnswers({
           </p>
         )}
       </section>
+
+      <EvidenceLinkModal
+        open={linkItemId !== null}
+        busy={busy}
+        onClose={() => setLinkItemId(null)}
+        onSubmit={submitLink}
+      />
     </div>
   );
 }

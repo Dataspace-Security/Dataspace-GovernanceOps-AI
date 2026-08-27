@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import toast from "react-hot-toast";
 import {
   ShieldCheck,
@@ -16,26 +16,27 @@ import {
   Sparkles,
   ArrowRight,
   Route,
-  ListTree,
   Grid3x3,
+  Search,
+  FileDown,
+  User,
 } from "lucide-react";
 import { Badge, Button, Card, Progress, StatusChip } from "@/components/ui";
 import { GaugeRing, StatRibbon } from "@/components/ui-kit";
 import { MasterDetail } from "@/components/MasterDetail";
+import { EvidenceLinkModal } from "@/components/EvidenceLinkModal";
 import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { csrfHeaders } from "@/lib/csrf";
-import {
-  ControlsBoard,
-  type ControlsBoardView,
-} from "../../controls/ControlsBoard";
+import { ControlsBoard } from "../../controls/ControlsBoard";
 import type { ControlCard } from "@/lib/program/queries";
 
 type AssessmentTab =
   | "checklist"
   | "plan"
   | "classification"
-  | ControlsBoardView;
+  | "roadmap"
+  | "matrix";
 
 type EvidenceVM = {
   id: string;
@@ -193,17 +194,22 @@ export function AssessmentView({
    * conformance hides them — sign-off lives in Management Review (clause 9.3)
    * and AI enrichment is a DPDP-style add-on not core to ISO conformance. */
   hideHeaderActions?: boolean;
-  /** Label for the first (checklist) tab. ISO conformance uses "Clause" since
-   * it assesses ISO clauses 4–10 rather than a generic checklist. */
+  /** Label for the controls/checklist tab. ISO uses "Clause". When the DPDP
+   * control library is present we default the chrome to "Controls". */
   checklistTabLabel?: string;
-  /** When set, Roadmap / All controls / Coverage matrix join the assessment
-   * tab strip (same chrome as Checklist / Action plan / Classification). */
+  /** When set, Roadmap + Coverage matrix join the tab strip; Checklist becomes
+   * the merged Controls workspace (filters + inline answers). */
   controlCards?: ControlCard[];
   canEditControls?: boolean;
   controlsFramework?: string;
 }) {
   const router = useRouter();
   const showControls = Boolean(controlCards && controlCards.length > 0);
+  const controlsTabLabel = showControls
+    ? checklistTabLabel === "Checklist"
+      ? "Controls"
+      : checklistTabLabel
+    : checklistTabLabel;
   const [tab, setTab] = useState<AssessmentTab>(
     showControls ? "roadmap" : "checklist",
   );
@@ -370,42 +376,39 @@ export function AssessmentView({
         </Card>
       )}
 
-      {/* Single tab strip: assessment + control-library views */}
-      <div className="border-border mt-8 flex flex-wrap gap-1 border-b">
-        {showControls && (
-          <Tab active={tab === "roadmap"} onClick={() => setTab("roadmap")}>
-            <Route className="h-4 w-4" /> Roadmap
-          </Tab>
-        )}
-        <Tab active={tab === "checklist"} onClick={() => setTab("checklist")}>
-          <ClipboardList className="h-4 w-4" /> {checklistTabLabel}
-        </Tab>
-        {showControls && (
-          <>
-            <Tab active={tab === "grouped"} onClick={() => setTab("grouped")}>
-              <ListTree className="h-4 w-4" /> All controls
+      {/* Sticky under WorkspaceHubTabs (outside the scroll pane). */}
+      <div className="border-border bg-surface-muted sticky top-0 z-30 -mx-1 mt-8 border-b px-1">
+        <div className="flex flex-wrap gap-1">
+          {showControls && (
+            <Tab active={tab === "roadmap"} onClick={() => setTab("roadmap")}>
+              <Route className="h-4 w-4" /> Roadmap
             </Tab>
+          )}
+          <Tab active={tab === "checklist"} onClick={() => setTab("checklist")}>
+            <ClipboardList className="h-4 w-4" /> {controlsTabLabel}
+          </Tab>
+          {showControls && (
             <Tab active={tab === "matrix"} onClick={() => setTab("matrix")}>
               <Grid3x3 className="h-4 w-4" /> Coverage matrix
             </Tab>
-          </>
-        )}
-        {!hideActionPlan && (
-          <Tab active={tab === "plan"} onClick={() => setTab("plan")}>
-            <ScrollText className="h-4 w-4" /> Action plan
-            {view.actionPlan.filter((e) => !e.accepted).length > 0 && (
-              <span className="bg-danger/10 text-danger rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums">
-                {view.actionPlan.filter((e) => !e.accepted).length}
-              </span>
-            )}
+          )}
+          {!hideActionPlan && (
+            <Tab active={tab === "plan"} onClick={() => setTab("plan")}>
+              <ScrollText className="h-4 w-4" /> Action plan
+              {view.actionPlan.filter((e) => !e.accepted).length > 0 && (
+                <span className="bg-danger/10 text-danger rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums">
+                  {view.actionPlan.filter((e) => !e.accepted).length}
+                </span>
+              )}
+            </Tab>
+          )}
+          <Tab
+            active={tab === "classification"}
+            onClick={() => setTab("classification")}
+          >
+            <ShieldCheck className="h-4 w-4" /> Classification
           </Tab>
-        )}
-        <Tab
-          active={tab === "classification"}
-          onClick={() => setTab("classification")}
-        >
-          <ShieldCheck className="h-4 w-4" /> Classification
-        </Tab>
+        </div>
       </div>
 
       <div className="mt-6">
@@ -423,6 +426,8 @@ export function AssessmentView({
               onSetStatus={setStatus}
               mutate={mutate}
               busy={busy}
+              framework={controlsFramework}
+              showRegisterTools={showControls}
             />
           ))}
         {tab === "plan" && !hideActionPlan && (
@@ -438,7 +443,7 @@ export function AssessmentView({
         )}
         {showControls &&
           controlCards &&
-          (tab === "roadmap" || tab === "grouped" || tab === "matrix") && (
+          (tab === "roadmap" || tab === "matrix") && (
             <ControlsBoard
               cards={controlCards}
               assessmentId={view.id}
@@ -535,103 +540,309 @@ function Overview({ view }: { view: AssessmentVM }) {
   );
 }
 
+function controlRollupStatus(
+  items: ItemVM[],
+): "implemented" | "in_progress" | "not_started" {
+  if (items.length === 0) return "not_started";
+  const done = items.filter(
+    (i) => i.status === "implemented" || i.status === "na",
+  ).length;
+  if (done === items.length) return "implemented";
+  const anyProgress = items.some((i) => i.status !== "not_implemented");
+  return anyProgress ? "in_progress" : "not_started";
+}
+
 function Checklist({
   view,
   onSetStatus,
   mutate,
   busy,
+  framework = "dpdp",
+  showRegisterTools = false,
 }: {
   view: AssessmentVM;
   onSetStatus: (itemId: string, status: string) => void;
   mutate: (fn: () => Promise<Response>, okMsg?: string) => Promise<void>;
   busy: boolean;
+  framework?: string;
+  /** Search / status / evidence filters + CSV — from the former All controls tab. */
+  showRegisterTools?: boolean;
 }) {
   const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  return (
-    <div className="lg:grid lg:grid-cols-[12rem_1fr] lg:gap-8">
-      {/* Left category rail — jump between sections, with live progress */}
-      <nav className="mb-6 lg:sticky lg:top-20 lg:mb-0 lg:self-start">
-        <p className="text-muted-foreground mb-2 text-xs font-bold tracking-wide uppercase">
-          Categories
-        </p>
-        <ul className="space-y-1">
-          {view.categories.map((cat) => {
-            const items = cat.controls.flatMap((c) => c.items);
-            const done = items.filter(
-              (i) => i.status !== "not_implemented",
-            ).length;
-            const pct = items.length
-              ? Math.round((done / items.length) * 100)
-              : 0;
-            return (
-              <li key={cat.name}>
-                <a
-                  href={`#cat-${slug(cat.name)}`}
-                  className="hover:bg-surface-muted block rounded-md px-2.5 py-1.5"
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground hover:text-foreground min-w-0 truncate text-sm">
-                      {cat.name}
-                    </span>
-                    <span
-                      className={cn(
-                        "text-[11px] font-semibold tabular-nums",
-                        pct === 100 ? "text-success" : "text-text-tertiary",
-                      )}
-                    >
-                      {done}/{items.length}
-                    </span>
-                  </span>
-                  <span className="bg-muted mt-1.5 block h-1 overflow-hidden rounded-full">
-                    <span
-                      className={cn(
-                        "block h-full rounded-full transition-all",
-                        pct === 100 ? "bg-success" : "bg-primary",
-                      )}
-                      style={{ width: `${Math.max(pct > 0 ? 4 : 0, pct)}%` }}
-                    />
-                  </span>
-                </a>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "implemented" | "in_progress" | "not_started" | "blocked"
+  >("all");
+  const [evidenceFilter, setEvidenceFilter] = useState<
+    "all" | "has" | "missing"
+  >("all");
+  const [activeCat, setActiveCat] = useState<string | null>(null);
 
-      <div className="space-y-8">
-        {view.categories.map((cat) => (
-          <section
-            key={cat.name}
-            id={`cat-${slug(cat.name)}`}
-            className="scroll-mt-20"
-          >
-            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-lg font-bold">{cat.name}</h2>
-              <span className="text-text-tertiary text-xs font-medium tabular-nums">
-                {
-                  cat.controls
-                    .flatMap((c) => c.items)
-                    .filter((i) => i.status !== "not_implemented").length
-                }{" "}
-                of {cat.controls.flatMap((c) => c.items).length} answered
-              </span>
+  const q = query.trim().toLowerCase();
+
+  const filteredCategories = useMemo(() => {
+    return view.categories
+      .map((cat) => {
+        const controls = cat.controls.filter((c) => {
+          const rollup = controlRollupStatus(c.items);
+          const hasEvidence = c.items.some((i) => i.evidence.length > 0);
+          if (statusFilter === "blocked" && !c.blocked) return false;
+          if (
+            statusFilter !== "all" &&
+            statusFilter !== "blocked" &&
+            rollup !== statusFilter
+          )
+            return false;
+          if (evidenceFilter === "has" && !hasEvidence) return false;
+          if (evidenceFilter === "missing" && hasEvidence) return false;
+          if (
+            q &&
+            !c.code.toLowerCase().includes(q) &&
+            !c.title.toLowerCase().includes(q) &&
+            !cat.name.toLowerCase().includes(q)
+          )
+            return false;
+          return true;
+        });
+        return { ...cat, controls };
+      })
+      .filter((cat) => cat.controls.length > 0);
+  }, [view.categories, q, statusFilter, evidenceFilter]);
+
+  const totalControls = view.categories.reduce(
+    (n, c) => n + c.controls.length,
+    0,
+  );
+  const visibleControls = filteredCategories.reduce(
+    (n, c) => n + c.controls.length,
+    0,
+  );
+
+  const categoriesForRail = view.categories;
+
+  // Sticky offsets: assessment hub tabs sit at top-0 of the page scroll pane
+  // (~2.75rem). Toolbar sticks under them; category rail under the toolbar.
+  const tabsH = "2.75rem";
+  const toolbarTop = tabsH;
+  const railTop = showRegisterTools
+    ? `calc(${tabsH} + 3.5rem)`
+    : tabsH;
+
+  return (
+    <div className="space-y-4">
+      {showRegisterTools && (
+        <div
+          className="bg-surface-muted sticky z-20 -mx-1 space-y-3 border-b border-border/60 px-1 py-3"
+          style={{ top: toolbarTop }}
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="relative min-w-0 flex-1 sm:max-w-xs">
+              <Search
+                className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2"
+                aria-hidden
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search controls…"
+                aria-label="Search controls"
+                className="border-border bg-card rounded-btn h-9 w-full border pr-3 pl-8 text-sm font-medium"
+              />
             </div>
-            <div className="space-y-3">
-              {cat.controls.map((c) => (
-                // Deep-link target for the Controls Center drawer
-                // ("Open full checklist" → #ctrl-<code>).
-                <div key={c.id} id={`ctrl-${c.code}`} className="scroll-mt-20">
-                  <ControlCard
-                    control={c}
-                    onSetStatus={onSetStatus}
-                    mutate={mutate}
-                    busy={busy}
-                  />
+            <select
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(
+                  e.target.value as
+                    | "all"
+                    | "implemented"
+                    | "in_progress"
+                    | "not_started"
+                    | "blocked",
+                )
+              }
+              aria-label="Filter by status"
+              className="border-border bg-card rounded-btn h-9 border px-3 text-sm font-medium"
+            >
+              <option value="all">All statuses</option>
+              <option value="implemented">Implemented</option>
+              <option value="in_progress">In progress</option>
+              <option value="not_started">Not started</option>
+              <option value="blocked">Blocked</option>
+            </select>
+            <select
+              value={evidenceFilter}
+              onChange={(e) =>
+                setEvidenceFilter(
+                  e.target.value as "all" | "has" | "missing",
+                )
+              }
+              aria-label="Filter by evidence"
+              className="border-border bg-card rounded-btn h-9 border px-3 text-sm font-medium"
+            >
+              <option value="all">Any evidence</option>
+              <option value="has">Has evidence</option>
+              <option value="missing">Missing evidence</option>
+            </select>
+            <span className="text-muted-foreground text-sm sm:ml-auto">
+              {visibleControls} of {totalControls}
+            </span>
+            <a
+              href={`/api/controls-export?framework=${encodeURIComponent(framework)}`}
+              className="border-border hover:bg-surface-muted bg-card inline-flex items-center justify-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold"
+            >
+              <FileDown className="h-4 w-4" aria-hidden />
+              Export CSV
+            </a>
+          </div>
+
+          {/* Mobile category chips — stick with the toolbar */}
+          <div className="flex gap-2 overflow-x-auto pb-0.5 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setActiveCat(null)}
+              className={cn(
+                "rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap",
+                activeCat === null
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border bg-card text-muted-foreground",
+              )}
+            >
+              All
+            </button>
+            {categoriesForRail.map((cat) => {
+              const items = cat.controls.flatMap((c) => c.items);
+              const done = items.filter(
+                (i) => i.status !== "not_implemented",
+              ).length;
+              return (
+                <a
+                  key={cat.name}
+                  href={`#cat-${slug(cat.name)}`}
+                  onClick={() => setActiveCat(cat.name)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap",
+                    activeCat === cat.name
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-card text-muted-foreground",
+                  )}
+                >
+                  {cat.name} · {done}/{items.length}
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="lg:grid lg:grid-cols-[13rem_1fr] lg:gap-8">
+        <nav
+          className="bg-surface-muted mb-6 hidden lg:sticky lg:mb-0 lg:block lg:self-start lg:pb-4"
+          style={{ top: railTop }}
+        >
+          <p className="text-muted-foreground mb-2 text-xs font-bold tracking-wide uppercase">
+            Categories
+          </p>
+          <ul className="max-h-[calc(100dvh-12rem)] space-y-1 overflow-y-auto pr-1">
+            {categoriesForRail.map((cat) => {
+              const items = cat.controls.flatMap((c) => c.items);
+              const done = items.filter(
+                (i) => i.status !== "not_implemented",
+              ).length;
+              const pct = items.length
+                ? Math.round((done / items.length) * 100)
+                : 0;
+              const visible = filteredCategories.some(
+                (f) => f.name === cat.name,
+              );
+              return (
+                <li key={cat.name}>
+                  <a
+                    href={`#cat-${slug(cat.name)}`}
+                    className={cn(
+                      "hover:bg-surface-muted block rounded-md px-2.5 py-1.5",
+                      !visible && showRegisterTools && "opacity-40",
+                    )}
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground hover:text-foreground min-w-0 truncate text-sm">
+                        {cat.name}
+                      </span>
+                      <span
+                        className={cn(
+                          "text-[11px] font-semibold tabular-nums",
+                          pct === 100 ? "text-success" : "text-text-tertiary",
+                        )}
+                      >
+                        {done}/{items.length}
+                      </span>
+                    </span>
+                    <span className="bg-muted mt-1.5 block h-1 overflow-hidden rounded-full">
+                      <span
+                        className={cn(
+                          "block h-full rounded-full transition-all",
+                          pct === 100 ? "bg-success" : "bg-primary",
+                        )}
+                        style={{
+                          width: `${Math.max(pct > 0 ? 4 : 0, pct)}%`,
+                        }}
+                      />
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
+        <div className="space-y-8">
+          {filteredCategories.length === 0 ? (
+            <Card padded>
+              <p className="text-muted-foreground text-sm">
+                No controls match these filters.
+              </p>
+            </Card>
+          ) : (
+            filteredCategories.map((cat) => (
+              <section
+                key={cat.name}
+                id={`cat-${slug(cat.name)}`}
+                className="scroll-mt-36"
+              >
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="text-lg font-bold">{cat.name}</h2>
+                  <span className="text-text-tertiary text-xs font-medium tabular-nums">
+                    {
+                      cat.controls
+                        .flatMap((c) => c.items)
+                        .filter((i) => i.status !== "not_implemented").length
+                    }{" "}
+                    of {cat.controls.flatMap((c) => c.items).length} answered ·{" "}
+                    {cat.controls.length} control
+                    {cat.controls.length === 1 ? "" : "s"}
+                  </span>
                 </div>
-              ))}
-            </div>
-          </section>
-        ))}
+                <div className="space-y-3">
+                  {cat.controls.map((c) => (
+                    <div
+                      key={c.id}
+                      id={`ctrl-${c.code}`}
+                      className="scroll-mt-36"
+                    >
+                      <ControlCard
+                        control={c}
+                        onSetStatus={onSetStatus}
+                        mutate={mutate}
+                        busy={busy}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))
+          )}
+        </div>
       </div>
     </div>
   );
@@ -828,12 +1039,28 @@ function ControlCard({
   busy: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const answered = control.items.filter(
+    (i) => i.status !== "not_implemented",
+  ).length;
   const done = control.items.filter(
     (i) => i.status === "implemented" || i.status === "na",
   ).length;
   const pct = control.items.length
     ? Math.round((done / control.items.length) * 100)
     : 0;
+  const evidenceCount = control.items.reduce(
+    (n, i) => n + i.evidence.length,
+    0,
+  );
+  const rollup = controlRollupStatus(control.items);
+  const statusTone =
+    rollup === "implemented" ? "ok" : rollup === "in_progress" ? "risk" : "bad";
+  const statusLabel =
+    rollup === "implemented"
+      ? "Implemented"
+      : rollup === "in_progress"
+        ? "In progress"
+        : "Not started";
 
   const pctTone: "ok" | "risk" | "primary" =
     pct >= 100 ? "ok" : pct > 0 ? "risk" : "primary";
@@ -855,7 +1082,8 @@ function ControlCard({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="hover:bg-surface-muted flex w-full items-center gap-3 px-5 py-4 text-left"
+        aria-expanded={open}
+        className="hover:bg-surface-muted flex w-full items-center gap-3 px-4 py-3.5 text-left sm:px-5 sm:py-4"
       >
         <ChevronDown
           className={cn(
@@ -865,6 +1093,9 @@ function ControlCard({
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
+            <span className="text-text-tertiary text-[11px] font-semibold tracking-wide uppercase">
+              {control.code}
+            </span>
             <span className="font-semibold">{control.title}</span>
             {control.reference && (
               <Badge variant="neutral">{control.reference}</Badge>
@@ -876,23 +1107,43 @@ function ControlCard({
               </Badge>
             )}
           </div>
-          <p className="text-muted-foreground mt-0.5 text-xs">
-            {control.code} · {control.items.length} questions · weight{" "}
-            {control.riskWeight}
+          <p className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <span>
+              {answered}/{control.items.length} answered
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Paperclip className="h-3 w-3" aria-hidden />
+              {evidenceCount} evidence
+            </span>
+            {control.owner && (
+              <span className="inline-flex items-center gap-1">
+                <User className="h-3 w-3" aria-hidden />
+                {control.owner}
+              </span>
+            )}
+            <span>weight {control.riskWeight}</span>
           </p>
         </div>
-        <div className="hidden shrink-0 items-center gap-3 sm:flex">
-          <span className="text-muted-foreground w-9 text-right text-xs font-semibold tabular-nums">
-            {pct}%
-          </span>
-          <div className="w-24">
-            <Progress value={pct} tone={pctTone} />
+        <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center sm:gap-3">
+          <StatusChip tone={statusTone} className="hidden sm:inline-flex">
+            {statusLabel}
+          </StatusChip>
+          <div className="hidden items-center gap-2 md:flex">
+            <span className="text-muted-foreground w-9 text-right text-xs font-semibold tabular-nums">
+              {pct}%
+            </span>
+            <div className="w-20">
+              <Progress value={pct} tone={pctTone} />
+            </div>
           </div>
         </div>
       </button>
 
       {open && (
-        <div className="border-border space-y-5 border-t px-5 py-4">
+        <div className="border-border space-y-5 border-t px-4 py-4 sm:px-5">
+          <div className="flex flex-wrap items-center gap-2 sm:hidden">
+            <StatusChip tone={statusTone}>{statusLabel}</StatusChip>
+          </div>
           <p className="text-muted-foreground text-sm">{control.description}</p>
           {control.recommendation && (
             <div className="border-primary/30 bg-accent/20 rounded-lg border p-3.5">
@@ -937,31 +1188,20 @@ function ItemRow({
   busy: boolean;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
 
-  const addLink = () => {
-    const raw = window.prompt("Evidence link (full URL, e.g. https://…):");
-    if (raw === null) return;
-    // Be forgiving: accept a bare domain by defaulting to https, and validate
-    // before posting so a malformed link gives an immediate, clear message
-    // instead of a server 422 that's easy to miss.
-    let url = raw.trim();
-    if (!url) return;
-    if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
-    try {
-      new URL(url);
-    } catch {
-      toast.error("That doesn't look like a valid URL.");
-      return;
-    }
-    mutate(
-      () =>
-        fetch(`/api/compliance/item/${item.id}/evidence`, {
-          method: "POST",
-          headers: { "content-type": "application/json", ...csrfHeaders() },
-          body: JSON.stringify({ kind: "link", url }),
-        }),
-      "Evidence linked",
-    );
+  const submitLink = async (url: string) => {
+    let succeeded = false;
+    await mutate(async () => {
+      const res = await fetch(`/api/compliance/item/${item.id}/evidence`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ kind: "link", url }),
+      });
+      if (res.ok) succeeded = true;
+      return res;
+    }, "Evidence linked");
+    if (succeeded) setLinkOpen(false);
   };
 
   const addFile = (file: File) => {
@@ -1027,7 +1267,7 @@ function ItemRow({
         ))}
         <button
           type="button"
-          onClick={addLink}
+          onClick={() => setLinkOpen(true)}
           disabled={busy}
           className="border-border hover:bg-surface-muted inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs disabled:opacity-50"
         >
@@ -1052,6 +1292,13 @@ function ItemRow({
           }}
         />
       </div>
+
+      <EvidenceLinkModal
+        open={linkOpen}
+        busy={busy}
+        onClose={() => setLinkOpen(false)}
+        onSubmit={submitLink}
+      />
     </div>
   );
 }

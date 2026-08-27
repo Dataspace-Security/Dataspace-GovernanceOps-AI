@@ -19,9 +19,11 @@ import { useRouter } from "@/i18n/navigation";
 import { formatPrice, cn } from "@/lib/utils";
 import type { PlanFeatures } from "@/lib/billing";
 import {
+  classifyPlanChange,
   classifyPlanSelection,
   normalizeBillingCycle,
 } from "@/lib/billing-plan-change";
+import { formatTrialEndDate } from "@/lib/trial";
 import { csrfHeaders } from "@/lib/csrf";
 import { triggerCashfreeCheckout } from "@/lib/payments/cashfree-checkout";
 
@@ -65,6 +67,7 @@ type TrialInfoVM = {
   isTrialing: boolean;
   daysRemaining: number | null;
   expired: boolean;
+  endsAt?: string | null;
 };
 
 type InvoiceRow = {
@@ -99,13 +102,13 @@ function featureList(f: PlanFeatures): string[] {
   return out;
 }
 
-function CurrentRibbon() {
+function CornerRibbon({ label }: { label: string }) {
   return (
     <div
       className="bg-primary text-primary-foreground pointer-events-none absolute top-5 -right-10 z-10 w-36 rotate-45 py-1 text-center text-[10px] font-bold tracking-wider shadow-sm"
       aria-hidden
     >
-      CURRENT
+      {label}
     </div>
   );
 }
@@ -145,50 +148,100 @@ export function BillingPortal({
     if (activeCycle) setCycle(activeCycle);
   }, [current?.billingCycle]);
 
-  // After Cashfree redirects the browser back to /billing?cf_status=…&order_id=…,
-  // the webhook may have updated the subscription. Refresh the server-rendered
-  // data, then poll to wait for the webhook to actually fire, and toast
-  // success / failure based on the eventual status.
+  // After Cashfree redirects back with ?cf_status=&order_id=, confirm the
+  // payment with Cashfree and activate the plan (webhooks often never arrive
+  // on localhost / may mis-parse legacy short org ids).
+  const paymentReturnHandled = useRef(false);
   useEffect(() => {
-    const cfStatus = searchParams.get("cf_status") || searchParams.get("payment_status");
-    if (!cfStatus) return;
-    setReconciling(true);
+    const cfStatus =
+      searchParams.get("cf_status") || searchParams.get("payment_status");
+    const orderId = searchParams.get("order_id");
+    if (!cfStatus || paymentReturnHandled.current) return;
+    paymentReturnHandled.current = true;
+
     let cancelled = false;
+    setReconciling(true);
+
+    const upper = cfStatus.toUpperCase();
+    const successStatuses = ["SUCCESS", "PAID", "SUCCESSFUL", "CAPTURED"];
+
     (async () => {
-      router.refresh();
-      for (let i = 0; i < 5; i += 1) {
-        await new Promise((r) => setTimeout(r, 1000));
-        if (cancelled) return;
-        router.refresh();
+      try {
+        if (successStatuses.includes(upper) && orderId) {
+          let activated = false;
+          let deferredStart: string | null = null;
+          for (let attempt = 0; attempt < 5; attempt += 1) {
+            if (cancelled) return;
+            const res = await fetch("/api/billing/confirm-payment", {
+              method: "POST",
+              credentials: "include",
+              headers: {
+                "content-type": "application/json",
+                ...csrfHeaders(),
+              },
+              body: JSON.stringify({ orderId }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.ok) {
+              activated = true;
+              deferredStart = data.deferred
+                ? (data.startsAt as string | null)
+                : null;
+              break;
+            }
+            if (res.ok && data.pending) {
+              await new Promise((r) => setTimeout(r, 1200));
+              continue;
+            }
+            // Hard failure — stop retrying
+            if (!res.ok && res.status !== 502) break;
+            await new Promise((r) => setTimeout(r, 1200));
+          }
+          if (cancelled) return;
+          if (activated) {
+            if (deferredStart) {
+              const when = formatTrialEndDate(deferredStart);
+              toast.success(
+                when
+                  ? `Plan purchased — starts after your free trial ends (${when}).`
+                  : "Plan purchased — starts after your free trial ends.",
+              );
+            } else {
+              toast.success("Payment successful — plan purchased.");
+            }
+          } else {
+            toast.error(
+              "Payment received but plan activation is still pending. Refresh in a moment.",
+            );
+          }
+        } else if (["FAILED", "FAILURE", "EXPIRED"].includes(upper)) {
+          toast.error("Payment failed. No charges were made.");
+        } else if (
+          ["CANCELLED", "USER_DROPPED", "CANCELLED_BY_USER"].includes(upper)
+        ) {
+          toast("Payment cancelled.", { icon: "⚠️" });
+        }
+      } finally {
+        if (!cancelled) {
+          router.replace("/billing");
+          router.refresh();
+          setReconciling(false);
+        }
       }
-      if (cancelled) return;
-      const upper = cfStatus.toUpperCase();
-      if (["SUCCESS", "PAID", "SUCCESSFUL", "CAPTURED"].includes(upper)) {
-        toast.success("Payment successful — plan updated.");
-      } else if (["FAILED", "FAILURE", "EXPIRED"].includes(upper)) {
-        toast.error("Payment failed. No charges were made.");
-      } else if (["CANCELLED", "USER_DROPPED", "CANCELLED_BY_USER"].includes(upper)) {
-        toast("Payment cancelled.", { icon: "⚠️" });
-      }
-      setReconciling(false);
-      const url = new URL(window.location.href);
-      ["cf_status", "order_id", "payment_status", "order_token"].forEach((k) => url.searchParams.delete(k));
-      window.history.replaceState({}, "", url.toString());
     })();
+
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  }, [searchParams, router]);
 
   async function choose(planKey: string, providedPhone?: string) {
     setBusy(planKey);
     try {
-      // Downgrades go through the change API (no payment — defers to period end).
-      // Upgrades go through subscribe (charges immediately).
+      // Downgrades → change API (no payment). Upgrades / purchases → subscribe.
       const selectionKind = classifyPlanSelection(
         currentPlanKey,
-        current?.billingCycle,
+        isOnTrial ? null : current?.billingCycle,
         planKey,
         cycle,
       );
@@ -203,14 +256,25 @@ export function BillingPortal({
           const data = await res.json().catch(() => ({}));
           throw new Error(data.error ?? "Failed to schedule downgrade");
         }
+        const data = await res.json().catch(() => ({}));
+        const when = data.effectiveAt
+          ? formatTrialEndDate(data.effectiveAt) ??
+            new Date(data.effectiveAt).toISOString().slice(0, 10)
+          : isOnTrial
+            ? formatTrialEndDate(trialInfo?.endsAt)
+            : current?.currentPeriodEnd
+              ? new Date(current.currentPeriodEnd).toLocaleDateString()
+              : null;
         toast.success(
-          `Downgrade to ${planKey} scheduled. Access continues until ${current?.currentPeriodEnd ? new Date(current.currentPeriodEnd).toLocaleDateString() : "your period ends"}.`,
+          when
+            ? `Downgrade to ${planKey} scheduled — takes effect ${when}.`
+            : `Downgrade to ${planKey} scheduled.`,
         );
         router.refresh();
         return;
       }
 
-      // Upgrade or new plan — charge now.
+      // Upgrade or new plan — charge now (or defer until trial ends if still trialing).
       const res = await fetch("/api/billing/subscribe", {
         method: "POST",
         credentials: "include",
@@ -239,7 +303,11 @@ export function BillingPortal({
       setShowPhoneDialog(false);
 
       if (data.devActivated || !data.orderId) {
-        toast.success(`Activated ${planKey} (dev mode)`);
+        toast.success(
+          data.deferred
+            ? `Plan purchased — starts after your free trial ends.`
+            : `Activated ${planKey} (dev mode)`,
+        );
         router.refresh();
         return;
       }
@@ -255,13 +323,26 @@ export function BillingPortal({
     }
   }
 
+  const isOnTrial = Boolean(trialInfo?.isTrialing);
   const onPaidPlan =
-    current &&
+    !!current &&
     current.key !== "free" &&
-    !["starter", "professional"].includes(current.key);
-
+    current.status === "active" &&
+    !isOnTrial;
+  // Compare against the real plan (trial Professional, etc.) — never fake "free",
+  // so lower tiers always show Schedule downgrade.
   const currentPlanKey = current?.key ?? "free";
-  const currentBillingCycle = normalizeBillingCycle(current?.billingCycle);
+  const currentBillingCycle = isOnTrial
+    ? null
+    : normalizeBillingCycle(current?.billingCycle);
+  const pendingIsDowngrade =
+    !!current?.pendingPlanKey &&
+    current.pendingPlanKey !== "free" &&
+    classifyPlanChange(currentPlanKey, current.pendingPlanKey) === "downgrade";
+  const pendingIsPurchase =
+    !!current?.pendingPlanKey &&
+    current.pendingPlanKey !== "free" &&
+    !pendingIsDowngrade;
 
   async function cancelSubscription() {
     if (!current || current.key === "free") return;
@@ -354,32 +435,52 @@ export function BillingPortal({
     const price = cycle === "annual" ? plan.priceAnnual : plan.priceMonthly;
     const selectionKind = classifyPlanSelection(
       currentPlanKey,
-      current?.billingCycle,
+      isOnTrial ? null : current?.billingCycle,
       plan.key,
       cycle,
     );
-    const isExactCurrent = selectionKind === "current";
-    const isSamePlanOtherCycle = selectionKind === "same-plan-other-cycle";
+    const isSubscribedPlan =
+      !!current && current.key === plan.key && current.key !== "free";
+    const isPaidCurrent = isSubscribedPlan && !isOnTrial;
+    const isSamePlanOtherCycle =
+      !isOnTrial && selectionKind === "same-plan-other-cycle";
     const isDowngrade = selectionKind === "downgrade";
     const isUpgrade = selectionKind === "upgrade";
+    const isSameTier = selectionKind === "current";
     const isCustom = price === 0;
     const features = featureList(plan.features);
+    const isTrialPlan =
+      isOnTrial && current?.key === plan.key && current?.status === "trialing";
+    const isDeferredPurchase =
+      isOnTrial &&
+      pendingIsPurchase &&
+      current?.pendingPlanKey === plan.key;
 
-    const ctaLabel = isExactCurrent
+    const ctaLabel = isPaidCurrent
       ? "Current plan"
-      : isSamePlanOtherCycle
-        ? `Active (${currentBillingCycle})`
+      : isDeferredPurchase
+        ? "Starts after free trial"
         : isDowngrade
           ? "Schedule downgrade"
-          : isCustom
-            ? "Contact plan"
-            : isUpgrade
-              ? "Upgrade plan"
-              : "Choose plan";
+          : isSamePlanOtherCycle
+            ? `Active (${currentBillingCycle})`
+            : isCustom
+              ? "Contact plan"
+              : isOnTrial && (isSameTier || isUpgrade)
+                ? "Purchase plan"
+                : isUpgrade
+                  ? "Upgrade plan"
+                  : "Choose plan";
 
-    const canPurchase = !isExactCurrent && !isSamePlanOtherCycle && !isCustom && !isDowngrade;
+    const canPurchase =
+      !isPaidCurrent &&
+      !isDeferredPurchase &&
+      !isSamePlanOtherCycle &&
+      !isCustom &&
+      !isDowngrade;
     const canContactSales = isCustom && isUpgrade;
-    const isBlocked = isExactCurrent || isSamePlanOtherCycle;
+    const isBlocked =
+      isPaidCurrent || isSamePlanOtherCycle || isDeferredPurchase;
 
     return (
       <Card
@@ -387,7 +488,7 @@ export function BillingPortal({
         padded
         className={cn(
           "relative flex flex-col overflow-hidden transition-shadow",
-          isExactCurrent
+          isPaidCurrent || isTrialPlan || isDeferredPurchase
             ? "border-primary shadow-card ring-primary/20 ring-1"
             : isSamePlanOtherCycle
               ? "border-primary/40 ring-primary/10 ring-1"
@@ -396,14 +497,41 @@ export function BillingPortal({
                 : "border-border hover:shadow-card",
         )}
       >
-        {isExactCurrent && <CurrentRibbon />}
-        <div className="flex items-start justify-between gap-2">
+        {isPaidCurrent && <CornerRibbon label="CURRENT" />}
+        {isTrialPlan && <CornerRibbon label="TRIAL" />}
+        <div className="flex items-start justify-between gap-2 pr-8">
           <h3 className="text-lg font-bold">{plan.name}</h3>
-          {isSamePlanOtherCycle && currentBillingCycle && (
-            <Badge variant="neutral" className="shrink-0 capitalize">
-              Billed {currentBillingCycle}
-            </Badge>
-          )}
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            {isDeferredPurchase ? (
+              <Badge
+                variant="neutral"
+                className="max-w-[9.5rem] text-center text-[10px] leading-tight"
+              >
+                Purchased · after trial
+              </Badge>
+            ) : isTrialPlan ? (
+              <Badge variant="neutral" className="shrink-0">
+                Free trial
+              </Badge>
+            ) : null}
+            {isDowngrade &&
+              current?.pendingPlanKey === plan.key &&
+              pendingIsDowngrade && (
+                <Badge variant="neutral" className="shrink-0">
+                  Downgrade scheduled
+                </Badge>
+              )}
+            {isPaidCurrent && (
+              <Badge variant="neutral" className="shrink-0">
+                Active
+              </Badge>
+            )}
+            {isSamePlanOtherCycle && currentBillingCycle && (
+              <Badge variant="neutral" className="shrink-0 capitalize">
+                Billed {currentBillingCycle}
+              </Badge>
+            )}
+          </div>
         </div>
         <p className="mt-3 text-3xl font-extrabold tracking-tight">
           {isCustom ? (
@@ -432,7 +560,6 @@ export function BillingPortal({
               return;
             }
             if (isDowngrade) {
-              // Downgrades are scheduled — no payment, take effect at period end.
               choose(plan.key);
               return;
             }
@@ -442,8 +569,6 @@ export function BillingPortal({
               return;
             }
             if (canPurchase) {
-              // Always ask the user for their phone number before checkout —
-              // do not call the API without it.
               setPendingPlanKey(plan.key);
               setShowPhoneDialog(true);
             }
@@ -480,19 +605,72 @@ export function BillingPortal({
         </div>
       </div>
 
-      {/* Current plan banner */}
+      {reconciling && (
+        <div className="rounded-card border-primary/30 bg-primary/10 flex items-center gap-2 border px-4 py-3 text-sm">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Confirming your payment and activating your plan…
+        </div>
+      )}
+
+      {/* Purchased / active plan banner */}
       {onPaidPlan && (
-        <div className="rounded-card border-primary/20 bg-primary/5 border px-4 py-3 text-sm">
-          Already on <strong>{current?.name}</strong>.{" "}
-          <button
+        <div className="rounded-card border-primary/30 bg-primary/10 border px-4 py-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <strong>{current?.name} plan purchased</strong>
+              <p className="text-muted-foreground mt-0.5">
+                Status: Active
+                {current?.billingCycle ? ` · Billed ${current.billingCycle}` : ""}
+                {current?.currentPeriodEnd
+                  ? ` · Renews ${current.currentPeriodEnd}`
+                  : ""}
+              </p>
+            </div>
+            <Badge variant="neutral" className="shrink-0">
+              Purchased
+            </Badge>
+          </div>
+        </div>
+      )}
+
+      {current?.key === "free" && !trialInfo?.isTrialing && !trialInfo?.expired && (
+        <div className="rounded-card border-primary/30 bg-primary/10 flex flex-wrap items-center justify-between gap-3 border p-4 text-sm">
+          <div>
+            <strong>7-day free trial</strong>
+            <p className="text-muted-foreground mt-0.5">
+              Try Professional for 7 days — no credit card required. Start
+              anytime from here or the top banner.
+            </p>
+          </div>
+          <Button
             type="button"
-            onClick={() =>
-              plansRef.current?.scrollIntoView({ behavior: "smooth" })
-            }
-            className="text-primary font-medium underline underline-offset-2"
+            disabled={busy !== null}
+            onClick={async () => {
+              setBusy("start-trial");
+              try {
+                const res = await fetch("/api/billing/start-trial", {
+                  method: "POST",
+                  credentials: "include",
+                  headers: csrfHeaders(),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                  throw new Error(data.error ?? "Could not start trial");
+                }
+                toast.success("7-day Professional trial started.");
+                router.refresh();
+                window.location.reload();
+              } catch (e) {
+                toast.error(
+                  e instanceof Error ? e.message : "Could not start trial.",
+                );
+              } finally {
+                setBusy(null);
+              }
+            }}
           >
-            View available plans
-          </button>
+            {busy === "start-trial" ? "Starting…" : "Start free trial"}
+          </Button>
         </div>
       )}
 
@@ -500,30 +678,55 @@ export function BillingPortal({
         trialInfo.daysRemaining !== null &&
         trialInfo.daysRemaining > 0 && (
           <div className="rounded-card border-primary/30 bg-primary/10 border p-4 text-sm">
-            <strong>Free trial:</strong> {trialInfo.daysRemaining} day
-            {trialInfo.daysRemaining === 1 ? "" : "s"} remaining — choose a plan
-            below to keep access.
+            <strong>Free trial:</strong> {trialInfo.daysRemaining} of 7 day
+            {trialInfo.daysRemaining === 1 ? "" : "s"} remaining
+            {formatTrialEndDate(trialInfo.endsAt)
+              ? ` · Ends ${formatTrialEndDate(trialInfo.endsAt)}`
+              : ""}
+            . Purchase any plan below — paid access starts when the trial ends.
           </div>
         )}
+
+      {/* Paid plan purchased during trial — starts after trialEndsAt */}
+      {isOnTrial && pendingIsPurchase && current?.pendingPlanName && (
+          <div className="rounded-card border-primary/40 bg-primary/5 border px-4 py-3 text-sm">
+            <strong>{current.pendingPlanName} purchased</strong>
+            <p className="text-muted-foreground mt-0.5">
+              Your paid plan starts after the free trial ends
+              {formatTrialEndDate(trialInfo?.endsAt)
+                ? ` (${formatTrialEndDate(trialInfo?.endsAt)})`
+                : ""}
+              . You keep trial access until then.
+            </p>
+          </div>
+        )}
+
       {trialInfo?.expired && (
         <div className="rounded-card border-destructive/30 bg-destructive/10 text-destructive border p-4 text-sm">
-          <strong>Trial expired — on Free plan.</strong> Choose a plan below to
-          unlock full access.
+          <strong>Your free trial has ended.</strong> You are on the Free plan.
+          Purchase a plan below to restore full access
+          {formatTrialEndDate(trialInfo.endsAt)
+            ? ` (trial ended ${formatTrialEndDate(trialInfo.endsAt)})`
+            : ""}
+          .
         </div>
       )}
 
-      {/* Pending downgrade */}
+      {/* Pending downgrade (paid period end, or after trial) */}
       {current?.pendingPlanKey &&
         current?.pendingPlanName &&
-        current.key !== "free" && (
+        current.key !== "free" &&
+        pendingIsDowngrade && (
           <div className="rounded-card border-amber-500/30 bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-200 border px-4 py-3 text-sm">
             <span className="font-medium">
               Downgrade to {current.pendingPlanName} scheduled
             </span>
             {" — takes effect on "}
-            {current.currentPeriodEnd
-              ? new Date(current.currentPeriodEnd).toLocaleDateString()
-              : "your next billing date"}
+            {isOnTrial && trialInfo?.endsAt
+              ? formatTrialEndDate(trialInfo.endsAt) ?? "trial end"
+              : current.currentPeriodEnd
+                ? new Date(current.currentPeriodEnd).toLocaleDateString()
+                : "your next billing date"}
             {". "}
             <button
               type="button"
@@ -533,7 +736,10 @@ export function BillingPortal({
                   await fetch("/api/billing/change", {
                     method: "DELETE",
                     credentials: "include",
-                    headers: { "content-type": "application/json", ...csrfHeaders() },
+                    headers: {
+                      "content-type": "application/json",
+                      ...csrfHeaders(),
+                    },
                   });
                   toast.success("Downgrade cancelled.");
                   router.refresh();
@@ -551,8 +757,8 @@ export function BillingPortal({
           </div>
         )}
 
-      {/* Cancel subscription */}
-      {current && current.key !== "free" && (
+      {/* Cancel subscription — paid plans only (not during free trial) */}
+      {current && current.key !== "free" && !isOnTrial && (
         <div className="rounded-card border-border border px-4 py-3 text-sm">
           <div className="flex items-center justify-between gap-4">
             <div>

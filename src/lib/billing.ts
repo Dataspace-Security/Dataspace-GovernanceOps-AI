@@ -36,6 +36,8 @@ export type ResolvedPlan = {
   seats: number;
   currentPeriodEnd: Date | null;
   trialEndsAt: Date | null;
+  /** Paid plan bought during trial — activates when trial ends. */
+  pendingPlanKey: PlanKey | null;
 };
 
 /** Boolean features that gate a paid module, and the lowest plan that unlocks them. */
@@ -68,6 +70,7 @@ export async function getOrgPlan(orgId: string): Promise<ResolvedPlan> {
       seats: sub.seatsUsed,
       currentPeriodEnd: sub.currentPeriodEnd,
       trialEndsAt: sub.trialEndsAt,
+      pendingPlanKey: sub.pendingPlanKey,
     };
   }
 
@@ -83,7 +86,9 @@ export async function getOrgPlan(orgId: string): Promise<ResolvedPlan> {
     seatLimit: free?.seatLimit ?? 2,
     seats: sub?.seatsUsed ?? 0,
     currentPeriodEnd: null,
-    trialEndsAt: null,
+    // Keep trialEndsAt so the UI can show "trial ended" and block re-trial.
+    trialEndsAt: sub?.trialEndsAt ?? null,
+    pendingPlanKey: sub?.pendingPlanKey ?? null,
   };
 }
 
@@ -133,16 +138,45 @@ export {
 } from "@/lib/billing-plan-change";
 
 /**
- * Activate (or change) an org's subscription immediately. Used by the dev /
- * no-payment-provider path and by the webhook on `subscription.activated`. Idempotent.
+ * Activate (or change) an org's subscription.
+ *
+ * If the org is still inside an active free trial, the paid plan is scheduled
+ * via `pendingPlanKey` and only starts when the trial ends (cron / expire path).
+ * Pass `startImmediately: true` to convert early (admin overrides).
  */
 export async function activateSubscription(
   orgId: string,
   planKey: PlanKey,
   billingCycle: "monthly" | "annual",
   provider: string = "cashfree",
-  opts?: { compExpiresAt?: Date | null; trialEndsAt?: Date | null },
+  opts?: {
+    compExpiresAt?: Date | null;
+    trialEndsAt?: Date | null;
+    startImmediately?: boolean;
+  },
 ) {
+  const now = new Date();
+  const existing = await prisma.subscription.findUnique({ where: { orgId } });
+
+  const isTrialing =
+    !!existing &&
+    existing.status === "trialing" &&
+    !!existing.trialEndsAt &&
+    existing.trialEndsAt.getTime() > now.getTime();
+
+  // Purchase during trial → keep trial access; paid plan starts after trialEndsAt.
+  if (isTrialing && !opts?.startImmediately) {
+    return prisma.subscription.update({
+      where: { orgId },
+      data: {
+        pendingPlanKey: planKey,
+        billingCycle,
+        provider,
+        // Keep planKey / status / trialEndsAt / currentPeriodEnd as-is (trial).
+      },
+    });
+  }
+
   const end = new Date();
   if (billingCycle === "annual") end.setFullYear(end.getFullYear() + 1);
   else end.setMonth(end.getMonth() + 1);
@@ -152,10 +186,17 @@ export async function activateSubscription(
       ? { compExpiresAt: opts.compExpiresAt }
       : {};
 
-  const trialEndsAt =
-    opts && "trialEndsAt" in opts
-      ? { trialEndsAt: opts.trialEndsAt }
-      : {};
+  // Explicit override, else mark trial as used so it cannot restart.
+  let trialPatch: { trialEndsAt?: Date | null } = {};
+  if (opts && "trialEndsAt" in opts) {
+    trialPatch = { trialEndsAt: opts.trialEndsAt };
+  } else if (
+    existing?.status === "trialing" ||
+    (existing?.trialEndsAt != null &&
+      existing.trialEndsAt.getTime() > now.getTime())
+  ) {
+    trialPatch = { trialEndsAt: now };
+  }
 
   return prisma.subscription.upsert({
     where: { orgId },
@@ -164,8 +205,10 @@ export async function activateSubscription(
       billingCycle,
       status: "active",
       currentPeriodEnd: end,
+      pendingPlanKey: null,
+      provider,
       ...comp,
-      ...trialEndsAt,
+      ...trialPatch,
     },
     create: {
       orgId,
@@ -173,8 +216,47 @@ export async function activateSubscription(
       billingCycle,
       status: "active",
       currentPeriodEnd: end,
+      provider,
       ...comp,
-      ...trialEndsAt,
+      ...trialPatch,
+    },
+  });
+}
+
+/**
+ * When a trial ends: if a paid plan was purchased during the trial, start it
+ * now; otherwise fall back to Free.
+ */
+export async function finalizeExpiredTrial(orgId: string) {
+  const sub = await prisma.subscription.findUnique({ where: { orgId } });
+  if (!sub) return null;
+
+  const pending = sub.pendingPlanKey;
+  if (
+    pending &&
+    pending !== "free" &&
+    (pending === "starter" ||
+      pending === "professional" ||
+      pending === "enterprise")
+  ) {
+    const cycle =
+      sub.billingCycle === "annual" || sub.billingCycle === "monthly"
+        ? sub.billingCycle
+        : "monthly";
+    return activateSubscription(orgId, pending, cycle, sub.provider ?? "cashfree", {
+      startImmediately: true,
+      // Keep past trialEndsAt as "trial used" marker.
+      trialEndsAt: sub.trialEndsAt ?? new Date(),
+    });
+  }
+
+  return prisma.subscription.update({
+    where: { orgId },
+    data: {
+      planKey: "free",
+      status: "active",
+      pendingPlanKey: null,
+      // Keep trialEndsAt as a marker that the trial was used and ended.
     },
   });
 }

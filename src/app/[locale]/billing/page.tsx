@@ -94,15 +94,26 @@ export default async function BillingPage() {
   }
 
   // ── Trial info ──────────────────────────────────────────────────────────────
-  let trialInfo = { isTrialing: false, daysRemaining: null as number | null, expired: false };
+  let trialInfo = {
+    isTrialing: false,
+    daysRemaining: null as number | null,
+    expired: false,
+    endsAt: null as string | null,
+  };
   if (orgId) {
     try {
+      // getOrgPlan also clamps oversized (legacy 15-day) trials to 7 days.
+      const plan = await getOrgPlan(orgId);
       const rawSub = await prisma.subscription.findUnique({
         where: { orgId },
-        include: { plan: true },
+        select: { status: true, trialEndsAt: true, planKey: true },
       });
       if (rawSub) {
-        trialInfo = getTrialInfo(rawSub);
+        trialInfo = getTrialInfo({
+          status: plan.status === "free" ? "active" : (rawSub.status as string),
+          trialEndsAt: plan.trialEndsAt ?? rawSub.trialEndsAt,
+          planKey: plan.key,
+        });
       }
     } catch {
       // Non-critical

@@ -89,17 +89,17 @@ export async function POST(req: Request) {
     where: { orgId: user.orgId },
     include: { plan: true },
   });
+  const now = new Date();
+  const isTrialing =
+    existingSub?.status === "trialing" &&
+    !!existingSub.trialEndsAt &&
+    existingSub.trialEndsAt.getTime() > now.getTime();
   const currentPlanKey = existingSub?.planKey ?? "free";
   const fromRank = planTierRank(currentPlanKey);
   const toRank = planTierRank(planKey);
 
-  // Force downgrades through /api/billing/change (no payment).
-  if (
-    existingSub &&
-    fromRank > 0 &&
-    toRank > 0 &&
-    toRank < fromRank
-  ) {
+  // Lower tiers must use Schedule downgrade (no payment) — including during trial.
+  if (existingSub && fromRank > 0 && toRank > 0 && toRank < fromRank) {
     return NextResponse.json(
       {
         error:
@@ -109,14 +109,23 @@ export async function POST(req: Request) {
     );
   }
 
-  const blocked = planChangeBlockedReason(
-    currentPlanKey,
-    planKey,
-    existingSub?.billingCycle,
-    billingCycle,
-  );
-  if (blocked) {
-    return NextResponse.json({ error: blocked }, { status: 422 });
+  // Outside trial, block same-plan / invalid changes. During trial, allow
+  // purchasing the current trial tier (or upgrading) so it starts after trial.
+  if (!isTrialing) {
+    const blocked = planChangeBlockedReason(
+      currentPlanKey,
+      planKey,
+      existingSub?.billingCycle,
+      billingCycle,
+    );
+    if (blocked) {
+      return NextResponse.json({ error: blocked }, { status: 422 });
+    }
+  } else if (planKey === "free") {
+    return NextResponse.json(
+      { error: "Choose a paid plan to purchase." },
+      { status: 422 },
+    );
   }
 
   const fullPrice =
@@ -149,11 +158,21 @@ export async function POST(req: Request) {
   // When provider is configured and the plan is paid, create an order.
   if (isAvailable && price > 0) {
     // Cashfree order_id must be unique per request (max 50 chars).
-    // Format: sub_<plan>_<cycle>_<orgIdShort>_<unix_seconds>
-    const shortCycle = billingCycle === "annual" ? "yr" : "mo";
     const uniqueId = Date.now().toString(36).slice(-4);
-    const orgShort = user.orgId.slice(-8);
-    const receipt = `sub_${planKey}_${shortCycle}_${orgShort}_${uniqueId}`;
+    const { buildSubscriptionOrderId } = await import(
+      "@/lib/payments/subscription-order"
+    );
+    let receipt = buildSubscriptionOrderId({
+      planKey,
+      billingCycle,
+      orgId: user.orgId,
+      uniqueId,
+    });
+    if (receipt.length > 50) {
+      // Fallback for unexpectedly long ids — last 8 of org (legacy).
+      const shortCycle = billingCycle === "annual" ? "yr" : "mo";
+      receipt = `sub_${planKey}_${shortCycle}_${user.orgId.slice(-8)}_${uniqueId}`;
+    }
     const adapter = await getProvider(providerKey);
 
     // Look up billing contact for the order's customer details.
@@ -216,17 +235,28 @@ export async function POST(req: Request) {
     });
   }
 
-  // Dev path: no payment keys → activate immediately without payment.
-  await activateSubscription(user.orgId, planKey, billingCycle, providerKey);
+  // Dev path: no payment keys → activate immediately without payment
+  // (or defer until trial end if still trialing).
+  const sub = await activateSubscription(
+    user.orgId,
+    planKey,
+    billingCycle,
+    providerKey,
+  );
+  const deferred =
+    sub.status === "trialing" && sub.pendingPlanKey === planKey;
   await writeAudit(user.id, "billing.dev_activated", user.orgId, {
     planKey,
     billingCycle,
     provider: providerKey,
+    deferred,
   });
   return NextResponse.json({
     planKey,
     billingCycle,
     provider: providerKey,
     devActivated: true,
+    deferred,
+    startsAt: deferred ? sub.trialEndsAt?.toISOString() ?? null : null,
   });
 }

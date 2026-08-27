@@ -53,7 +53,7 @@ export default async function AssessmentPage({
   const view = await buildAssessmentView(id, orgId);
   if (!view) notFound();
 
-  // Control library (Roadmap / All controls / Coverage matrix) lives on the
+  // Control library (Roadmap / Controls / Coverage matrix) lives on the
   // assessment detail — same board as the former /controls page.
   const fwFilter =
     owned && owned.frameworkIds.length === 1

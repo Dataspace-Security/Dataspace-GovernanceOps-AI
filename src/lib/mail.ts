@@ -278,6 +278,43 @@ export function passwordResetEmail(resetLink: string) {
   };
 }
 
+/** One day before the free trial ends. */
+export function trialEndingSoonEmail(
+  orgName: string,
+  daysLeft: number,
+  billingUrl: string,
+) {
+  return {
+    subject: `Your free trial ends in ${daysLeft} day${daysLeft === 1 ? "" : "s"}`,
+    html: `<p>Hi,</p>
+<p>Your Professional free trial for <strong>${escapeHtml(orgName)}</strong> ends in
+<strong>${daysLeft} day${daysLeft === 1 ? "" : "s"}</strong>.</p>
+<p>Purchase a plan now to keep assessments, governance tools, and full access without interruption.</p>
+<p style="margin:28px 0">
+  <a href="${billingUrl}" style="background:#2563eb;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600">
+    Purchase a plan
+  </a>
+</p>
+<p style="color:#666;font-size:14px">If you already upgraded, you can ignore this message.</p>`,
+  };
+}
+
+/** Sent when the free trial has ended and the org is back on Free. */
+export function trialEndedEmail(orgName: string, billingUrl: string) {
+  return {
+    subject: "Your free trial has ended — purchase a plan to continue",
+    html: `<p>Hi,</p>
+<p>Your Professional free trial for <strong>${escapeHtml(orgName)}</strong> has ended.
+Your organisation is now on the Free plan.</p>
+<p>Purchase a paid plan to restore full access to assessments, governance, and premium features.</p>
+<p style="margin:28px 0">
+  <a href="${billingUrl}" style="background:#2563eb;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600">
+    View plans
+  </a>
+</p>`,
+  };
+}
+
 
 function escapeHtml(str: string): string {
   return str
