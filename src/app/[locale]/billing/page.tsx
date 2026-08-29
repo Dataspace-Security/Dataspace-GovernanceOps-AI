@@ -1,4 +1,5 @@
 import { requireRoleOrNull } from "@/lib/session";
+import type { SubscriptionStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getOrgPlan } from "@/lib/billing";
 import { getTrialInfo } from "@/lib/trial";
@@ -110,7 +111,7 @@ export default async function BillingPage() {
       });
       if (rawSub) {
         trialInfo = getTrialInfo({
-          status: plan.status === "free" ? "active" : (rawSub.status as string),
+          status: plan.status === "free" ? "active" : (rawSub.status as SubscriptionStatus),
           trialEndsAt: plan.trialEndsAt ?? rawSub.trialEndsAt,
           planKey: plan.key,
         });

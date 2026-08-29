@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import {
   Table2,
@@ -12,10 +12,39 @@ import {
   Trash2,
   Sparkles,
 } from "lucide-react";
-import { Badge, Button, Card, Input } from "@/components/ui";
+import { Badge, Button, Card, Input, inputClass } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { csrfHeaders } from "@/lib/csrf";
 import { DOMAINS } from "@/content/domains";
+
+/** Single-line-looking textarea that grows with wrapped content (matches table cells). */
+function GrowingField({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      placeholder={placeholder}
+      value={value}
+      rows={1}
+      onChange={(e) => onChange(e.target.value)}
+      className={cn(inputClass, "min-h-10 resize-none overflow-hidden")}
+    />
+  );
+}
 
 type RiskRating = "high" | "med" | "low";
 type HeatCell = {
@@ -146,6 +175,10 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
   const [rows, setRows] = useState<RopaEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [dept, setDept] = useState("");
+  const [cats, setCats] = useState("");
+  const [purpose, setPurpose] = useState("");
+  const [legalBasis, setLegalBasis] = useState("");
+  const [retention, setRetention] = useState("");
 
   useEffect(() => {
     fetch(`/api/compliance/${assessmentId}/ropa`)
@@ -182,9 +215,22 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
       method: "POST",
       credentials: "include",
       headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ department: dept, purpose: "—" }),
+      body: JSON.stringify({
+        department: dept,
+        dataCategories: cats
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        purpose: purpose.trim() || "—",
+        legalBasis: legalBasis.trim() || null,
+        retention: retention.trim() || null,
+      }),
     });
     setDept("");
+    setCats("");
+    setPurpose("");
+    setLegalBasis("");
+    setRetention("");
     await reload();
   }
   async function del(id: string) {
@@ -211,31 +257,33 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
         </Button>
       </div>
       <Card padded={false} className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full table-fixed text-sm">
           <thead className="text-muted-foreground bg-surface-muted text-left text-xs uppercase">
             <tr>
-              <th className="px-4 py-2">Department</th>
-              <th className="px-2 py-2">Data categories</th>
-              <th className="px-2 py-2">Purpose</th>
-              <th className="px-2 py-2">Legal basis</th>
-              <th className="px-2 py-2">Retention</th>
-              <th className="px-4 py-2" />
+              <th className="w-[18%] px-2 py-2">Categories</th>
+              <th className="w-[22%] px-4 py-2">Department</th>
+              <th className="w-[22%] px-2 py-2">Purpose</th>
+              <th className="w-[18%] px-2 py-2">Legal basis</th>
+              <th className="w-[14%] px-2 py-2">Retention</th>
+              <th className="w-[6%] px-4 py-2" />
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className="border-border border-t align-top">
-                <td className="px-4 py-2.5 font-medium">{r.department}</td>
-                <td className="text-muted-foreground px-2 py-2.5">
+                <td className="text-muted-foreground px-2 py-2.5 break-words">
                   {r.dataCategories.join(", ") || "—"}
                 </td>
-                <td className="text-muted-foreground px-2 py-2.5">
+                <td className="px-4 py-2.5 font-medium break-words">
+                  {r.department}
+                </td>
+                <td className="text-muted-foreground px-2 py-2.5 break-words">
                   {r.purpose}
                 </td>
-                <td className="text-muted-foreground px-2 py-2.5">
+                <td className="text-muted-foreground px-2 py-2.5 break-words">
                   {r.legalBasis ?? "—"}
                 </td>
-                <td className="text-muted-foreground px-2 py-2.5">
+                <td className="text-muted-foreground px-2 py-2.5 break-words">
                   {r.retention ?? "—"}
                 </td>
                 <td className="px-4 py-2.5 text-right">
@@ -258,19 +306,50 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
                 </td>
               </tr>
             )}
+            <tr className="border-border border-t align-top">
+              <td className="px-2 py-2">
+                <GrowingField
+                  placeholder="Categories (comma-sep)"
+                  value={cats}
+                  onChange={setCats}
+                />
+              </td>
+              <td className="px-4 py-2">
+                <GrowingField
+                  placeholder="Department"
+                  value={dept}
+                  onChange={setDept}
+                />
+              </td>
+              <td className="px-2 py-2">
+                <GrowingField
+                  placeholder="Purpose"
+                  value={purpose}
+                  onChange={setPurpose}
+                />
+              </td>
+              <td className="px-2 py-2">
+                <GrowingField
+                  placeholder="Legal basis"
+                  value={legalBasis}
+                  onChange={setLegalBasis}
+                />
+              </td>
+              <td className="px-2 py-2">
+                <GrowingField
+                  placeholder="Retention"
+                  value={retention}
+                  onChange={setRetention}
+                />
+              </td>
+              <td className="px-2 py-2 text-right align-bottom">
+                <Button size="sm" onClick={addRow} className="whitespace-nowrap">
+                  <Plus className="h-4 w-4" /> Add
+                </Button>
+              </td>
+            </tr>
           </tbody>
         </table>
-        <div className="border-border flex items-end gap-2 border-t p-3">
-          <Input
-            placeholder="Department"
-            value={dept}
-            onChange={(e) => setDept(e.target.value)}
-            className="w-48"
-          />
-          <Button size="sm" onClick={addRow}>
-            <Plus className="h-4 w-4" /> Add row
-          </Button>
-        </div>
       </Card>
     </div>
   );
