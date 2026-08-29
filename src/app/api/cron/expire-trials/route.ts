@@ -172,7 +172,6 @@ async function resolveOrgEmails(
     where: {
       orgId,
       role: { in: ["ADMIN", "SUPER_ADMIN"] },
-      email: { not: null },
     },
     select: { email: true },
   });

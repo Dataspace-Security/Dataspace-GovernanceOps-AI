@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/h"
+
+echo "Running pre-push checks..."
+
+# Full validation + build via build script
+node scripts/build-check.js full || exit 1
+
+echo "Pre-push checks passed — ready to push!"

@@ -2,32 +2,36 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [staging, main]
   pull_request:
+    branches: [staging, main]
+  workflow_dispatch:
 
 jobs:
   check:
-    name: format · lint · typecheck · vitest · build
+    name: format · lint · typecheck · test · build
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18-alpine
         env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: dpdp
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: dataspace
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres"
+          --health-cmd "pg_isready -U app -d dataspace"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dpdp
-      NEXTAUTH_SECRET: ci_secret_value_for_build
-      NEXTAUTH_URL: http://localhost:3000
+      DATABASE_URL: postgresql://app:password@localhost:5432/dataspace?schema=public
+      AUTH_SECRET: ci_secret_value_for_build
+      AUTH_URL: http://localhost:3000
       NEXT_PUBLIC_APP_URL: http://localhost:3000
+      APP_ENCRYPTION_KEY: ci_encryption_key_for_build
+      CORS_ORIGIN: http://localhost:3000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,23 +52,25 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18-alpine
         env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: dpdp
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: dataspace
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres"
+          --health-cmd "pg_isready -U app -d dataspace"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dpdp
-      NEXTAUTH_SECRET: ci_secret_value_for_build
-      NEXTAUTH_URL: http://localhost:3000
+      DATABASE_URL: postgresql://app:password@localhost:5432/dataspace?schema=public
+      AUTH_SECRET: ci_secret_value_for_build
+      AUTH_URL: http://localhost:3000
       NEXT_PUBLIC_APP_URL: http://localhost:3000
+      APP_ENCRYPTION_KEY: ci_encryption_key_for_build
+      CORS_ORIGIN: http://localhost:3000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -85,3 +91,26 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
+  deploy-staging:
+    name: Deploy to staging (Coolify)
+    needs: [check, e2e]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/staging'
+    steps:
+      - name: Trigger staging deploy
+        run: |
+          curl -X POST "${{ secrets.COOLIFY_STAGING_WEBHOOK }}" \
+            -H "Content-Type: application/json" \
+            -d '{"branch": "staging"}'
+
+  deploy-production:
+    name: Deploy to production (Coolify)
+    needs: [check, e2e]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Trigger production deploy
+        run: |
+          curl -X POST "${{ secrets.COOLIFY_PROD_WEBHOOK }}" \
+            -H "Content-Type: application/json" \
+            -d '{"branch": "main"}'
