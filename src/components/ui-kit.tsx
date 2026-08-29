@@ -1,6 +1,12 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { sparklinePoints, gaugeDegrees } from "@/lib/ui/charts";
+import {
+  sparklinePoints,
+  gaugeDegrees,
+  areaChartPaths,
+  donutSegments,
+  type DonutSegment,
+} from "@/lib/ui/charts";
 
 /* ── RailLayout: main content + sticky right rail (collapses on small screens) ── */
 export function RailLayout({
@@ -113,6 +119,176 @@ export function Sparkline({
         strokeLinejoin="round"
       />
     </svg>
+  );
+}
+
+/* ── AreaChart: readiness trend with soft fill (Drata-style) ── */
+export function AreaChart({
+  values,
+  labels,
+  height = 160,
+  stroke = "var(--primary)",
+  fill = "color-mix(in oklab, var(--primary) 18%, transparent)",
+  className,
+  label,
+}: {
+  values: number[];
+  /** Optional x-axis tick labels (same length as values). */
+  labels?: string[];
+  height?: number;
+  stroke?: string;
+  fill?: string;
+  className?: string;
+  label?: string;
+}) {
+  const width = 400;
+  const { line, area } = areaChartPaths(values, width, height);
+  if (!line) {
+    return (
+      <p className="text-muted-foreground text-sm">Not enough trend data yet.</p>
+    );
+  }
+  return (
+    <div className={cn("min-w-0", className)}>
+      <svg
+        width="100%"
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={label ?? "Trend chart"}
+      >
+        {/* Guide lines at 25/50/75 */}
+        {[25, 50, 75].map((pct) => {
+          const y = 12 + (1 - pct / 100) * (height - 20);
+          return (
+            <line
+              key={pct}
+              x1={8}
+              x2={width - 8}
+              y1={y}
+              y2={y}
+              stroke="var(--border)"
+              strokeDasharray="3 4"
+              strokeWidth={1}
+            />
+          );
+        })}
+        <path d={area} fill={fill} />
+        <path
+          d={line}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={2}
+          vectorEffect="non-scaling-stroke"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      {labels && labels.length > 0 && (
+        <div className="text-text-tertiary mt-1 flex justify-between px-1 text-[10px] tabular-nums">
+          <span>{labels[0]}</span>
+          {labels.length > 2 && (
+            <span>{labels[Math.floor(labels.length / 2)]}</span>
+          )}
+          <span>{labels[labels.length - 1]}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ── DonutChart: multi-segment ring with centre slot ── */
+export function DonutChart({
+  segments,
+  size = 148,
+  thickness = 18,
+  className,
+  label,
+  children,
+}: {
+  segments: DonutSegment[];
+  size?: number;
+  thickness?: number;
+  className?: string;
+  label?: string;
+  children?: ReactNode;
+}) {
+  const cx = size / 2;
+  const cy = size / 2;
+  const radius = size / 2 - 2;
+  const arcs = donutSegments(segments, cx, cy, radius, thickness);
+  return (
+    <div
+      className={cn("relative shrink-0", className)}
+      style={{ width: size, height: size }}
+      role="img"
+      aria-label={label}
+    >
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
+        <circle
+          cx={cx}
+          cy={cy}
+          r={radius - thickness / 2}
+          fill="none"
+          stroke="var(--muted)"
+          strokeWidth={thickness}
+        />
+        {arcs.map((a, i) => (
+          <path key={i} d={a.d} fill={a.color} />
+        ))}
+      </svg>
+      <div className="absolute inset-0 grid place-content-center text-center">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/* ── MetricBars: labelled horizontal progress rows (trust composition) ── */
+export function MetricBars({
+  items,
+  className,
+}: {
+  items: {
+    label: string;
+    value: number;
+    tone?: "primary" | "ok" | "risk" | "bad";
+  }[];
+  className?: string;
+}) {
+  const barTone = {
+    primary: "bg-primary",
+    ok: "bg-success",
+    risk: "bg-warning",
+    bad: "bg-danger",
+  } as const;
+  return (
+    <ul className={cn("space-y-3", className)}>
+      {items.map((it) => {
+        const v = Math.max(0, Math.min(100, it.value));
+        const tone = it.tone ?? "primary";
+        return (
+          <li key={it.label}>
+            <div className="mb-1 flex items-baseline justify-between gap-2">
+              <span className="text-muted-foreground text-xs font-medium">
+                {it.label}
+              </span>
+              <span className="text-sm font-semibold tabular-nums">{v}%</span>
+            </div>
+            <div className="bg-muted h-2 overflow-hidden rounded-full">
+              <div
+                className={cn(
+                  "h-full rounded-full transition-all",
+                  barTone[tone],
+                )}
+                style={{ width: `${Math.max(v > 0 ? 3 : 0, v)}%` }}
+              />
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

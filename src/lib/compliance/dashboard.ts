@@ -13,6 +13,13 @@ export type DashboardData = {
     highRisk: number;
     timelineDays: number | null;
   };
+  /** Control-level posture rollup for Mission Control charts. */
+  controlStatus: {
+    implemented: number;
+    partial: number;
+    notImplemented: number;
+    total: number;
+  };
   trend: { date: string; value: number }[];
   frameworks: { key: string; name: string; score: number }[];
   heat: {
@@ -232,6 +239,39 @@ export async function getDashboardData(
       .map((i) => i.universalControlId),
   ).size;
 
+  // Control-level rollup (collapse questions → unique control ids by status).
+  // Prefer worst status when a control has mixed question answers. Skip N/A.
+  const byControl = new Map<
+    string,
+    "implemented" | "partial" | "not_implemented"
+  >();
+  const rank = { not_implemented: 0, partial: 1, implemented: 2 } as const;
+  for (const i of scopedItems) {
+    if (i.status === "na") continue;
+    const next =
+      i.status === "implemented" || i.status === "partial"
+        ? i.status
+        : "not_implemented";
+    const cur = byControl.get(i.universalControlId);
+    if (!cur || rank[next] < rank[cur]) {
+      byControl.set(i.universalControlId, next);
+    }
+  }
+  let implemented = 0;
+  let partial = 0;
+  let notImplemented = 0;
+  for (const s of byControl.values()) {
+    if (s === "implemented") implemented += 1;
+    else if (s === "partial") partial += 1;
+    else notImplemented += 1;
+  }
+  const controlStatus = {
+    implemented,
+    partial,
+    notImplemented,
+    total: byControl.size,
+  };
+
   // Heat map from open controls.
   const grid = buildHeatMap(
     openItems.map((i) => ({
@@ -313,6 +353,7 @@ export async function getDashboardData(
       highRisk,
       timelineDays: latest?.estimatedDays ?? null,
     },
+    controlStatus,
     trend,
     frameworks,
     heat: { rows: LEVELS, cols: IMPACTS, cells },
