@@ -1,0 +1,32 @@
+name: Deploy Staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [staging]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy to staging (Coolify)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    if: github.event.workflow_run.conclusion == 'success'
+    steps:
+      - name: Trigger staging deploy
+        env:
+          COOLIFY_STAGING_WEBHOOK: ${{ secrets.COOLIFY_STAGING_WEBHOOK }}
+          BRANCH_NAME: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          test -n "$COOLIFY_STAGING_WEBHOOK"
+          curl --fail-with-body -X POST "$COOLIFY_STAGING_WEBHOOK" \
+            -H "Content-Type: application/json" \
+            -d "{\"branch\":\"${BRANCH_NAME}\"}"

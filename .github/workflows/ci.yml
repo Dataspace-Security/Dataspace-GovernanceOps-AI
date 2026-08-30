@@ -5,7 +5,6 @@ on:
     branches: [staging, prod]
   pull_request:
     branches: [staging, prod]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,8 +14,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: Quality gate
+  security-scan:
+    name: Security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run security:audit
+
+  quality:
+    name: Format, lint, and typecheck
+    needs: [security-scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: postgresql://app:password@127.0.0.1:5432/dataspace?schema=public
+      AUTH_SECRET: ci_secret_value_for_build
+      AUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      APP_ENCRYPTION_KEY: ci_encryption_key_for_build
+      CORS_ORIGIN: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install PostgreSQL
+        run: sudo apt-get update && sudo apt-get install -y postgresql
+      - name: Start PostgreSQL and prepare database
+        run: |
+          sudo service postgresql start
+          sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'app'" | grep -q 1 || sudo -u postgres psql -c "CREATE ROLE app LOGIN PASSWORD 'password';"
+          sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'dataspace'" | grep -q 1 || sudo -u postgres createdb -O app dataspace
+          sudo -u postgres psql -c "ALTER ROLE app WITH LOGIN PASSWORD 'password';"
+          sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE dataspace TO app;"
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+
+  build:
+    name: Build
+    needs: [quality]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -44,38 +89,4 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
       - run: npm run db:push -- --skip-generate
-      - run: npm run ci
-
-  deploy-staging:
-    name: Deploy to staging (Coolify)
-    needs: [check]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: staging
-    if: github.ref == 'refs/heads/staging'
-    steps:
-      - name: Trigger staging deploy
-        env:
-          COOLIFY_STAGING_WEBHOOK: ${{ secrets.COOLIFY_STAGING_WEBHOOK }}
-        run: |
-          test -n "$COOLIFY_STAGING_WEBHOOK"
-          curl --fail-with-body -X POST "$COOLIFY_STAGING_WEBHOOK" \
-            -H "Content-Type: application/json" \
-            -d "{\"branch\":\"${GITHUB_REF_NAME}\"}"
-
-  deploy-production:
-    name: Deploy to production (Coolify)
-    needs: [check]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: production
-    if: github.ref == 'refs/heads/prod'
-    steps:
-      - name: Trigger production deploy
-        env:
-          COOLIFY_PROD_WEBHOOK: ${{ secrets.COOLIFY_PROD_WEBHOOK }}
-        run: |
-          test -n "$COOLIFY_PROD_WEBHOOK"
-          curl --fail-with-body -X POST "$COOLIFY_PROD_WEBHOOK" \
-            -H "Content-Type: application/json" \
-            -d "{\"branch\":\"${GITHUB_REF_NAME}\"}"
+      - run: npm run build:deploy

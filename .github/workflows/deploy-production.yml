@@ -1,0 +1,32 @@
+name: Deploy Production
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [prod]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy to production (Coolify)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    if: github.event.workflow_run.conclusion == 'success'
+    steps:
+      - name: Trigger production deploy
+        env:
+          COOLIFY_PROD_WEBHOOK: ${{ secrets.COOLIFY_PROD_WEBHOOK }}
+          BRANCH_NAME: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          test -n "$COOLIFY_PROD_WEBHOOK"
+          curl --fail-with-body -X POST "$COOLIFY_PROD_WEBHOOK" \
+            -H "Content-Type: application/json" \
+            -d "{\"branch\":\"${BRANCH_NAME}\"}"
