@@ -1,63 +1,65 @@
-# Development Docker Guide (`docker-compose.dev.yml`)
+# Development Guide
 
-This development Docker setup provides a hot-reloading Next.js 16 environment paired with an isolated PostgreSQL 18 container.
+## Setup (no Docker for the app — PostgreSQL in Docker)
 
-> [!NOTE]
-> The production setup (`Dockerfile`, `docker-compose.yml`, `docker-compose.production.yml`) remains completely untouched.
-
----
-
-## 🚀 Quick Start
-
-### 1. Start Development Environment
-Run Docker Compose with the development config:
+### 1. Start PostgreSQL (Docker)
 
 ```bash
-docker compose -f docker-compose.dev.yml up --build
+docker compose up db -d
 ```
 
-The app will start at `http://localhost:3000` with **hot-module replacement (HMR)** enabled. Edits to files in `src/`, `prisma/`, or `messages/` will reload instantly.
+The DB runs on `localhost:5433` with:
+- User: `app`
+- Password: `password`
+- Database: `dataspace`
 
----
-
-### 2. Push Database Schema (Prisma)
-To synchronize your Prisma schema with the dev PostgreSQL container:
+### 2. Install dependencies
 
 ```bash
-docker compose -f docker-compose.dev.yml exec app-dev npx prisma db push
+npm ci
 ```
 
----
-
-### 3. Seed Database (Optional)
-To populate sample data for testing:
+### 3. Set up environment
 
 ```bash
-docker compose -f docker-compose.dev.yml exec app-dev npm run db:seed
+cp .env.example .env
+# Edit .env and set:
+#   DATABASE_URL=postgresql://app:password@localhost:5433/dataspace?schema=public&connection_limit=10
+#   AUTH_SECRET= (generate: openssl rand -base64 32)
+#   APP_ENCRYPTION_KEY= (generate: openssl rand -base64 32)
+#   CRON_SECRET= (generate: openssl rand -hex 32)
 ```
 
----
+### 4. Push schema & seed
 
-### 4. Stop Environment & Reset Data
+```bash
+npm run db:generate
+npm run db:push        # or npm run db:migrate for dev migrations
+npm run db:seed        # optional: load demo data
+```
 
-- **Stop containers**:
-  ```bash
-  docker compose -f docker-compose.dev.yml down
-  ```
+### 5. Start the dev server
 
-- **Reset database volume**:
-  ```bash
-  docker compose -f docker-compose.dev.yml down -v
-  ```
+```bash
+npm run dev            # http://localhost:3000
+```
 
----
+### 6. Stop PostgreSQL (when done)
 
-## 🛠️ Configuration Details
+```bash
+docker compose down
+```
 
-| Resource | Value | Notes |
-|---|---|---|
-| **App Service** | `app-dev` | Mounts `.:/app` for live code reloading |
-| **App Port** | `3000` | Customizable via `APP_PORT_DEV` |
-| **Database** | `db-dev` (PostgreSQL 18) | Isolated dev database |
-| **Database Port** | `5434` | Avoids port conflicts with local PostgreSQL (5432/5433) |
-| **Database Name** | `dataspace_dev` | Isolated from production database |
+## CI/CD
+
+| Environment | Branch  | Trigger    | Deploy via |
+|-------------|---------|------------|------------|
+| Staging     | `staging` | push/PR    | Coolify webhook |
+| Production  | `main`    | push       | Coolify webhook |
+
+GitHub Actions runs checks (format, lint, typecheck, test, build) on every push.
+On success, a Coolify webhook triggers the deployment.
+
+Coolify webhook secrets must be set in GitHub repo Settings → Secrets:
+- `COOLIFY_STAGING_WEBHOOK`
+- `COOLIFY_PROD_WEBHOOK`
