@@ -5,6 +5,7 @@ on:
     branches: [staging, prod]
   pull_request:
     branches: [staging, prod]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -90,3 +91,32 @@ jobs:
       - run: npx prisma generate
       - run: npm run db:push -- --skip-generate
       - run: npm run build:deploy
+
+  deploy:
+    name: Deploy
+    needs: [build]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/prod')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ github.ref == 'refs/heads/staging' && 'staging' || 'production' }}
+    steps:
+      - name: Trigger Coolify deploy
+        env:
+          COOLIFY_STAGING_WEBHOOK: ${{ secrets.COOLIFY_STAGING_WEBHOOK }}
+          COOLIFY_PROD_WEBHOOK: ${{ secrets.COOLIFY_PROD_WEBHOOK }}
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$BRANCH_NAME" = "staging" ]; then
+            test -n "$COOLIFY_STAGING_WEBHOOK"
+            curl --fail-with-body -X POST "$COOLIFY_STAGING_WEBHOOK" \
+              -H "Content-Type: application/json" \
+              -d "{\"branch\":\"${BRANCH_NAME}\"}"
+          elif [ "$BRANCH_NAME" = "prod" ]; then
+            test -n "$COOLIFY_PROD_WEBHOOK"
+            curl --fail-with-body -X POST "$COOLIFY_PROD_WEBHOOK" \
+              -H "Content-Type: application/json" \
+              -d "{\"branch\":\"${BRANCH_NAME}\"}"
+          else
+            echo "No deploy target for branch ${BRANCH_NAME}"
+            exit 1
+          fi
