@@ -5,10 +5,7 @@ import {
   isNoticeLanguageCode,
   _resetNoticeTranslateCacheForTests,
 } from "./notice-translate";
-import {
-  decodeNoticeField,
-  decodeNoticeTextRow,
-} from "./notice-field-codec";
+import { decodeNoticeField, decodeNoticeTextRow } from "./notice-field-codec";
 
 const full = (language: string, mark = "X") => ({
   language,

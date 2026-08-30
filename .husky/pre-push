@@ -3,7 +3,6 @@
 
 echo "Running pre-push checks..."
 
-# Full validation + build via build script
-node scripts/build-check.js full || exit 1
+npm run prepush || exit 1
 
-echo "Pre-push checks passed — ready to push!"
+echo "Pre-push checks passed - ready to push!"

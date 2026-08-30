@@ -10,7 +10,11 @@ import {
   planTierRank,
 } from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
-import { getActiveProvider, getAvailableProviders, getProvider } from "@/lib/payments";
+import {
+  getActiveProvider,
+  getAvailableProviders,
+  getProvider,
+} from "@/lib/payments";
 
 const schema = z.object({
   planKey: z.enum(["free", "starter", "professional", "enterprise"]),
@@ -38,7 +42,8 @@ function computeProratedPrice(args: {
 }): { amount: number; explanation: string } {
   const { fullPricePaise, cycle, currentPeriodEnd } = args;
   const now = args.now ?? new Date();
-  if (!currentPeriodEnd) return { amount: fullPricePaise, explanation: "Full cycle" };
+  if (!currentPeriodEnd)
+    return { amount: fullPricePaise, explanation: "Full cycle" };
   const end = new Date(currentPeriodEnd).getTime();
   if (!Number.isFinite(end) || end <= now.getTime()) {
     return { amount: fullPricePaise, explanation: "Period ended" };
@@ -47,7 +52,10 @@ function computeProratedPrice(args: {
     cycle === "annual" ? 365 * 24 * 60 * 60 * 1000 : 30 * 24 * 60 * 60 * 1000;
   const remainingMs = end - now.getTime();
   // floor at 1 day so we never charge nothing or a token amount
-  const daysRemaining = Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
+  const daysRemaining = Math.max(
+    1,
+    Math.ceil(remainingMs / (24 * 60 * 60 * 1000)),
+  );
   const cycleDays = cycle === "annual" ? 365 : 30;
   const amount = Math.round((fullPricePaise * daysRemaining) / cycleDays);
   return {
@@ -159,9 +167,8 @@ export async function POST(req: Request) {
   if (isAvailable && price > 0) {
     // Cashfree order_id must be unique per request (max 50 chars).
     const uniqueId = Date.now().toString(36).slice(-4);
-    const { buildSubscriptionOrderId } = await import(
-      "@/lib/payments/subscription-order"
-    );
+    const { buildSubscriptionOrderId } =
+      await import("@/lib/payments/subscription-order");
     let receipt = buildSubscriptionOrderId({
       planKey,
       billingCycle,
@@ -243,8 +250,7 @@ export async function POST(req: Request) {
     billingCycle,
     providerKey,
   );
-  const deferred =
-    sub.status === "trialing" && sub.pendingPlanKey === planKey;
+  const deferred = sub.status === "trialing" && sub.pendingPlanKey === planKey;
   await writeAudit(user.id, "billing.dev_activated", user.orgId, {
     planKey,
     billingCycle,
@@ -257,6 +263,6 @@ export async function POST(req: Request) {
     provider: providerKey,
     devActivated: true,
     deferred,
-    startsAt: deferred ? sub.trialEndsAt?.toISOString() ?? null : null,
+    startsAt: deferred ? (sub.trialEndsAt?.toISOString() ?? null) : null,
   });
 }

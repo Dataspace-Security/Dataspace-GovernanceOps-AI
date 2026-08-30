@@ -54,10 +54,10 @@ function TestimonialCard({ quote, name, org }: Testimonial) {
         transition: { type: "spring", stiffness: 300, damping: 20 },
       }}
     >
-      <Card className="flex h-full flex-col justify-between p-5 sm:p-6 md:p-8 relative overflow-hidden">
+      <Card className="relative flex h-full flex-col justify-between overflow-hidden p-5 sm:p-6 md:p-8">
         {/* Decorative gradient on hover */}
         <motion.div
-          className="absolute -top-12 -right-12 h-40 w-40 rounded-full bg-gradient-to-br from-primary/20 to-accent/10 blur-2xl pointer-events-none"
+          className="from-primary/20 to-accent/10 pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-gradient-to-br blur-2xl"
           initial={{ opacity: 0 }}
           whileHover={{ opacity: 1 }}
           transition={{ duration: 0.6 }}
@@ -65,7 +65,9 @@ function TestimonialCard({ quote, name, org }: Testimonial) {
 
         <div className="relative z-10">
           <Quote className="text-primary/30 mb-4 h-8 w-8" />
-          <p className="text-foreground/90 leading-relaxed text-[15px]">{quote}</p>
+          <p className="text-foreground/90 text-[15px] leading-relaxed">
+            {quote}
+          </p>
         </div>
         <div className="relative z-10 mt-6 flex items-center gap-3">
           <motion.div

@@ -141,8 +141,7 @@ export const CHECKPOINTS: readonly CheckpointDefinition[] = [
       dataCategories: ["personal_data", "financial_data"],
       frameworks: ["GDPR", "DPDP", "ISO27001", "SOC2"],
     },
-    guidance:
-      "Key rotation interval must not exceed 365 days.",
+    guidance: "Key rotation interval must not exceed 365 days.",
   },
   {
     id: "en-002",
@@ -166,7 +165,12 @@ export const CHECKPOINTS: readonly CheckpointDefinition[] = [
       "Encryption keys must be managed through a dedicated secrets management solution with separation of duties.",
     appliesTo: {
       departments: ["Engineering"],
-      dataCategories: ["personal_data", "financial_data", "biometric", "health_data"],
+      dataCategories: [
+        "personal_data",
+        "financial_data",
+        "biometric",
+        "health_data",
+      ],
       frameworks: ["ISO27001", "SOC2"],
     },
     guidance:
@@ -218,8 +222,7 @@ export const CHECKPOINTS: readonly CheckpointDefinition[] = [
       processingActivities: ["automated_decision_making"],
       frameworks: ["GDPR", "DPDP"],
     },
-    guidance:
-      "Consult the DPO before and during the DPIA process.",
+    guidance: "Consult the DPO before and during the DPIA process.",
   },
   {
     id: "dpia-002",
@@ -440,8 +443,8 @@ export function isCheckpointApplicable(
   const frameworkMatch =
     hasFrameworks &&
     checkpoint.appliesTo.frameworks &&
-    checkpoint.appliesTo.frameworks.some(
-      (f) => frameworkIds.some((fid) => fid.toLowerCase() === f.toLowerCase()),
+    checkpoint.appliesTo.frameworks.some((f) =>
+      frameworkIds.some((fid) => fid.toLowerCase() === f.toLowerCase()),
     );
 
   // No filters at all — everything applies.
@@ -484,8 +487,8 @@ function appliesToMatch(
     scope.departments &&
     scope.departments.length > 0 &&
     checkpoint.appliesTo.departments &&
-    checkpoint.appliesTo.departments.some(
-      (d) => scope.departments!.some((s) => s.toLowerCase() === d.toLowerCase()),
+    checkpoint.appliesTo.departments.some((d) =>
+      scope.departments!.some((s) => s.toLowerCase() === d.toLowerCase()),
     )
   ) {
     return true;
@@ -494,8 +497,8 @@ function appliesToMatch(
     scope.dataCategories &&
     scope.dataCategories.length > 0 &&
     checkpoint.appliesTo.dataCategories &&
-    checkpoint.appliesTo.dataCategories.some(
-      (d) => scope.dataCategories!.some((s) => s.toLowerCase() === d.toLowerCase()),
+    checkpoint.appliesTo.dataCategories.some((d) =>
+      scope.dataCategories!.some((s) => s.toLowerCase() === d.toLowerCase()),
     )
   ) {
     return true;
@@ -504,11 +507,10 @@ function appliesToMatch(
     scope.processingActivities &&
     scope.processingActivities.length > 0 &&
     checkpoint.appliesTo.processingActivities &&
-    checkpoint.appliesTo.processingActivities.some(
-      (a) =>
-        scope.processingActivities!.some(
-          (s) => s.toLowerCase() === a.toLowerCase(),
-        ),
+    checkpoint.appliesTo.processingActivities.some((a) =>
+      scope.processingActivities!.some(
+        (s) => s.toLowerCase() === a.toLowerCase(),
+      ),
     )
   ) {
     return true;
@@ -517,8 +519,8 @@ function appliesToMatch(
     scope.thirdPartyTypes &&
     scope.thirdPartyTypes.length > 0 &&
     checkpoint.appliesTo.thirdPartyTypes &&
-    checkpoint.appliesTo.thirdPartyTypes.some(
-      (t) => scope.thirdPartyTypes!.some((s) => s.toLowerCase() === t.toLowerCase()),
+    checkpoint.appliesTo.thirdPartyTypes.some((t) =>
+      scope.thirdPartyTypes!.some((s) => s.toLowerCase() === t.toLowerCase()),
     )
   ) {
     return true;
@@ -591,9 +593,7 @@ export function buildResult(items: ChecklistItem[]): ChecklistResult {
 export function computeCompletionPercentage(items: ChecklistItem[]): number {
   const total = items.length;
   if (total === 0) return 0;
-  const completed = items.filter(
-    (i) => i.status !== "pending",
-  ).length;
+  const completed = items.filter((i) => i.status !== "pending").length;
   return Math.round((completed / total) * 100);
 }
 

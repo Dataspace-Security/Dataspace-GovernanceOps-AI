@@ -41,12 +41,14 @@ export async function GET(
     select: { id: true, name: true, billingEmail: true },
   });
   if (!org) {
-    return NextResponse.json({ error: "Organisation not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Organisation not found" },
+      { status: 404 },
+    );
   }
 
   const invoiceNumber = buildInvoiceNumber(invoice.id, invoice.createdAt);
-  const planName =
-    invoice.subscription?.plan?.name ?? invoice.planKey;
+  const planName = invoice.subscription?.plan?.name ?? invoice.planKey;
 
   const pdfBytes = await generateInvoicePDF({
     invoice: {

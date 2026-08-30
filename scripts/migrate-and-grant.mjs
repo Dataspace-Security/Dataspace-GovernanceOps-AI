@@ -25,11 +25,14 @@ const PRISMA = existsSync("node_modules/.bin/prisma")
   : ["node_modules/prisma/build/index.js"];
 
 const SCHEMA = ["--schema", "prisma/schema.prisma"];
-const MIGRATION_URL = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
+const MIGRATION_URL =
+  process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
 const APP_URL = process.env.DATABASE_URL;
 
 if (!MIGRATION_URL) {
-  console.error("[migrate] FATAL: No DATABASE_URL or MIGRATION_DATABASE_URL set.");
+  console.error(
+    "[migrate] FATAL: No DATABASE_URL or MIGRATION_DATABASE_URL set.",
+  );
   process.exit(1);
 }
 
@@ -56,15 +59,24 @@ function runQuiet(args, env = {}, timeoutMs = 30000) {
 // against a database that already matches the schema corrupts it.
 function repairSql(sql, label, timeoutMs = 30000) {
   if (SKIP_REPAIRS) return;
-  const tmp = join(tmpdir(), `migrate-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.sql`);
+  const tmp = join(
+    tmpdir(),
+    `migrate-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.sql`,
+  );
   writeFileSync(tmp, sql);
   try {
-    run(["db", "execute", "--file", tmp, ...SCHEMA], { DATABASE_URL: MIGRATION_URL }, timeoutMs);
+    run(
+      ["db", "execute", "--file", tmp, ...SCHEMA],
+      { DATABASE_URL: MIGRATION_URL },
+      timeoutMs,
+    );
     console.log(`[migrate] OK: ${label}`);
   } catch (err) {
     console.warn(`[migrate] WARN: ${label} -- ${err.message || err}`);
   } finally {
-    try { unlinkSync(tmp); } catch {}
+    try {
+      unlinkSync(tmp);
+    } catch {}
   }
 }
 
@@ -77,12 +89,18 @@ function isFreshDatabase() {
   const tmp = join(tmpdir(), `probe-${Date.now()}.sql`);
   writeFileSync(tmp, 'SELECT 1 FROM "_prisma_migrations" LIMIT 1;');
   try {
-    runQuiet(["db", "execute", "--file", tmp, ...SCHEMA], { DATABASE_URL: MIGRATION_URL }, 20000);
+    runQuiet(
+      ["db", "execute", "--file", tmp, ...SCHEMA],
+      { DATABASE_URL: MIGRATION_URL },
+      20000,
+    );
     return false;
   } catch {
     return true;
   } finally {
-    try { unlinkSync(tmp); } catch {}
+    try {
+      unlinkSync(tmp);
+    } catch {}
   }
 }
 
@@ -137,7 +155,9 @@ function enumsFromSchema() {
 const FRESH = isFreshDatabase();
 
 if (FRESH) {
-  console.log("\n[migrate] Step 0 - empty database, building schema from schema.prisma");
+  console.log(
+    "\n[migrate] Step 0 - empty database, building schema from schema.prisma",
+  );
   try {
     run(
       ["db", "push", "--accept-data-loss", "--skip-generate", ...SCHEMA],
@@ -145,15 +165,22 @@ if (FRESH) {
       180000,
     );
   } catch (err) {
-    console.error("[migrate] FATAL: initial db push failed.", err.message || err);
+    console.error(
+      "[migrate] FATAL: initial db push failed.",
+      err.message || err,
+    );
     process.exit(1);
   }
   for (const name of migrationNames()) {
     try {
-      runQuiet(["migrate", "resolve", "--applied", name, ...SCHEMA], { DATABASE_URL: MIGRATION_URL });
+      runQuiet(["migrate", "resolve", "--applied", name, ...SCHEMA], {
+        DATABASE_URL: MIGRATION_URL,
+      });
       console.log(`[migrate] recorded as applied: ${name}`);
     } catch (err) {
-      console.warn(`[migrate] WARN: could not record ${name} -- ${err.message || err}`);
+      console.warn(
+        `[migrate] WARN: could not record ${name} -- ${err.message || err}`,
+      );
     }
   }
 }
@@ -187,11 +214,15 @@ const schemaEnums = enumsFromSchema();
 for (const typeName of ENUMS_TO_SYNC) {
   const values = schemaEnums[typeName];
   if (!values || values.length === 0) {
-    console.warn(`[migrate] WARN: ${typeName} not found in schema.prisma -- skipping`);
+    console.warn(
+      `[migrate] WARN: ${typeName} not found in schema.prisma -- skipping`,
+    );
     continue;
   }
   repairSql(
-    values.map((v) => `ALTER TYPE "${typeName}" ADD VALUE IF NOT EXISTS '${v}';`).join("\n"),
+    values
+      .map((v) => `ALTER TYPE "${typeName}" ADD VALUE IF NOT EXISTS '${v}';`)
+      .join("\n"),
     `${typeName}.sync [${values.join(", ")}]`,
     15000,
   );
@@ -297,10 +328,17 @@ for (const name of migrationDirs) {
 
 console.log("\n[migrate] Step 4/8 - prisma migrate deploy");
 try {
-  run(["migrate", "deploy", ...SCHEMA], { DATABASE_URL: MIGRATION_URL }, 180000);
+  run(
+    ["migrate", "deploy", ...SCHEMA],
+    { DATABASE_URL: MIGRATION_URL },
+    180000,
+  );
   console.log("[migrate] Committed migrations applied.\n");
 } catch (err) {
-  console.error("[migrate] ERROR: migrate deploy failed -- aborting.", err.message || err);
+  console.error(
+    "[migrate] ERROR: migrate deploy failed -- aborting.",
+    err.message || err,
+  );
   process.exit(1);
 }
 
@@ -313,54 +351,131 @@ if (!NEEDS_PUSH) {
   console.log("[migrate] Schema already matches - skipping db push.\n");
 } else {
   try {
-    run(["db", "push", "--accept-data-loss", "--schema", "prisma/schema.prisma"], {
-      DATABASE_URL: MIGRATION_URL,
-    }, 180000);
+    run(
+      ["db", "push", "--accept-data-loss", "--schema", "prisma/schema.prisma"],
+      {
+        DATABASE_URL: MIGRATION_URL,
+      },
+      180000,
+    );
     console.log("[migrate] Schema drift synced.\n");
   } catch (err) {
-    console.warn("[migrate] WARN: db push could not auto-sync (schema may already match after repairs).", err.message || err);
-    console.warn("[migrate] If the app starts correctly, this is safe to ignore.\n");
+    console.warn(
+      "[migrate] WARN: db push could not auto-sync (schema may already match after repairs).",
+      err.message || err,
+    );
+    console.warn(
+      "[migrate] If the app starts correctly, this is safe to ignore.\n",
+    );
   }
 }
 
 // =====================================================================
 // Step 6: Column additions, renames (AFTER db push)
 // =====================================================================
-console.log("\n[migrate] Step 6/8 - column additions and fixes (after db push)");
+console.log(
+  "\n[migrate] Step 6/8 - column additions and fixes (after db push)",
+);
 
-repairSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "departments" TEXT[];', "AssessmentScope.departments");
-repairSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "dataCategories" TEXT[];', "AssessmentScope.dataCategories");
-repairSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "processingActivities" TEXT[];', "AssessmentScope.processingActivities");
-repairSql('ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "thirdPartyTypes" TEXT[];', "AssessmentScope.thirdPartyTypes");
+repairSql(
+  'ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "departments" TEXT[];',
+  "AssessmentScope.departments",
+);
+repairSql(
+  'ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "dataCategories" TEXT[];',
+  "AssessmentScope.dataCategories",
+);
+repairSql(
+  'ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "processingActivities" TEXT[];',
+  "AssessmentScope.processingActivities",
+);
+repairSql(
+  'ALTER TABLE "AssessmentScope" ADD COLUMN IF NOT EXISTS "thirdPartyTypes" TEXT[];',
+  "AssessmentScope.thirdPartyTypes",
+);
 
-repairSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "orgId" TEXT NOT NULL DEFAULT \'\';', "RemediationTask.orgId");
-repairSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "title" TEXT NOT NULL DEFAULT \'Untitled\';', "RemediationTask.title");
-repairSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "description" TEXT;', "RemediationTask.description");
-repairSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "closedAt" TIMESTAMP;', "RemediationTask.closedAt");
-repairSql('ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "evidenceId" TEXT;', "RemediationTask.evidenceId");
-repairSql('ALTER TABLE "RemediationTask" ALTER COLUMN "orgId" DROP DEFAULT;', "RemediationTask.orgId drop default");
-repairSql('ALTER TABLE "RemediationTask" ALTER COLUMN "title" DROP DEFAULT;', "RemediationTask.title drop default");
-repairSql('ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "ownerUserId";', "RemediationTask.drop ownerUserId");
-repairSql('ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "note";', "RemediationTask.drop note");
+repairSql(
+  'ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "orgId" TEXT NOT NULL DEFAULT \'\';',
+  "RemediationTask.orgId",
+);
+repairSql(
+  'ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "title" TEXT NOT NULL DEFAULT \'Untitled\';',
+  "RemediationTask.title",
+);
+repairSql(
+  'ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "description" TEXT;',
+  "RemediationTask.description",
+);
+repairSql(
+  'ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "closedAt" TIMESTAMP;',
+  "RemediationTask.closedAt",
+);
+repairSql(
+  'ALTER TABLE "RemediationTask" ADD COLUMN IF NOT EXISTS "evidenceId" TEXT;',
+  "RemediationTask.evidenceId",
+);
+repairSql(
+  'ALTER TABLE "RemediationTask" ALTER COLUMN "orgId" DROP DEFAULT;',
+  "RemediationTask.orgId drop default",
+);
+repairSql(
+  'ALTER TABLE "RemediationTask" ALTER COLUMN "title" DROP DEFAULT;',
+  "RemediationTask.title drop default",
+);
+repairSql(
+  'ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "ownerUserId";',
+  "RemediationTask.drop ownerUserId",
+);
+repairSql(
+  'ALTER TABLE "RemediationTask" DROP COLUMN IF EXISTS "note";',
+  "RemediationTask.drop note",
+);
 
-repairSql('ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "termsAcceptedAt" TIMESTAMP;', "User.termsAcceptedAt");
+repairSql(
+  'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "termsAcceptedAt" TIMESTAMP;',
+  "User.termsAcceptedAt",
+);
 
-repairSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "seatsUsed" INTEGER NOT NULL DEFAULT 1;', "Subscription.seatsUsed");
-repairSql("ALTER TABLE \"Subscription\" ADD COLUMN IF NOT EXISTS \"billingCycle\" TEXT DEFAULT 'monthly';", "Subscription.billingCycle");
-repairSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "compExpiresAt" TIMESTAMP;', "Subscription.compExpiresAt");
-repairSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "razorpaySubscriptionId" TEXT;', "Subscription.razorpaySubscriptionId");
-repairSql('ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "provider" TEXT DEFAULT \'cashfree\';', "Subscription.provider");
+repairSql(
+  'ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "seatsUsed" INTEGER NOT NULL DEFAULT 1;',
+  "Subscription.seatsUsed",
+);
+repairSql(
+  'ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "billingCycle" TEXT DEFAULT \'monthly\';',
+  "Subscription.billingCycle",
+);
+repairSql(
+  'ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "compExpiresAt" TIMESTAMP;',
+  "Subscription.compExpiresAt",
+);
+repairSql(
+  'ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "razorpaySubscriptionId" TEXT;',
+  "Subscription.razorpaySubscriptionId",
+);
+repairSql(
+  'ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "provider" TEXT DEFAULT \'cashfree\';',
+  "Subscription.provider",
+);
 
-repairSql('ALTER TABLE "Payment" ADD COLUMN IF NOT EXISTS "paymentEventId" TEXT;', "Payment.paymentEventId");
+repairSql(
+  'ALTER TABLE "Payment" ADD COLUMN IF NOT EXISTS "paymentEventId" TEXT;',
+  "Payment.paymentEventId",
+);
 
-repairSql('ALTER TABLE "RegulatoryUpdateAck" DROP COLUMN IF EXISTS "regulatoryUpdateId";', "RegulatoryUpdateAck.drop regulatoryUpdateId");
+repairSql(
+  'ALTER TABLE "RegulatoryUpdateAck" DROP COLUMN IF EXISTS "regulatoryUpdateId";',
+  "RegulatoryUpdateAck.drop regulatoryUpdateId",
+);
 
 // =====================================================================
 // Step 6: Create tables that need fresh shape
 // =====================================================================
 console.log("\n[migrate] Step 7/8 - creating tables with correct shape");
 
-repairSql('DROP TABLE IF EXISTS "ConsultantLicense" CASCADE;', "ConsultantLicense.drop");
+repairSql(
+  'DROP TABLE IF EXISTS "ConsultantLicense" CASCADE;',
+  "ConsultantLicense.drop",
+);
 repairSql(
   `CREATE TABLE "ConsultantLicense" (
     "id" TEXT NOT NULL DEFAULT gen_random_uuid()::text,
@@ -375,7 +490,10 @@ repairSql(
   "ConsultantLicense.create",
 );
 
-repairSql('DROP TABLE IF EXISTS "TaskAssignment" CASCADE;', "TaskAssignment.drop");
+repairSql(
+  'DROP TABLE IF EXISTS "TaskAssignment" CASCADE;',
+  "TaskAssignment.drop",
+);
 repairSql(
   `CREATE TABLE "TaskAssignment" (
     id TEXT NOT NULL DEFAULT gen_random_uuid()::text,
@@ -451,7 +569,9 @@ if (APP_URL) {
   try {
     appUser = new URL(APP_URL).username;
   } catch (err) {
-    console.warn(`[migrate] WARN: Could not parse app username: ${err.message}`);
+    console.warn(
+      `[migrate] WARN: Could not parse app username: ${err.message}`,
+    );
   }
 }
 
@@ -477,12 +597,18 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "${appUser}"
   const tmp = join("/tmp", `grant-${Date.now()}.sql`);
   writeFileSync(tmp, grantSql);
   try {
-    run(["db", "execute", "--file", tmp, ...SCHEMA], { DATABASE_URL: MIGRATION_URL }, 15000);
+    run(
+      ["db", "execute", "--file", tmp, ...SCHEMA],
+      { DATABASE_URL: MIGRATION_URL },
+      15000,
+    );
     console.log(`[migrate] App user '${appUser}' has DML access.\n`);
   } catch (err) {
     console.warn(`[migrate] WARN: GRANT failed -- ${err.message || err}`);
   } finally {
-    try { unlinkSync(tmp); } catch {}
+    try {
+      unlinkSync(tmp);
+    } catch {}
   }
 } else {
   console.warn("[migrate] WARN: No app user parsed -- skipping GRANTs.\n");
@@ -502,12 +628,22 @@ try {
   execFileSync(
     join(process.cwd(), "node_modules/.bin/tsx"),
     [seedScript, "--database-url=" + MIGRATION_URL],
-    { stdio: "inherit", timeout: 300000, env: { ...process.env, NODE_ENV: "production", NODE_PATH: join(process.cwd(), "node_modules") } },
+    {
+      stdio: "inherit",
+      timeout: 300000,
+      env: {
+        ...process.env,
+        NODE_ENV: "production",
+        NODE_PATH: join(process.cwd(), "node_modules"),
+      },
+    },
   );
   console.log("[migrate] Seed completed.\n");
 } catch (err) {
   console.warn("[migrate] WARN: Seed failed -- " + (err.message || err));
-  console.warn("[migrate] If the seed already ran on a previous deploy, this is safe to ignore.\n");
+  console.warn(
+    "[migrate] If the seed already ran on a previous deploy, this is safe to ignore.\n",
+  );
 }
 
 console.log("\n[migrate] ===== All steps complete =====\n");

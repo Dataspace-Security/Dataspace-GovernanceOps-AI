@@ -9,7 +9,13 @@
  * Note: Helvetica cannot draw ₹ — amounts use "Rs." for INR.
  */
 
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import {
+  PDFDocument,
+  StandardFonts,
+  rgb,
+  type PDFFont,
+  type PDFPage,
+} from "pdf-lib";
 import { winAnsi } from "@/lib/pdf/winansi";
 
 // ── Colours ───────────────────────────────────────────────────────────────────
@@ -321,14 +327,7 @@ export async function generateInvoicePDF(
     thickness: 0.6,
   });
   const thanks = "Thank you for your business";
-  drawText(
-    thanks,
-    W / 2 - measureWidth(thanks, 9) / 2,
-    footY,
-    9,
-    font,
-    MUTED,
-  );
+  drawText(thanks, W / 2 - measureWidth(thanks, 9) / 2, footY, 9, font, MUTED);
 
   const pageLabel = "Page 1 of 1";
   drawRight(pageLabel, right, footY, 8, font, MUTED);

@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { hasRole } from "./utils";
-import { hasCapability, canEditResource, isOrgAdmin, isSuperAdmin } from "./rbac";
+import {
+  hasCapability,
+  canEditResource,
+  isOrgAdmin,
+  isSuperAdmin,
+} from "./rbac";
 import type { OrgCapability, ResourceType } from "./rbac";
 import type { Role } from "@prisma/client";
 

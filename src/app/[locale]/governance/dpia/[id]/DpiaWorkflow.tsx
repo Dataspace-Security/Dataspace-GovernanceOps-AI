@@ -90,7 +90,7 @@ export function DpiaWorkflow({
     try {
       const res = await fetch(`/api/dpia/${dpia.id}/ai-suggest`, {
         method: "POST",
-      credentials: "include",
+        credentials: "include",
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed");

@@ -4,7 +4,11 @@ import { hasRole } from "@/lib/utils";
 import { formatPrice } from "@/lib/utils";
 import { SubscriptionsByPlanChart } from "./SubscriptionsByPlanChart";
 import { RevenueChart } from "./RevenueChart";
-import { OrgBillingTable, type OrgBillingRow, type BillingSummary } from "./OrgBillingTable";
+import {
+  OrgBillingTable,
+  type OrgBillingRow,
+  type BillingSummary,
+} from "./OrgBillingTable";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +16,9 @@ export default async function AdminBillingPage() {
   const admin = await requireRole("ADMIN");
   const isSuperAdmin = hasRole(admin.role, "SUPER_ADMIN");
   if (!isSuperAdmin) {
-    return <p className="text-muted-foreground">Access restricted to Super Admin.</p>;
+    return (
+      <p className="text-muted-foreground">Access restricted to Super Admin.</p>
+    );
   }
 
   // ── Platform summary ─────────────────────────────────────────────────────
@@ -28,7 +34,9 @@ export default async function AdminBillingPage() {
   ] = await Promise.all([
     prisma.organization.count(),
     prisma.subscription.count(),
-    prisma.subscription.count({ where: { status: "active", planKey: { not: "free" } } }),
+    prisma.subscription.count({
+      where: { status: "active", planKey: { not: "free" } },
+    }),
     prisma.subscription.count({ where: { status: "trialing" } }),
     prisma.subscription.count({ where: { planKey: "free" } }),
     prisma.invoice.aggregate({
@@ -80,7 +88,10 @@ export default async function AdminBillingPage() {
     totalPaidPaise: s.invoices.reduce((sum, inv) => sum + inv.amountPaise, 0),
     lastPaymentAt: s.invoices[0]?.paidAt?.toISOString() ?? null,
     createdAt: s.createdAt.toISOString(),
-    expired: s.status === "active" && !!s.compExpiresAt && s.compExpiresAt.getTime() <= now.getTime(),
+    expired:
+      s.status === "active" &&
+      !!s.compExpiresAt &&
+      s.compExpiresAt.getTime() <= now.getTime(),
   }));
 
   // Plan distribution for chart
@@ -96,7 +107,9 @@ export default async function AdminBillingPage() {
 
   return (
     <div>
-      <h1 className="text-3xl font-extrabold tracking-tight">Billing Overview</h1>
+      <h1 className="text-3xl font-extrabold tracking-tight">
+        Billing Overview
+      </h1>
       <p className="text-muted-foreground mt-2">
         Platform-wide subscription health, revenue, and organisation billing.
       </p>
@@ -105,7 +118,11 @@ export default async function AdminBillingPage() {
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <SummaryCard label="Organisations" value={String(orgCount)} />
         <SummaryCard label="Active paid" value={String(activeSubs)} accent />
-        <SummaryCard label="Trials" value={String(trialSubs)} warn={trialSubs > 0} />
+        <SummaryCard
+          label="Trials"
+          value={String(trialSubs)}
+          warn={trialSubs > 0}
+        />
         <SummaryCard label="Free" value={String(freeSubs)} />
         <SummaryCard
           label="Revenue"
@@ -116,13 +133,13 @@ export default async function AdminBillingPage() {
 
       {/* Charts */}
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
-        <div className="rounded-btn border border-border p-4">
+        <div className="rounded-btn border-border border p-4">
           <h2 className="text-text-tertiary text-sm font-bold tracking-wide uppercase">
             Subscriptions by plan
           </h2>
           <SubscriptionsByPlanChart data={planDistribution} />
         </div>
-        <div className="rounded-btn border border-border p-4">
+        <div className="rounded-btn border-border border p-4">
           <h2 className="text-text-tertiary text-sm font-bold tracking-wide uppercase">
             Recent payments
           </h2>
@@ -151,7 +168,7 @@ function SummaryCard({
   warn?: boolean;
 }) {
   return (
-    <div className="rounded-btn border border-border p-4">
+    <div className="rounded-btn border-border border p-4">
       <p className="text-text-tertiary text-xs font-semibold tracking-wide uppercase">
         {label}
       </p>

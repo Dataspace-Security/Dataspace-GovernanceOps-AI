@@ -43,7 +43,9 @@ async function patch(body: unknown): Promise<boolean> {
   return res.ok;
 }
 
-async function post<T extends Record<string, unknown>>(body: T): Promise<{
+async function post<T extends Record<string, unknown>>(
+  body: T,
+): Promise<{
   ok: boolean;
   json?: { error?: string };
 }> {
@@ -89,13 +91,16 @@ export function LibraryManager({
               Universal controls ({controls.length})
             </h2>
             <p className="text-muted-foreground mt-1 text-sm">
-              Each control maps to one or more frameworks via the crosswalk.
-              New controls are automatically linked to the selected frameworks.
+              Each control maps to one or more frameworks via the crosswalk. New
+              controls are automatically linked to the selected frameworks.
             </p>
           </div>
-          <AddControlForm frameworks={frameworks} onCreated={() => {
-            // refresh handled by parent via router.refresh() after PATCH actions
-          }} />
+          <AddControlForm
+            frameworks={frameworks}
+            onCreated={() => {
+              // refresh handled by parent via router.refresh() after PATCH actions
+            }}
+          />
         </div>
         <div className="mt-3 space-y-6">
           {categories.map((cat) => (
@@ -360,7 +365,9 @@ function AddControlForm({
     });
     setBusy(false);
     if (result.ok) {
-      toast.success(`Control ${code} created${frameworkIds.length ? ` and mapped to ${frameworkIds.length} framework(s)` : ""}`);
+      toast.success(
+        `Control ${code} created${frameworkIds.length ? ` and mapped to ${frameworkIds.length} framework(s)` : ""}`,
+      );
       reset();
       setOpen(false);
       onCreated?.();
@@ -399,7 +406,9 @@ function AddControlForm({
           />
         </label>
         <label className="text-sm">
-          <span className="text-muted-foreground mb-1 block text-xs">Category</span>
+          <span className="text-muted-foreground mb-1 block text-xs">
+            Category
+          </span>
           <Input
             value={category}
             placeholder="e.g. Governance"
@@ -407,7 +416,9 @@ function AddControlForm({
           />
         </label>
         <label className="col-span-2 text-sm">
-          <span className="text-muted-foreground mb-1 block text-xs">Title</span>
+          <span className="text-muted-foreground mb-1 block text-xs">
+            Title
+          </span>
           <Input
             value={title}
             placeholder="Short control name"
@@ -415,7 +426,9 @@ function AddControlForm({
           />
         </label>
         <label className="text-sm">
-          <span className="text-muted-foreground mb-1 block text-xs">Risk weight</span>
+          <span className="text-muted-foreground mb-1 block text-xs">
+            Risk weight
+          </span>
           <select
             value={riskWeight}
             onChange={(e) => setRiskWeight(Number(e.target.value))}
@@ -450,9 +463,7 @@ function AddControlForm({
                   key={f.id}
                   onClick={() =>
                     setFrameworkIds((prev) =>
-                      on
-                        ? prev.filter((x) => x !== f.id)
-                        : [...prev, f.id],
+                      on ? prev.filter((x) => x !== f.id) : [...prev, f.id],
                     )
                   }
                   className={`rounded-btn border px-2 py-1 text-xs ${

@@ -4,7 +4,9 @@ import { queryLoggerEvents, type LoggerEventType } from "@/lib/logger-events";
 import { requireAdminApi } from "@/lib/admin";
 
 const schema = z.object({
-  type: z.enum(["audit", "dsr", "incident", "dpia", "consent", "retention"]).optional(),
+  type: z
+    .enum(["audit", "dsr", "incident", "dpia", "consent", "retention"])
+    .optional(),
   search: z.string().optional(),
   startTime: z.string().datetime().optional(),
   endTime: z.string().datetime().optional(),
@@ -50,6 +52,9 @@ export async function GET(req: Request) {
     return NextResponse.json({ events, total, page, limit });
   } catch (e) {
     console.error("Failed to query logger events:", e);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 },
+    );
   }
 }

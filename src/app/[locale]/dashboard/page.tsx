@@ -165,9 +165,7 @@ export default async function DashboardPage({
   const trendVals = dash?.trend.map((p) => p.value) ?? [];
   const trendLabels = dash?.trend.map((p) => p.date.slice(5)) ?? [];
   const trendDelta =
-    trendVals.length >= 2
-      ? trendVals[trendVals.length - 1] - trendVals[0]
-      : 0;
+    trendVals.length >= 2 ? trendVals[trendVals.length - 1] - trendVals[0] : 0;
 
   const cs = dash?.controlStatus;
   const readyPct =
@@ -364,9 +362,7 @@ export default async function DashboardPage({
                   values={trendVals}
                   labels={trendLabels}
                   height={168}
-                  stroke={
-                    trendDelta < 0 ? "var(--danger)" : "var(--primary)"
-                  }
+                  stroke={trendDelta < 0 ? "var(--danger)" : "var(--primary)"}
                   fill={
                     trendDelta < 0
                       ? "color-mix(in oklab, var(--danger) 14%, transparent)"

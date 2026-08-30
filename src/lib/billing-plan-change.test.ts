@@ -29,12 +29,7 @@ describe("plan change rules", () => {
 
   it("blocks same plan on a different billing cycle", () => {
     expect(
-      classifyPlanSelection(
-        "starter",
-        "monthly",
-        "starter",
-        "annual",
-      ),
+      classifyPlanSelection("starter", "monthly", "starter", "annual"),
     ).toBe("same-plan-other-cycle");
 
     expect(
@@ -44,12 +39,7 @@ describe("plan change rules", () => {
 
   it("marks exact plan + cycle as current", () => {
     expect(
-      classifyPlanSelection(
-        "professional",
-        "annual",
-        "professional",
-        "annual",
-      ),
+      classifyPlanSelection("professional", "annual", "professional", "annual"),
     ).toBe("current");
   });
 });

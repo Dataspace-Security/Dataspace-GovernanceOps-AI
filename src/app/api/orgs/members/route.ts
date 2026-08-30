@@ -35,7 +35,7 @@ export async function DELETE(req: Request) {
   if (!parsed.success) {
     return NextResponse.json(
       { error: "Validation failed", issues: parsed.error.flatten() },
-      { status: 422 }
+      { status: 422 },
     );
   }
 
@@ -44,7 +44,7 @@ export async function DELETE(req: Request) {
   if (targetId === user.id) {
     return NextResponse.json(
       { error: "Cannot remove yourself from the organisation" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
@@ -56,7 +56,7 @@ export async function DELETE(req: Request) {
   if (!target || target.orgId !== user.orgId) {
     return NextResponse.json(
       { error: "User not found in this organisation" },
-      { status: 404 }
+      { status: 404 },
     );
   }
 

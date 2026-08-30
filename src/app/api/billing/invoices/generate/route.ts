@@ -63,9 +63,10 @@ export async function POST() {
         planKey: sub.planKey,
         billingCycle: sub.billingCycle,
         status: "paid",
-        amountPaise: sub.billingCycle === "annual"
-          ? sub.plan?.priceAnnual ?? 0
-          : sub.plan?.priceMonthly ?? 0,
+        amountPaise:
+          sub.billingCycle === "annual"
+            ? (sub.plan?.priceAnnual ?? 0)
+            : (sub.plan?.priceMonthly ?? 0),
         currency: "INR",
         periodStart,
         periodEnd,

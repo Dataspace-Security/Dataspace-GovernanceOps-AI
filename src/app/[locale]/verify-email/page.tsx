@@ -23,10 +23,14 @@ function VerifyEmailInner() {
   if (email && devOtp === null) {
     (async () => {
       try {
-        const res = await fetch(`/api/auth/dev-otp?email=${encodeURIComponent(email)}`);
+        const res = await fetch(
+          `/api/auth/dev-otp?email=${encodeURIComponent(email)}`,
+        );
         const data = await res.json().catch(() => null);
         if (data?.otp) setDevOtp(data.otp);
-      } catch { /* dev convenience only */ }
+      } catch {
+        /* dev convenience only */
+      }
     })();
   }
 
@@ -46,7 +50,9 @@ function VerifyEmailInner() {
 
     if (res.ok) {
       toast.success(t("verifiedSuccess"));
-      setTimeout(() => { window.location.href = "/login"; }, 1200);
+      setTimeout(() => {
+        window.location.href = "/login";
+      }, 1200);
     } else {
       const data = await res.json().catch(() => ({}));
       toast.error(data.error ?? t("couldNotVerify"));
@@ -93,19 +99,23 @@ function VerifyEmailInner() {
               pattern="\d{6}"
               placeholder="000000"
               value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              className="text-center text-2xl tracking-[0.5em] font-mono h-14"
+              onChange={(e) =>
+                setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+              }
+              className="h-14 text-center font-mono text-2xl tracking-[0.5em]"
               required
             />
           </div>
           <Button type="submit" disabled={loading} className="w-full">
-            {loading ? t("verifying") ?? "Verifying…" : t("verifyButton") ?? "Verify"}
+            {loading
+              ? (t("verifying") ?? "Verifying…")
+              : (t("verifyButton") ?? "Verify")}
           </Button>
         </form>
 
         {/* Dev: show OTP from server logs */}
         {devOtp && (
-          <p className="mt-4 rounded-md bg-warning/10 px-3 py-2 text-xs text-warning">
+          <p className="bg-warning/10 text-warning mt-4 rounded-md px-3 py-2 text-xs">
             Dev OTP: <span className="font-mono font-bold">{devOtp}</span>
           </p>
         )}

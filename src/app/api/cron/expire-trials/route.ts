@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { writeAudit } from "@/lib/audit";
-import {
-  sendEmail,
-  trialEndingSoonEmail,
-  trialEndedEmail,
-} from "@/lib/mail";
+import { sendEmail, trialEndingSoonEmail, trialEndedEmail } from "@/lib/mail";
 import { TRIAL_DURATION_DAYS } from "@/lib/billing-constants";
 import { finalizeExpiredTrial } from "@/lib/billing";
 

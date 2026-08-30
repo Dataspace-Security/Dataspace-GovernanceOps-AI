@@ -157,7 +157,9 @@ export function ControlsBoard({
   };
 
   return (
-    <div className={embedded ? "flex flex-col gap-4" : "mt-8 flex flex-col gap-4"}>
+    <div
+      className={embedded ? "flex flex-col gap-4" : "mt-8 flex flex-col gap-4"}
+    >
       {/* View toggle + export — toggle hidden when parent owns the tab chrome;
           Export CSV only on All controls (grouped). */}
       <div

@@ -28,7 +28,6 @@ const saveSchema = z.object({
   targetLanguages: z.array(z.string()).optional(),
 });
 
-
 /** Ensure the org's single PrivacyNotice row exists; return its id. */
 async function ensureNotice(orgId: string): Promise<string> {
   const existing = await prisma.privacyNotice.findUnique({
@@ -79,7 +78,10 @@ export async function POST(req: Request) {
 
   // Generate fresh translations for the selected languages.
   const targetLangs = d.targetLanguages;
-  let translateResult: { translated: string[]; failed: { language: string; error: string }[] } = {
+  let translateResult: {
+    translated: string[];
+    failed: { language: string; error: string }[];
+  } = {
     translated: [],
     failed: [],
   };

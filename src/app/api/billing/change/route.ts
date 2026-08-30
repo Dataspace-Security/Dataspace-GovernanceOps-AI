@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole, ForbiddenError } from "@/lib/session";
-import {
-  classifyPlanChange,
-  planChangeBlockedReason,
-} from "@/lib/billing";
+import { classifyPlanChange, planChangeBlockedReason } from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 
@@ -143,8 +140,7 @@ export async function DELETE(req: Request) {
   // Only cancel a scheduled *downgrade*. Do not clear a deferred purchase
   // of the same/higher plan bought during trial.
   const pendingIsLower =
-    classifyPlanChange(current.planKey, current.pendingPlanKey) ===
-    "downgrade";
+    classifyPlanChange(current.planKey, current.pendingPlanKey) === "downgrade";
   if (!pendingIsLower) {
     return NextResponse.json({
       ok: false,

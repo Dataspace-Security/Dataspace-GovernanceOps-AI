@@ -237,7 +237,7 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
     setRows((r) => r.filter((x) => x.id !== id));
     await fetch(`/api/compliance/${assessmentId}/ropa?entryId=${id}`, {
       method: "DELETE",
-    credentials: "include",
+      credentials: "include",
     });
   }
 
@@ -343,7 +343,11 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
                 />
               </td>
               <td className="px-2 py-2 text-right align-bottom">
-                <Button size="sm" onClick={addRow} className="whitespace-nowrap">
+                <Button
+                  size="sm"
+                  onClick={addRow}
+                  className="whitespace-nowrap"
+                >
                   <Plus className="h-4 w-4" /> Add
                 </Button>
               </td>

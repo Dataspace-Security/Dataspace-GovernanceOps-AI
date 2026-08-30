@@ -18,10 +18,7 @@ export type PlanChangeKind = "same" | "upgrade" | "downgrade";
 export type BillingCycle = "monthly" | "annual";
 
 export type PlanSelectionKind =
-  | "current"
-  | "same-plan-other-cycle"
-  | "upgrade"
-  | "downgrade";
+  "current" | "same-plan-other-cycle" | "upgrade" | "downgrade";
 
 export function normalizeBillingCycle(
   cycle: string | null | undefined,
@@ -76,11 +73,7 @@ export function planChangeBlockedReason(
 ): string | null {
   if (fromKey === toKey) {
     const activeCycle = normalizeBillingCycle(fromCycle);
-    if (
-      activeCycle &&
-      toCycle &&
-      activeCycle !== toCycle
-    ) {
+    if (activeCycle && toCycle && activeCycle !== toCycle) {
       return `You're already on ${toKey} (${activeCycle}). Contact support to switch billing cycle.`;
     }
     return "You are already on this plan.";
@@ -89,4 +82,3 @@ export function planChangeBlockedReason(
   // (handled by Cashfree checkout + webhook activation).
   return null;
 }
-

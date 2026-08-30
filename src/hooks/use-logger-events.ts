@@ -1,12 +1,7 @@
 "use client";
 
 export type LoggerEventType =
-  | "audit"
-  | "dsr"
-  | "incident"
-  | "dpia"
-  | "consent"
-  | "retention";
+  "audit" | "dsr" | "incident" | "dpia" | "consent" | "retention";
 
 export interface LoggerEvent {
   id: string;
@@ -36,7 +31,9 @@ const TYPE_VALUES: LoggerEventType[] = [
 
 export function coerceType(raw: unknown): LoggerEventType | undefined {
   if (typeof raw !== "string") return undefined;
-  return TYPE_VALUES.includes(raw as LoggerEventType) ? (raw as LoggerEventType) : undefined;
+  return TYPE_VALUES.includes(raw as LoggerEventType)
+    ? (raw as LoggerEventType)
+    : undefined;
 }
 
 const DEFAULT_FILTERS: LoggerFilters = {
@@ -47,7 +44,9 @@ const DEFAULT_FILTERS: LoggerFilters = {
 
 const URL_PARAMS: Array<keyof LoggerFilters> = ["type", "search", "page"];
 
-export function getLoggerFilters(overrides: Partial<LoggerFilters> = {}): LoggerFilters {
+export function getLoggerFilters(
+  overrides: Partial<LoggerFilters> = {},
+): LoggerFilters {
   if (typeof window === "undefined") {
     return { ...DEFAULT_FILTERS, ...overrides };
   }

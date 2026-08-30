@@ -94,8 +94,8 @@ export function PolicyRegister({
     try {
       const r = await fetch(`/api/sebi/policies/${key}/generate`, {
         method: "POST",
-      credentials: "include",
-      headers: csrfHeaders(),
+        credentials: "include",
+        headers: csrfHeaders(),
       });
       if (!r.ok) throw new Error();
       const d = await r.json();

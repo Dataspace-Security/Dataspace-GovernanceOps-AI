@@ -105,7 +105,8 @@ export function FrameworkCatalog({
       if (!res.ok) {
         if (
           res.status === 422 &&
-          (data.error?.toLowerCase().includes("phone") || data.code === "PHONE_REQUIRED")
+          (data.error?.toLowerCase().includes("phone") ||
+            data.code === "PHONE_REQUIRED")
         ) {
           setPendingCheckout({ frameworkKey, mode });
           setShowPhoneDialog(true);
@@ -264,24 +265,25 @@ export function FrameworkCatalog({
       </p>
 
       {showPhoneDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-xl bg-card border border-border p-6 shadow-2xl space-y-4">
+        <div className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm duration-200">
+          <div className="bg-card border-border w-full max-w-md space-y-4 rounded-xl border p-6 shadow-2xl">
             <div className="flex items-start gap-3">
-              <div className="p-2.5 rounded-lg bg-primary/10 text-primary shrink-0">
+              <div className="bg-primary/10 text-primary shrink-0 rounded-lg p-2.5">
                 <Phone className="h-5 w-5" />
               </div>
               <div className="space-y-1">
-                <h3 className="text-base font-bold text-foreground">
+                <h3 className="text-foreground text-base font-bold">
                   Phone Number Required
                 </h3>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Cashfree Payment Gateway requires a valid contact number to send SMS payment receipts and transaction updates.
+                <p className="text-muted-foreground text-xs leading-relaxed">
+                  Cashfree Payment Gateway requires a valid contact number to
+                  send SMS payment receipts and transaction updates.
                 </p>
               </div>
             </div>
 
             <div className="space-y-2 pt-2">
-              <label className="text-xs font-semibold text-foreground">
+              <label className="text-foreground text-xs font-semibold">
                 Mobile Phone Number
               </label>
               <input
@@ -290,7 +292,11 @@ export function FrameworkCatalog({
                 value={phoneInput}
                 onChange={(e) => setPhoneInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && phoneInput.trim() && pendingCheckout) {
+                  if (
+                    e.key === "Enter" &&
+                    phoneInput.trim() &&
+                    pendingCheckout
+                  ) {
                     checkout(
                       pendingCheckout.frameworkKey,
                       pendingCheckout.mode,
@@ -298,15 +304,15 @@ export function FrameworkCatalog({
                     );
                   }
                 }}
-                className="w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
+                className="border-border bg-background text-foreground focus:ring-primary/50 w-full rounded-lg border px-3.5 py-2.5 text-sm transition-all focus:ring-2 focus:outline-none"
                 autoFocus
               />
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-muted-foreground text-[11px]">
                 Format: +91 9876543210 or 10-digit mobile number
               </p>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+            <div className="border-border flex items-center justify-end gap-2 border-t pt-3">
               <Button
                 variant="outline"
                 size="sm"
@@ -339,7 +345,6 @@ export function FrameworkCatalog({
     </div>
   );
 }
-
 
 function StatusTag({
   entitled,

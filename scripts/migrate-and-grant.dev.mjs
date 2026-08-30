@@ -24,7 +24,6 @@ const TSX = existsSync("node_modules/tsx/dist/cli.mjs")
   ? ["node_modules/tsx/dist/cli.mjs"]
   : ["node_modules/.bin/tsx"];
 
-
 const SCHEMA = ["--schema", "prisma/schema.prisma"];
 const DEV_DB_URL =
   process.env.DATABASE_URL_DEV ||
@@ -32,18 +31,27 @@ const DEV_DB_URL =
   process.env.DATABASE_URL;
 
 if (!DEV_DB_URL) {
-  console.error("[migrate:dev] FATAL: No DATABASE_URL_DEV or DATABASE_URL set in environment.");
+  console.error(
+    "[migrate:dev] FATAL: No DATABASE_URL_DEV or DATABASE_URL set in environment.",
+  );
   process.exit(1);
 }
 
 console.log("[migrate:dev] Starting development database bootstrap...");
-console.log(`[migrate:dev] Target Database: ${DEV_DB_URL.replace(/:[^:@]+@/, ":***@")}`);
+console.log(
+  `[migrate:dev] Target Database: ${DEV_DB_URL.replace(/:[^:@]+@/, ":***@")}`,
+);
 
 function runPrisma(args, env = {}, timeoutMs = 120000) {
   execFileSync(process.execPath, [...PRISMA, ...args], {
     stdio: "inherit",
     timeout: timeoutMs,
-    env: { ...process.env, DATABASE_URL: DEV_DB_URL, DIRECT_URL: DEV_DB_URL, ...env },
+    env: {
+      ...process.env,
+      DATABASE_URL: DEV_DB_URL,
+      DIRECT_URL: DEV_DB_URL,
+      ...env,
+    },
   });
 }
 
@@ -53,29 +61,35 @@ try {
   runPrisma(["generate", ...SCHEMA]);
   console.log("[migrate:dev] OK: Prisma Client generated.");
 } catch (err) {
-  console.warn(`[migrate:dev] WARN: Prisma generate warning (file lock or existing client): ${err.message || err}`);
+  console.warn(
+    `[migrate:dev] WARN: Prisma generate warning (file lock or existing client): ${err.message || err}`,
+  );
 }
 
-
 // Step 2: Push Schema to Dev Database (db push)
-console.log("\n[migrate:dev] Step 2/3 - Pushing schema to development database...");
+console.log(
+  "\n[migrate:dev] Step 2/3 - Pushing schema to development database...",
+);
 try {
   runPrisma(["db", "push", "--accept-data-loss", ...SCHEMA]);
   console.log("[migrate:dev] OK: Development schema updated.");
 } catch (err) {
-  console.error(`[migrate:dev] ERROR: Prisma db push failed -- ${err.message || err}`);
+  console.error(
+    `[migrate:dev] ERROR: Prisma db push failed -- ${err.message || err}`,
+  );
   process.exit(1);
 }
 
 // Step 3: Seed Reference & Demo Data
-console.log("\n[migrate:dev] Step 3/3 - Seeding reference data and demo accounts...");
+console.log(
+  "\n[migrate:dev] Step 3/3 - Seeding reference data and demo accounts...",
+);
 try {
   const seedScript = join(process.cwd(), "prisma", "seed.ts");
   execFileSync(
     process.execPath,
     [...TSX, seedScript, "--database-url=" + DEV_DB_URL],
     {
-
       stdio: "inherit",
       timeout: 300000,
       env: {

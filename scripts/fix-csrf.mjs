@@ -12,7 +12,8 @@ import fs from "fs";
 import path from "path";
 import { execSync } from "child_process";
 
-const REPO_ROOT = "D:\\Projects\\Dataspace_Security\\Dataspace-GovernanceOps-AI";
+const REPO_ROOT =
+  "D:\\Projects\\Dataspace_Security\\Dataspace-GovernanceOps-AI";
 
 function findFetchBlocks(text) {
   const blocks = [];
@@ -24,9 +25,9 @@ function findFetchBlocks(text) {
     let searchPos = i;
     while (searchPos < text.length) {
       const char = text[searchPos];
-      if (char === '`') {
+      if (char === "`") {
         // Skip entire template literal
-        searchPos = text.indexOf('`', searchPos + 1);
+        searchPos = text.indexOf("`", searchPos + 1);
         if (searchPos === -1) break;
         searchPos++;
       } else if (char === '"' || char === "'") {
@@ -35,7 +36,7 @@ function findFetchBlocks(text) {
         searchPos = text.indexOf(quote, searchPos + 1);
         if (searchPos === -1) break;
         searchPos++;
-      } else if (char === '{') {
+      } else if (char === "{") {
         braceStart = searchPos;
         break;
       } else {
@@ -53,7 +54,10 @@ function findFetchBlocks(text) {
       const ch = text[j];
 
       if (inStr) {
-        if (ch === "\\") { j++; continue; }
+        if (ch === "\\") {
+          j++;
+          continue;
+        }
         if (ch === strCh) inStr = false;
         continue;
       }
@@ -101,20 +105,21 @@ function fixBlock(block) {
   if (!["POST", "PATCH", "PUT", "DELETE"].includes(method)) return null;
 
   let fixed = block;
-  const needsCreds = !block.includes('credentials:');
-  const hasContentType = block.includes('"Content-Type"') || block.includes('"content-type"');
+  const needsCreds = !block.includes("credentials:");
+  const hasContentType =
+    block.includes('"Content-Type"') || block.includes('"content-type"');
 
   if (needsCreds) {
     fixed = fixed.replace(
       /(method:\s*"[^"]+",)\n(\s*)/,
-      `$1\n$2credentials: "include",\n$2`
+      `$1\n$2credentials: "include",\n$2`,
     );
   }
 
   if (hasContentType) {
     fixed = fixed.replace(
       /(headers:\s*\{\s*"Content-Type":\s*"application\/json"|headers:\s*\{\s*"content-type":\s*"application\/json")(\s*\})/,
-      "$1, ...csrfHeaders()$2"
+      "$1, ...csrfHeaders()$2",
     );
   } else {
     const hasHeaders = fixed.includes("headers:");
@@ -122,12 +127,12 @@ function fixBlock(block) {
       if (fixed.includes("body:")) {
         fixed = fixed.replace(
           /(\n)(\s*)(body:)/,
-          `\n$2headers: csrfHeaders(),\n$2$3`
+          `\n$2headers: csrfHeaders(),\n$2$3`,
         );
       } else {
         fixed = fixed.replace(
           /(\n)(\s*)\}\);/,
-          `\n$2headers: csrfHeaders(),\n$2});`
+          `\n$2headers: csrfHeaders(),\n$2});`,
         );
       }
     }
@@ -149,7 +154,11 @@ function addImport(content) {
   }
 
   if (lastLibImport >= 0) {
-    lines.splice(lastLibImport + 1, 0, 'import { csrfHeaders } from "@/lib/csrf";');
+    lines.splice(
+      lastLibImport + 1,
+      0,
+      'import { csrfHeaders } from "@/lib/csrf";',
+    );
     return lines.join("\n");
   }
 
@@ -161,7 +170,11 @@ function addImport(content) {
   }
 
   if (lastImport >= 0) {
-    lines.splice(lastImport + 1, 0, 'import { csrfHeaders } from "@/lib/csrf";');
+    lines.splice(
+      lastImport + 1,
+      0,
+      'import { csrfHeaders } from "@/lib/csrf";',
+    );
     return lines.join("\n");
   }
 
@@ -196,7 +209,7 @@ function processFile(filePath) {
 function main() {
   const result = execSync(
     `find src/app/[locale] -name "*.tsx" -exec grep -l 'method:.*"\\(POST\\|PATCH\\|PUT\\|DELETE\\)"' {} +`,
-    { cwd: REPO_ROOT, encoding: "utf8", timeout: 60000 }
+    { cwd: REPO_ROOT, encoding: "utf8", timeout: 60000 },
   );
 
   const allFiles = result.split("\n").filter(Boolean);
@@ -227,7 +240,9 @@ function main() {
     }
   }
 
-  console.log(`\nTotal: ${totalFixes} fetch calls fixed across ${files.length} files`);
+  console.log(
+    `\nTotal: ${totalFixes} fetch calls fixed across ${files.length} files`,
+  );
 }
 
 main();

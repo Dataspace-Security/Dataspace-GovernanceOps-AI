@@ -1,10 +1,22 @@
 "use client";
 
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell } from "recharts";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  Cell,
+} from "recharts";
 
 const COLORS = ["#2563eb", "#16a34a", "#f59e0b", "#ef4444", "#8b5cf6"];
 
-export function RevenueChart({ events }: { events: { date: string; amount: number }[] }) {
+export function RevenueChart({
+  events,
+}: {
+  events: { date: string; amount: number }[];
+}) {
   // Group by date
   const byDate = new Map<string, number>();
   for (const e of events) {
@@ -28,11 +40,22 @@ export function RevenueChart({ events }: { events: { date: string; amount: numbe
         <XAxis
           dataKey="date"
           tick={{ fontSize: 11 }}
-          tickFormatter={(v) => new Date(v).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+          tickFormatter={(v) =>
+            new Date(v).toLocaleDateString(undefined, {
+              month: "short",
+              day: "numeric",
+            })
+          }
         />
-        <YAxis tickFormatter={(v) => `Rs ${(v / 100).toFixed(0)}`} tick={{ fontSize: 11 }} />
+        <YAxis
+          tickFormatter={(v) => `Rs ${(v / 100).toFixed(0)}`}
+          tick={{ fontSize: 11 }}
+        />
         <Tooltip
-          formatter={(value) => [`Rs ${(Number(value) / 100).toFixed(2)}`, "Amount"]}
+          formatter={(value) => [
+            `Rs ${(Number(value) / 100).toFixed(2)}`,
+            "Amount",
+          ]}
           labelFormatter={(l) => new Date(l as string).toLocaleDateString()}
           contentStyle={{
             background: "var(--card)",

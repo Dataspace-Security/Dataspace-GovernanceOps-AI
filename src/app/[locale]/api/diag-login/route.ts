@@ -13,7 +13,9 @@ export async function POST(req: NextRequest) {
     userFound: !!user,
     hasHash: !!user?.passwordHash,
     hashPrefix: user?.passwordHash?.slice(0, 20),
-    bcryptCompare: user?.passwordHash ? await bcrypt.compare(password, user.passwordHash) : null,
+    bcryptCompare: user?.passwordHash
+      ? await bcrypt.compare(password, user.passwordHash)
+      : null,
     emailVerified: !!user?.emailVerified,
     role: user?.role,
   };

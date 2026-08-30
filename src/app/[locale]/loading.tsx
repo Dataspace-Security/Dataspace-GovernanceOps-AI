@@ -12,9 +12,7 @@ export default function Loading() {
           className="text-primary h-10 w-10 animate-spin"
           aria-hidden="true"
         />
-        <p className="text-muted-foreground text-sm font-medium">
-          Loading…
-        </p>
+        <p className="text-muted-foreground text-sm font-medium">Loading…</p>
       </div>
     </div>
   );

@@ -2,11 +2,9 @@
 // logs the message to the server console so flows are testable in development.
 
 const ZEPTOMAIL_API_KEY = process.env.ZEPTOMAIL_API_KEY;
-const EMAIL_FROM =
-  process.env.EMAIL_FROM ?? "noreply@dataspacesecurity.com";
+const EMAIL_FROM = process.env.EMAIL_FROM ?? "noreply@dataspacesecurity.com";
 const ZEPTOMAIL_BASE =
-  process.env.ZEPTOMAIL_URL ??
-  "https://api.zeptomail.in/v1.1";
+  process.env.ZEPTOMAIL_URL ?? "https://api.zeptomail.in/v1.1";
 const SEND_ENDPOINT = `${ZEPTOMAIL_BASE}/email`;
 const EMAIL_TIMEOUT_MS = 20_000;
 
@@ -20,7 +18,10 @@ type SendArgs = {
   attachments?: EmailAttachment[];
 };
 
-export function parseFromAddress(fromStr: string): { address: string; name: string } {
+export function parseFromAddress(fromStr: string): {
+  address: string;
+  name: string;
+} {
   const raw = fromStr.trim();
   const match = raw.match(/^(.+?)\s*<(.+?)>$/);
   if (match && match[2]?.trim()) {
@@ -55,7 +56,8 @@ async function zeptoMailSend(
 ): Promise<{ dev?: boolean }> {
   const apiKey = process.env.ZEPTOMAIL_API_KEY;
   const emailFrom = process.env.EMAIL_FROM ?? "noreply@dataspacesecurity.com";
-  const zeptoBase = process.env.ZEPTOMAIL_URL ?? "https://api.zeptomail.in/v1.1";
+  const zeptoBase =
+    process.env.ZEPTOMAIL_URL ?? "https://api.zeptomail.in/v1.1";
   const sendEndpoint = `${zeptoBase}/email`;
 
   const recipients = Array.isArray(to)
@@ -123,8 +125,6 @@ export async function sendEmail({ to, subject, html, attachments }: SendArgs) {
 
   return zeptoMailSend(to, subject, html, attachments);
 }
-
-
 
 // ── Email templates ──────────────────────────────────────────────
 
@@ -314,7 +314,6 @@ Your organisation is now on the Free plan.</p>
 </p>`,
   };
 }
-
 
 function escapeHtml(str: string): string {
   return str

@@ -48,7 +48,6 @@ export async function persistNoticeTranslations(input: {
     (l) => l.code !== "en" && (!allowedCodes || allowedCodes.has(l.code)),
   ).map((l) => l.code);
 
-
   // Drop previous auto-translations so republish never leaves stale copy.
   await prisma.privacyNoticeText.deleteMany({
     where: {
@@ -81,10 +80,7 @@ export async function persistNoticeTranslations(input: {
             parts.purposesData,
           ),
           rights: encodeNoticeField(parts.labels.rights, parts.rights),
-          grievance: encodeNoticeField(
-            parts.labels.grievance,
-            parts.grievance,
-          ),
+          grievance: encodeNoticeField(parts.labels.grievance, parts.grievance),
         },
       });
       translated.push(lang);

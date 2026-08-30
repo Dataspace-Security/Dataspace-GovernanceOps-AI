@@ -63,7 +63,9 @@ export async function POST(req: Request) {
     order = await fetchCashfreeOrder(orderId);
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : "Could not verify payment with Cashfree";
+      err instanceof Error
+        ? err.message
+        : "Could not verify payment with Cashfree";
     return NextResponse.json({ error: message }, { status: 502 });
   }
 
@@ -177,7 +179,7 @@ export async function POST(req: Request) {
     orderId,
     cfOrderId: order.cfOrderId,
     deferred,
-    startsAt: deferred ? sub.trialEndsAt?.toISOString() ?? null : null,
+    startsAt: deferred ? (sub.trialEndsAt?.toISOString() ?? null) : null,
   });
 
   return NextResponse.json({
@@ -186,6 +188,6 @@ export async function POST(req: Request) {
     billingCycle: parsed.billingCycle,
     status: deferred ? "trialing" : "active",
     deferred,
-    startsAt: deferred ? sub.trialEndsAt?.toISOString() ?? null : null,
+    startsAt: deferred ? (sub.trialEndsAt?.toISOString() ?? null) : null,
   });
 }

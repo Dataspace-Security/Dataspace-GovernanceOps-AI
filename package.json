@@ -2,9 +2,12 @@
   "name": "dataspace-governanceops-ai",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=24 <25"
+  },
   "scripts": {
     "prepare": "node -e \"if (process.env.CI) process.exit(0)\" && husky || true",
-    "prebuild": "node -e \"if (process.env.CI) process.exit(0)\" || (prettier --write . && eslint --fix)",
+    "prebuild": "npm run format:check && npm run lint && npm run typecheck",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -16,8 +19,11 @@
     "e2e:ui": "playwright test --ui",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "ci": "prettier --check . && eslint && tsc --noEmit && vitest run",
-    "build:check": "node scripts/build-check.js full",
+    "lint:fix": "eslint . --fix",
+    "security:audit": "npm audit --audit-level=high",
+    "prepush": "node scripts/build-check.js prepush",
+    "ci": "node scripts/build-check.js full",
+    "build:check": "node scripts/build-check.js prepush",
     "build:deploy": "node scripts/build-check.js deploy",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",

@@ -59,7 +59,10 @@ export async function GET(req: Request) {
 }
 
 // ── POST: OTP verification ────────────────────────────────────
-const otpSchema = z.object({ email: z.string().email(), otp: z.string().length(6) });
+const otpSchema = z.object({
+  email: z.string().email(),
+  otp: z.string().length(6),
+});
 
 export async function POST(req: Request) {
   const parsed = otpSchema.safeParse(await req.json().catch(() => null));

@@ -13,9 +13,9 @@ export default async function AdminContentPage() {
         title="Content"
         subtitle="Course and module management coming soon."
       />
-      <div className="mt-6 text-sm text-muted-foreground">
-        Content is managed through the framework catalog and onboarding
-        flows. The course editor will be available in a future release.
+      <div className="text-muted-foreground mt-6 text-sm">
+        Content is managed through the framework catalog and onboarding flows.
+        The course editor will be available in a future release.
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { AlertTriangle, RefreshCw, Home } from "lucide-react";
 
 export default function GlobalError({
@@ -76,7 +77,15 @@ export default function GlobalError({
               Ref: {error.digest}
             </p>
           )}
-          <div style={{ marginTop: 32, display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+          <div
+            style={{
+              marginTop: 32,
+              display: "flex",
+              gap: 12,
+              justifyContent: "center",
+              flexWrap: "wrap",
+            }}
+          >
             <button
               onClick={reset}
               style={{
@@ -96,7 +105,7 @@ export default function GlobalError({
               <RefreshCw size={16} aria-hidden="true" />
               Try again
             </button>
-            <a
+            <Link
               href="/"
               style={{
                 display: "inline-flex",
@@ -114,7 +123,7 @@ export default function GlobalError({
             >
               <Home size={16} aria-hidden="true" />
               Go home
-            </a>
+            </Link>
           </div>
         </div>
       </body>

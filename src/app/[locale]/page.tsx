@@ -77,19 +77,21 @@ export default function HomePage() {
   ];
 
   return (
-    <main className="relative flex min-h-screen flex-col overflow-hidden bg-background">
+    <main className="bg-background relative flex min-h-screen flex-col overflow-hidden">
       {/* Ambient Premium Background Layer */}
       <div aria-hidden className="pointer-events-none fixed inset-0 z-0">
-        <div 
+        <div
           className="absolute inset-0 opacity-[0.02] mix-blend-overlay"
           style={{
-            backgroundImage: "url('https://grainy-gradients.vercel.app/noise.svg')"
+            backgroundImage:
+              "url('https://grainy-gradients.vercel.app/noise.svg')",
           }}
         />
-        <div 
+        <div
           className="absolute inset-0 opacity-[0.015]"
           style={{
-            backgroundImage: "radial-gradient(circle at center, var(--primary) 1px, transparent 1px)",
+            backgroundImage:
+              "radial-gradient(circle at center, var(--primary) 1px, transparent 1px)",
             backgroundSize: "32px 32px",
           }}
         />
@@ -115,7 +117,12 @@ export default function HomePage() {
         <StatsSection
           stats={[
             { end: 4, suffix: "+", label: t("stat1Label"), icon: ShieldCheck },
-            { end: 250, suffix: "cr", label: t("stat2Label"), icon: TrendingUp },
+            {
+              end: 250,
+              suffix: "cr",
+              label: t("stat2Label"),
+              icon: TrendingUp,
+            },
             { end: 2, suffix: "", label: t("stat3Label"), icon: Globe },
           ]}
         />
@@ -123,7 +130,7 @@ export default function HomePage() {
         <IntegrationsMarquee />
         <TargetAudience />
         <div className="relative">
-          <div className="absolute inset-0 bg-primary/5 -skew-y-2 transform origin-top-left z-0"></div>
+          <div className="bg-primary/5 absolute inset-0 z-0 origin-top-left -skew-y-2 transform"></div>
           <div className="relative z-10 py-12">
             <LandingProducts />
           </div>

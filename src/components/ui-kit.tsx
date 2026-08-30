@@ -145,7 +145,9 @@ export function AreaChart({
   const { line, area } = areaChartPaths(values, width, height);
   if (!line) {
     return (
-      <p className="text-muted-foreground text-sm">Not enough trend data yet.</p>
+      <p className="text-muted-foreground text-sm">
+        Not enough trend data yet.
+      </p>
     );
   }
   return (
@@ -225,7 +227,12 @@ export function DonutChart({
       role="img"
       aria-label={label}
     >
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        aria-hidden
+      >
         <circle
           cx={cx}
           cy={cy}

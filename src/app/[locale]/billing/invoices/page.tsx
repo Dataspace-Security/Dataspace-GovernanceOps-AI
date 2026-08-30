@@ -20,7 +20,10 @@ type InvoiceRow = {
   planName: string;
 };
 
-const statusVariantMap: Record<string, "success" | "default" | "neutral" | "danger"> = {
+const statusVariantMap: Record<
+  string,
+  "success" | "default" | "neutral" | "danger"
+> = {
   paid: "success",
   issued: "default",
   draft: "neutral",
@@ -93,9 +96,7 @@ export default async function InvoicesPage() {
                     <td className="p-3 font-mono text-xs">
                       {inv.invoiceNumber}
                     </td>
-                    <td className="p-3 whitespace-nowrap">
-                      {inv.createdAt}
-                    </td>
+                    <td className="p-3 whitespace-nowrap">{inv.createdAt}</td>
                     <td className="p-3 font-medium">{inv.planName}</td>
                     <td className="p-3 text-xs whitespace-nowrap">
                       {inv.periodStart && inv.periodEnd
@@ -103,7 +104,9 @@ export default async function InvoicesPage() {
                         : "—"}
                     </td>
                     <td className="p-3 capitalize">
-                      <Badge variant={statusVariantMap[inv.status] ?? "neutral"}>
+                      <Badge
+                        variant={statusVariantMap[inv.status] ?? "neutral"}
+                      >
                         {inv.status}
                       </Badge>
                     </td>
@@ -116,7 +119,7 @@ export default async function InvoicesPage() {
                         target="_blank"
                         rel="noopener noreferrer"
                         title="Download PDF"
-                        className="border-border bg-transparent hover:bg-surface-muted text-foreground inline-flex h-9 w-9 items-center justify-center rounded-md border transition"
+                        className="border-border hover:bg-surface-muted text-foreground inline-flex h-9 w-9 items-center justify-center rounded-md border bg-transparent transition"
                       >
                         <Download className="h-3.5 w-3.5" />
                       </a>

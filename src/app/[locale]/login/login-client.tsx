@@ -99,117 +99,134 @@ function LoginInner() {
   }
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="bg-background flex min-h-screen">
       {/* Left: Form */}
       <div className="flex w-full flex-col justify-center px-6 py-12 sm:px-12 lg:w-1/2 xl:px-24">
         <div className="mx-auto w-full max-w-sm lg:max-w-md">
           <Link href="/" className="mb-10 inline-block">
             <BrandLogo height={40} width={180} />
           </Link>
-          <h1 className="text-3xl font-extrabold tracking-tight">{t("loginTitle")}</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight">
+            {t("loginTitle")}
+          </h1>
           <p className="text-muted-foreground mt-2 text-base">
             {t("loginSubtitle")}
           </p>
 
-        {verified === "success" && (
-          <p className="bg-success/15 text-success mt-4 rounded-md px-3 py-2 text-sm">
-            {t("verifiedSuccess")}
-          </p>
-        )}
-        {verified === "expired" && (
-          <p className="bg-danger/15 text-danger mt-4 rounded-md px-3 py-2 text-sm">
-            {t("verifiedExpired")}
-          </p>
-        )}
-        {verified === "invalid" && (
-          <p className="bg-danger/15 text-danger mt-4 rounded-md px-3 py-2 text-sm">
-            {t("verifiedInvalid")}
-          </p>
-        )}
-        {authError && (
-          <p className="bg-danger/15 text-danger mt-4 rounded-md px-3 py-2 text-sm">
-            {t(AUTH_ERROR_MESSAGES[authError] ?? "errorGeneric")}
-          </p>
-        )}
+          {verified === "success" && (
+            <p className="bg-success/15 text-success mt-4 rounded-md px-3 py-2 text-sm">
+              {t("verifiedSuccess")}
+            </p>
+          )}
+          {verified === "expired" && (
+            <p className="bg-danger/15 text-danger mt-4 rounded-md px-3 py-2 text-sm">
+              {t("verifiedExpired")}
+            </p>
+          )}
+          {verified === "invalid" && (
+            <p className="bg-danger/15 text-danger mt-4 rounded-md px-3 py-2 text-sm">
+              {t("verifiedInvalid")}
+            </p>
+          )}
+          {authError && (
+            <p className="bg-danger/15 text-danger mt-4 rounded-md px-3 py-2 text-sm">
+              {t(AUTH_ERROR_MESSAGES[authError] ?? "errorGeneric")}
+            </p>
+          )}
 
-        <form onSubmit={onSubmit} className="mt-6 space-y-4">
-          <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="email">
-              {t("email")}
-            </label>
-            <input
-              id="email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="focus-visible:border-primary focus-visible:ring-primary/20 bg-background w-full rounded-lg border border-border/80 px-4 py-3 text-sm outline-none transition-all focus-visible:ring-4"
-            />
-          </div>
-          <div>
-            <label
-              className="mb-1 block text-sm font-medium"
-              htmlFor="password"
+          <form onSubmit={onSubmit} className="mt-6 space-y-4">
+            <div>
+              <label className="mb-1 block text-sm font-medium" htmlFor="email">
+                {t("email")}
+              </label>
+              <input
+                id="email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="focus-visible:border-primary focus-visible:ring-primary/20 bg-background border-border/80 w-full rounded-lg border px-4 py-3 text-sm transition-all outline-none focus-visible:ring-4"
+              />
+            </div>
+            <div>
+              <label
+                className="mb-1 block text-sm font-medium"
+                htmlFor="password"
+              >
+                {t("password")}
+              </label>
+              <input
+                id="password"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="focus-visible:border-primary focus-visible:ring-primary/20 bg-background border-border/80 w-full rounded-lg border px-4 py-3 text-sm transition-all outline-none focus-visible:ring-4"
+              />
+            </div>
+            <Button
+              type="submit"
+              disabled={loading}
+              className="mt-2 h-12 w-full rounded-lg text-base font-bold"
             >
-              {t("password")}
-            </label>
-            <input
-              id="password"
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="focus-visible:border-primary focus-visible:ring-primary/20 bg-background w-full rounded-lg border border-border/80 px-4 py-3 text-sm outline-none transition-all focus-visible:ring-4"
-            />
+              {loading ? t("loggingIn") : t("logIn")}
+            </Button>
+          </form>
+
+          <div className="text-muted-foreground my-6 flex items-center gap-3 text-xs">
+            <span className="bg-border h-px flex-1" />
+            {t("or")}
+            <span className="bg-border h-px flex-1" />
           </div>
-          <Button type="submit" disabled={loading} className="w-full h-12 text-base font-bold rounded-lg mt-2">
-            {loading ? t("loggingIn") : t("logIn")}
-          </Button>
-        </form>
 
-        <div className="text-muted-foreground my-6 flex items-center gap-3 text-xs">
-          <span className="bg-border h-px flex-1" />
-          {t("or")}
-          <span className="bg-border h-px flex-1" />
-        </div>
+          <div className="space-y-2">
+            <Button
+              variant="outline"
+              className="border-border/80 hover:bg-muted/50 h-12 w-full gap-3 rounded-lg text-base font-semibold"
+              onClick={() => signIn("google", { callbackUrl: "/frameworks" })}
+            >
+              <GoogleIcon className="h-5 w-5" />
+              Continue with Google
+            </Button>
+          </div>
 
-        <div className="space-y-2">
-          <Button
-            variant="outline"
-            className="w-full gap-3 h-12 text-base font-semibold rounded-lg border-border/80 hover:bg-muted/50"
-            onClick={() => signIn("google", { callbackUrl: "/frameworks" })}
-          >
-            <GoogleIcon className="h-5 w-5" />
-            Continue with Google
-          </Button>
-        </div>
-
-        <p className="text-muted-foreground mt-6 text-center text-sm">
-          {t("newHere")}{" "}
-          <Link href="/signup" className="text-primary font-bold hover:underline">
-            {t("createOne")}
-          </Link>
-        </p>
+          <p className="text-muted-foreground mt-6 text-center text-sm">
+            {t("newHere")}{" "}
+            <Link
+              href="/signup"
+              className="text-primary font-bold hover:underline"
+            >
+              {t("createOne")}
+            </Link>
+          </p>
         </div>
       </div>
-      
+
       {/* Right: Branding Panel */}
-      <div className="hidden lg:flex w-1/2 flex-col items-center justify-center bg-primary/5 relative overflow-hidden border-l border-border/50">
-        <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: "radial-gradient(circle at center, var(--primary) 1px, transparent 1px)", backgroundSize: "24px 24px" }} />
-        <div className="absolute top-[-10%] right-[-10%] h-[40vw] w-[40vw] rounded-full bg-primary/20 blur-[120px]" />
-        <div className="absolute bottom-[-10%] left-[-10%] h-[30vw] w-[30vw] rounded-full bg-accent/20 blur-[100px]" />
-        
-        <div className="relative z-10 p-12 max-w-lg text-center">
-          <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5 text-sm font-bold text-primary mb-6 shadow-sm">
+      <div className="bg-primary/5 border-border/50 relative hidden w-1/2 flex-col items-center justify-center overflow-hidden border-l lg:flex">
+        <div
+          className="absolute inset-0 opacity-[0.03]"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at center, var(--primary) 1px, transparent 1px)",
+            backgroundSize: "24px 24px",
+          }}
+        />
+        <div className="bg-primary/20 absolute top-[-10%] right-[-10%] h-[40vw] w-[40vw] rounded-full blur-[120px]" />
+        <div className="bg-accent/20 absolute bottom-[-10%] left-[-10%] h-[30vw] w-[30vw] rounded-full blur-[100px]" />
+
+        <div className="relative z-10 max-w-lg p-12 text-center">
+          <div className="bg-primary/10 text-primary mb-6 inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-bold shadow-sm">
             Welcome Back to
           </div>
-          <h2 className="text-4xl sm:text-5xl font-extrabold tracking-tight mb-4 text-foreground text-balance">
+          <h2 className="text-foreground mb-4 text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
             Dataspace <span className="text-primary">GovernanceOps AI</span>
           </h2>
           <p className="text-muted-foreground text-lg leading-relaxed">
-            Log in to continue managing compliance, assessing risk, and scaling your security posture seamlessly.
+            Log in to continue managing compliance, assessing risk, and scaling
+            your security posture seamlessly.
           </p>
         </div>
       </div>

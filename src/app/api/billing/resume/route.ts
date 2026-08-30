@@ -37,7 +37,10 @@ export async function POST() {
     where: { orgId: user.orgId },
   });
   if (!sub) {
-    return NextResponse.json({ error: "No subscription found." }, { status: 404 });
+    return NextResponse.json(
+      { error: "No subscription found." },
+      { status: 404 },
+    );
   }
 
   if (sub.status !== "canceled") {

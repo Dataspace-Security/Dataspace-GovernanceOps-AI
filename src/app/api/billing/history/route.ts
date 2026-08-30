@@ -19,9 +19,10 @@ export async function GET(req: Request) {
   const isSuperAdmin = user.role === "SUPER_ADMIN";
   const { searchParams } = new URL(req.url);
   const targetOrgId = searchParams.get("orgId");
-  const orgId = isSuperAdmin && targetOrgId && targetOrgId !== user.orgId
-    ? targetOrgId
-    : user.orgId!;
+  const orgId =
+    isSuperAdmin && targetOrgId && targetOrgId !== user.orgId
+      ? targetOrgId
+      : user.orgId!;
 
   const [payments, planRows] = await Promise.all([
     getOrgPaymentHistory(orgId),

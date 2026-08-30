@@ -36,14 +36,19 @@ export default async function AdminPaymentsPage() {
           <tbody className="divide-border divide-y">
             {recent.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-4 py-8 text-center text-muted-foreground">
+                <td
+                  colSpan={4}
+                  className="text-muted-foreground px-4 py-8 text-center"
+                >
                   No payment events yet.
                 </td>
               </tr>
             ) : (
               recent.map((evt) => (
                 <tr key={evt.id} className="hover:bg-surface-muted">
-                  <td className="px-4 py-2 font-mono text-xs">{evt.payment_id ?? evt.id}</td>
+                  <td className="px-4 py-2 font-mono text-xs">
+                    {evt.payment_id ?? evt.id}
+                  </td>
                   <td className="px-4 py-2">{evt.event}</td>
                   <td className="px-4 py-2 tabular-nums">{evt.amount}</td>
                   <td className="px-4 py-2 tabular-nums">
