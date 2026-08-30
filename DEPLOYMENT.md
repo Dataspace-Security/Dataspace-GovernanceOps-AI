@@ -53,12 +53,15 @@ npm run db:seed      # load the course, glossary and demo users
 ## 5. Deploy with GitHub Actions + Coolify
 
 1. Push to `staging` to deploy to the staging Coolify target.
-2. Push to `main` or `prod` to deploy to production.
+2. Push to `prod` to deploy to production.
 3. Add all env vars from `.env.example` to the Coolify environments.
 4. Keep the GitHub Actions secrets `COOLIFY_STAGING_WEBHOOK` and
-   `COOLIFY_PROD_WEBHOOK` configured.
+   `COOLIFY_PROD_WEBHOOK` configured, plus matching deploy tokens
+   `COOLIFY_STAGING_TOKEN` and `COOLIFY_PROD_TOKEN`.
 5. Run `npm run db:push` and `npm run db:seed` once against the production DB
    (locally with the prod `DATABASE_URL`, or via a one-off job).
+6. Create Coolify API tokens with deploy permission for both environments and
+   store them as `COOLIFY_STAGING_TOKEN` and `COOLIFY_PROD_TOKEN`.
 
 ## 6. Post-deploy checklist
 

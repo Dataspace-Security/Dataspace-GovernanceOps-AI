@@ -103,19 +103,21 @@ jobs:
       - name: Trigger Coolify deploy
         env:
           COOLIFY_STAGING_WEBHOOK: ${{ secrets.COOLIFY_STAGING_WEBHOOK }}
+          COOLIFY_STAGING_TOKEN: ${{ secrets.COOLIFY_STAGING_TOKEN }}
           COOLIFY_PROD_WEBHOOK: ${{ secrets.COOLIFY_PROD_WEBHOOK }}
+          COOLIFY_PROD_TOKEN: ${{ secrets.COOLIFY_PROD_TOKEN }}
           BRANCH_NAME: ${{ github.ref_name }}
         run: |
           if [ "$BRANCH_NAME" = "staging" ]; then
             test -n "$COOLIFY_STAGING_WEBHOOK"
-            curl --fail-with-body -X POST "$COOLIFY_STAGING_WEBHOOK" \
-              -H "Content-Type: application/json" \
-              -d "{\"branch\":\"${BRANCH_NAME}\"}"
+            test -n "$COOLIFY_STAGING_TOKEN"
+            curl --fail-with-body -X GET "$COOLIFY_STAGING_WEBHOOK" \
+              -H "Authorization: Bearer $COOLIFY_STAGING_TOKEN"
           elif [ "$BRANCH_NAME" = "prod" ]; then
             test -n "$COOLIFY_PROD_WEBHOOK"
-            curl --fail-with-body -X POST "$COOLIFY_PROD_WEBHOOK" \
-              -H "Content-Type: application/json" \
-              -d "{\"branch\":\"${BRANCH_NAME}\"}"
+            test -n "$COOLIFY_PROD_TOKEN"
+            curl --fail-with-body -X GET "$COOLIFY_PROD_WEBHOOK" \
+              -H "Authorization: Bearer $COOLIFY_PROD_TOKEN"
           else
             echo "No deploy target for branch ${BRANCH_NAME}"
             exit 1
