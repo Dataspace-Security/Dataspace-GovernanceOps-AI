@@ -48,8 +48,7 @@ export function buildSubscriptionOrderId(args: {
   uniqueId?: string;
 }): string {
   const shortCycle = args.billingCycle === "annual" ? "yr" : "mo";
-  const uniqueId =
-    args.uniqueId ?? Date.now().toString(36).slice(-4);
+  const uniqueId = args.uniqueId ?? Date.now().toString(36).slice(-4);
   // Prefer full org id so webhooks can activate without a DB lookup by suffix.
   return `sub_${args.planKey}_${shortCycle}_${args.orgId}_${uniqueId}`;
 }

@@ -25,7 +25,9 @@ describe("ZeptoMail & Mail Helper Service", () => {
 
   it("parses name and address from various EMAIL_FROM formats correctly", () => {
     expect(
-      parseFromAddress("Dataspace GovernanceOps AI <noreply@dataspacesecurity.com>"),
+      parseFromAddress(
+        "Dataspace GovernanceOps AI <noreply@dataspacesecurity.com>",
+      ),
     ).toEqual({
       name: "Dataspace GovernanceOps AI",
       address: "noreply@dataspacesecurity.com",
@@ -37,7 +39,9 @@ describe("ZeptoMail & Mail Helper Service", () => {
     });
 
     expect(
-      parseFromAddress('"Dataspace Security Team" <admin@dataspacesecurity.com>'),
+      parseFromAddress(
+        '"Dataspace Security Team" <admin@dataspacesecurity.com>',
+      ),
     ).toEqual({
       name: "Dataspace Security Team",
       address: "admin@dataspacesecurity.com",
@@ -60,7 +64,8 @@ describe("ZeptoMail & Mail Helper Service", () => {
 
   it("makes a valid ZeptoMail API POST request when ZEPTOMAIL_API_KEY is present", async () => {
     process.env.ZEPTOMAIL_API_KEY = "Zoho-enczapikey test_key_12345";
-    process.env.EMAIL_FROM = "Dataspace Security <noreply@dataspacesecurity.com>";
+    process.env.EMAIL_FROM =
+      "Dataspace Security <noreply@dataspacesecurity.com>";
 
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -82,7 +87,9 @@ describe("ZeptoMail & Mail Helper Service", () => {
 
     const [url, opts] = mockFetch.mock.calls[0];
     expect(url).toContain("zeptomail");
-    expect(opts.headers["Authorization"]).toBe("Zoho-enczapikey test_key_12345");
+    expect(opts.headers["Authorization"]).toBe(
+      "Zoho-enczapikey test_key_12345",
+    );
 
     const payload = JSON.parse(opts.body);
     expect(payload.from).toEqual({
@@ -109,11 +116,21 @@ describe("ZeptoMail & Mail Helper Service", () => {
     const verify = verificationEmail("https://example.com/verify?token=123");
     expect(verify.html).toContain("https://example.com/verify?token=123");
 
-    const invite = invitationEmail("John", "Acme", "https://example.com/join", "Alice");
+    const invite = invitationEmail(
+      "John",
+      "Acme",
+      "https://example.com/join",
+      "Alice",
+    );
     expect(invite.subject).toContain("Acme");
     expect(invite.html).toContain("Alice");
 
-    const receipt = paymentReceiptEmail("Enterprise", 4999, "ORD_123", "annual");
+    const receipt = paymentReceiptEmail(
+      "Enterprise",
+      4999,
+      "ORD_123",
+      "annual",
+    );
     expect(receipt.html).toContain("4,999");
     expect(receipt.html).toContain("ORD_123");
 

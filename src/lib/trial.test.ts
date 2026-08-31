@@ -4,9 +4,7 @@ import type { PlanKey, Subscription } from "@prisma/client";
 
 type SubPick = Pick<Subscription, "status" | "trialEndsAt" | "planKey">;
 
-function sub(
-  overrides: Partial<SubPick> & Pick<SubPick, "status">,
-): SubPick {
+function sub(overrides: Partial<SubPick> & Pick<SubPick, "status">): SubPick {
   return {
     planKey: "professional" as PlanKey,
     trialEndsAt: null,

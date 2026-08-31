@@ -101,9 +101,7 @@ export async function getOrgActionPlan(
   const planRows: ActionRow[] = [];
   if (allAssessments.length > 0) {
     const allControls = await loadEngineControls();
-    const controlTitleMap = new Map(
-      allControls.map((c) => [c.id, c.title]),
-    );
+    const controlTitleMap = new Map(allControls.map((c) => [c.id, c.title]));
 
     for (const assessment of allAssessments) {
       const dbItems = await prisma.assessmentItem.findMany({
@@ -111,9 +109,7 @@ export async function getOrgActionPlan(
         select: { universalControlId: true, status: true },
       });
       const controlIds = [...new Set(dbItems.map((i) => i.universalControlId))];
-      const controls = allControls.filter((c) =>
-        controlIds.includes(c.id),
-      );
+      const controls = allControls.filter((c) => controlIds.includes(c.id));
       const items: EngineItem[] = dbItems.map((i) => ({
         controlId: i.universalControlId,
         status: i.status,
@@ -128,25 +124,21 @@ export async function getOrgActionPlan(
             where: { item: { assessmentId: assessment.id } },
             select: { item: { select: { universalControlId: true } } },
           })
-        ).map((t) => (t.item as { universalControlId: string }).universalControlId),
+        ).map(
+          (t) => (t.item as { universalControlId: string }).universalControlId,
+        ),
       );
 
       for (const entry of plan) {
         if (acceptedControlIds.has(entry.controlId)) continue;
-        if (
-          controlFilter &&
-          !controlFilter.has(entry.controlId)
-        )
-          continue;
+        if (controlFilter && !controlFilter.has(entry.controlId)) continue;
         planRows.push({
           id: `plan-${assessment.id}-${entry.controlId}`,
           title: entry.activity,
           priority: entry.priority,
           status: "open",
           owner: null,
-          dueDate: new Date(
-            Date.now() + entry.dueInDays * 86400000,
-          )
+          dueDate: new Date(Date.now() + entry.dueInDays * 86400000)
             .toISOString()
             .slice(0, 10),
           control: controlTitleMap.get(entry.controlId) ?? entry.controlCode,

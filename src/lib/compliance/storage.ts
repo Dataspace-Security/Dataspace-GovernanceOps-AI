@@ -63,9 +63,9 @@ function safeName(fileName: string): string {
   );
 }
 
-
 /** Supported folder categories in Contabo Object Storage / local storage */
-export type StorageFolder = "evidence" | "policies" | "vapt" | "reports" | "assets";
+export type StorageFolder =
+  "evidence" | "policies" | "vapt" | "reports" | "assets";
 
 /** Build a structured, folder-prefixed storage key */
 export function buildStorageKey(
@@ -96,7 +96,7 @@ export async function putEvidenceFile(
   folder: StorageFolder = "evidence",
 ): Promise<{ key: string }> {
   const key = buildStorageKey(itemId, fileName, folder);
-  
+
   if (isS3Configured()) {
     const contentType = contentTypeFor(fileName);
     await putS3Object(key, bytes, contentType);
@@ -117,7 +117,12 @@ export async function putPolicyDocument(
   fileName: string,
   bytes: Buffer,
 ): Promise<{ key: string }> {
-  return putEvidenceFile(`policies/${orgId}/${policyKey}`, fileName, bytes, "policies");
+  return putEvidenceFile(
+    `policies/${orgId}/${policyKey}`,
+    fileName,
+    bytes,
+    "policies",
+  );
 }
 
 /** Helper: Store a VAPT report in the `vapt/` folder */
@@ -179,5 +184,3 @@ export async function deleteEvidenceFile(key: string): Promise<void> {
     // ignore — the DB row is the source of truth
   }
 }
-
-

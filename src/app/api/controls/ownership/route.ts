@@ -14,7 +14,10 @@ const schema = z.object({
 export async function PATCH(req: Request) {
   const result = await requireApiRole("ADMIN");
   if ("error" in result) {
-    return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json(
+      { error: result.error },
+      { status: result.status },
+    );
   }
   const user = result.user;
   if (!user.orgId) {

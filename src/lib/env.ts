@@ -119,7 +119,6 @@ export function envSummary(): Record<string, unknown> {
     ANTHROPIC_API_KEY: mask("ANTHROPIC_API_KEY"),
     CASHFREE_APP_ID_SET: !!process.env.CASHFREE_APP_ID,
 
-
     GOOGLE_OAUTH_SET: !!(
       process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
     ),

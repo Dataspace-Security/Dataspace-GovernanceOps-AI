@@ -58,7 +58,7 @@ function LanguageBlock({
   if (loading && !text) {
     return (
       <Card className="p-4">
-        <div className="flex items-center gap-2 text-muted-foreground text-sm">
+        <div className="text-muted-foreground flex items-center gap-2 text-sm">
           <Loader2 className="h-4 w-4 animate-spin" />
           <span>Loading {labelFor(langCode)} translation…</span>
         </div>
@@ -70,13 +70,9 @@ function LanguageBlock({
     return (
       <Card className="p-4">
         <h3 className="text-sm font-semibold">{labelFor(langCode)}</h3>
-        <p className="text-destructive text-sm mt-1" role="alert">
+        <p className="text-destructive mt-1 text-sm" role="alert">
           {error}{" "}
-          <button
-            type="button"
-            className="underline"
-            onClick={onRetry}
-          >
+          <button type="button" className="underline" onClick={onRetry}>
             Retry
           </button>
         </p>
@@ -91,7 +87,7 @@ function LanguageBlock({
       <h3 className="text-sm font-semibold">{labelFor(langCode)}</h3>
       <div className="mt-3 flex flex-col gap-3">
         <div>
-          <h4 className="text-xs font-bold text-text-tertiary uppercase tracking-wide">
+          <h4 className="text-text-tertiary text-xs font-bold tracking-wide uppercase">
             {text.labels.purposesData}
           </h4>
           <p className="text-text-secondary mt-1 text-sm whitespace-pre-wrap">
@@ -99,7 +95,7 @@ function LanguageBlock({
           </p>
         </div>
         <div>
-          <h4 className="text-xs font-bold text-text-tertiary uppercase tracking-wide">
+          <h4 className="text-text-tertiary text-xs font-bold tracking-wide uppercase">
             {text.labels.rights}
           </h4>
           <p className="text-text-secondary mt-1 text-sm whitespace-pre-wrap">
@@ -107,7 +103,7 @@ function LanguageBlock({
           </p>
         </div>
         <div>
-          <h4 className="text-xs font-bold text-text-tertiary uppercase tracking-wide">
+          <h4 className="text-text-tertiary text-xs font-bold tracking-wide uppercase">
             {text.labels.grievance}
           </h4>
           <p className="text-text-secondary mt-1 text-sm whitespace-pre-wrap">
@@ -119,7 +115,11 @@ function LanguageBlock({
   );
 }
 
-function resolveInitialLang(allCodes: string[], initialLang?: string | null, pageLocale?: string): string {
+function resolveInitialLang(
+  allCodes: string[],
+  initialLang?: string | null,
+  pageLocale?: string,
+): string {
   if (initialLang && allCodes.includes(initialLang)) return initialLang;
   if (pageLocale && allCodes.includes(pageLocale)) return pageLocale;
   return "en";
@@ -200,7 +200,12 @@ export function NoticeViewer({
           const body = (await res.json().catch(() => null)) as {
             error?: string;
           } | null;
-          setErrors((prev) => new Map(prev).set(nextLang, body?.error ?? "Could not load this language"));
+          setErrors((prev) =>
+            new Map(prev).set(
+              nextLang,
+              body?.error ?? "Could not load this language",
+            ),
+          );
           setLoadingLangs((prev) => {
             const next = new Set(prev);
             next.delete(nextLang);
@@ -229,7 +234,9 @@ export function NoticeViewer({
         });
       } catch {
         if (reqId !== requestIdRef.current) return;
-        setErrors((prev) => new Map(prev).set(nextLang, "Could not load this language"));
+        setErrors((prev) =>
+          new Map(prev).set(nextLang, "Could not load this language"),
+        );
         setLoadingLangs((prev) => {
           const next = new Set(prev);
           next.delete(nextLang);
@@ -240,16 +247,16 @@ export function NoticeViewer({
     [publicToken, savedByLang],
   );
 
-
   // Auto-translate any non-English language that's missing from saved rows
   useEffect(() => {
     const missing = allCodes.filter(
       (code) => code !== "en" && !savedByLang.has(code) && !displayed.has(code),
     );
     if (missing.length > 0) {
-      for (const lang of missing) {
-        void loadLanguage(lang);
-      }
+      const timer = window.setTimeout(() => {
+        for (const lang of missing) void loadLanguage(lang);
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
   }, [allCodes, savedByLang, displayed, loadLanguage]);
 

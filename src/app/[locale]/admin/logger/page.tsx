@@ -14,11 +14,7 @@ export default async function AdminLoggerPage() {
         title="System logs"
         subtitle="Backend logs, errors, and domain events across all clinics."
       />
-      <LoggerEventsViewer
-        initialType=""
-        initialSearch=""
-        initialPage={1}
-      />
+      <LoggerEventsViewer initialType="" initialSearch="" initialPage={1} />
     </div>
   );
 }

@@ -143,14 +143,6 @@ export const DPDP_HUBS: WorkspaceHub[] = [
     exact: true,
   },
   {
-    key: "controls",
-    label: "Controls",
-    labelKey: "controls",
-    // Board moved onto assessment detail; this route redirects there.
-    href: "/controls",
-    tabs: [],
-  },
-  {
     key: "compliance",
     label: "Assessments",
     labelKey: "assessments",
@@ -169,14 +161,14 @@ export const DPDP_HUBS: WorkspaceHub[] = [
     extraMatch: ["/governance/workspace"],
     tabs: [
       {
-        label: "Assessment",
-        labelKey: "governance",
-        href: "/governance",
-      },
-      {
         label: "Overview",
         labelKey: "overview",
         href: "/governance/overview",
+      },
+      {
+        label: "Governance",
+        labelKey: "governance",
+        href: "/governance",
       },
       { label: "Data Requests", labelKey: "dpr", href: "/governance/dpr" },
       { label: "Notice", labelKey: "notice", href: "/governance/notice" },

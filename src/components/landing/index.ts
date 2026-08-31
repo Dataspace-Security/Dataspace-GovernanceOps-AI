@@ -17,4 +17,10 @@ export { RoiMetrics } from "./roi-metrics";
 export { SecurityPosture } from "./security-posture";
 
 // Shared hooks (Reveal, Counter, BrowserFrame, FloatingOrbs, useReveal)
-export { useReveal, Reveal, Counter, BrowserFrame, FloatingOrbs } from "./hooks";
+export {
+  useReveal,
+  Reveal,
+  Counter,
+  BrowserFrame,
+  FloatingOrbs,
+} from "./hooks";

@@ -37,24 +37,29 @@ export function TrialBanner({
   const t = useTranslations("Billing");
 
   useEffect(() => {
-    setMounted(true);
+    const timer = window.setTimeout(() => setMounted(true), 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Auto-open purchase popup once per browser session when the trial has ended.
   useEffect(() => {
     if (!mounted || !expired) return;
     if (pathname?.includes("/login") || pathname?.includes("/signup")) return;
-    try {
-      if (sessionStorage.getItem(EXPIRED_POPUP_SESSION_KEY) === "1") return;
-      sessionStorage.setItem(EXPIRED_POPUP_SESSION_KEY, "1");
-      setShowExpiredPopup(true);
-    } catch {
-      setShowExpiredPopup(true);
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        if (sessionStorage.getItem(EXPIRED_POPUP_SESSION_KEY) === "1") return;
+        sessionStorage.setItem(EXPIRED_POPUP_SESSION_KEY, "1");
+        setShowExpiredPopup(true);
+      } catch {
+        setShowExpiredPopup(true);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [mounted, expired, pathname]);
 
   if (!mounted) return null;
-  if (pathname?.includes("/login") || pathname?.includes("/signup")) return null;
+  if (pathname?.includes("/login") || pathname?.includes("/signup"))
+    return null;
 
   const isFree = planKey === "free" || planKey === undefined;
 
@@ -111,7 +116,7 @@ export function TrialBanner({
           <Link
             href="/billing"
             onClick={dismissExpiredPopup}
-            className="rounded-btn bg-primary text-primary-foreground hover:opacity-90 inline-flex items-center px-4 py-2 text-sm font-semibold"
+            className="rounded-btn bg-primary text-primary-foreground inline-flex items-center px-4 py-2 text-sm font-semibold hover:opacity-90"
           >
             Purchase a plan
           </Link>

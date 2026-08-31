@@ -34,9 +34,9 @@ describe("subscription-order", () => {
   });
 
   it("matches org by suffix for legacy receipts", () => {
-    expect(
-      orderBelongsToOrg("gyol5279", "cmxxxxxxxxxxxxxxxxgyol5279"),
-    ).toBe(true);
+    expect(orderBelongsToOrg("gyol5279", "cmxxxxxxxxxxxxxxxxgyol5279")).toBe(
+      true,
+    );
     expect(orderBelongsToOrg("gyol5279", "otherorg")).toBe(false);
   });
 });

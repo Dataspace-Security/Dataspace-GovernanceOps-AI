@@ -4,6 +4,8 @@ import {
   countUpValue,
   sparklinePoints,
   gaugeDegrees,
+  areaChartPaths,
+  donutSegments,
 } from "./charts";
 
 describe("easeOutCubic", () => {
@@ -55,5 +57,44 @@ describe("gaugeDegrees", () => {
     expect(gaugeDegrees(100, 360)).toBe(360);
     expect(gaugeDegrees(50, 360)).toBe(180);
     expect(gaugeDegrees(150, 360)).toBe(360);
+  });
+});
+
+describe("areaChartPaths", () => {
+  it("returns empty for no data", () => {
+    expect(areaChartPaths([])).toEqual({ line: "", area: "" });
+  });
+  it("builds a closed area under the line", () => {
+    const { line, area } = areaChartPaths([0, 50, 100], 100, 100, {
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+    });
+    expect(line.startsWith("M")).toBe(true);
+    expect(area.endsWith("Z")).toBe(true);
+    expect(area).toContain(line);
+  });
+});
+
+describe("donutSegments", () => {
+  it("returns empty when total is 0", () => {
+    expect(donutSegments([{ value: 0, color: "red" }], 50, 50, 40, 10)).toEqual(
+      [],
+    );
+  });
+  it("emits one arc per non-zero segment", () => {
+    const arcs = donutSegments(
+      [
+        { value: 2, color: "green" },
+        { value: 1, color: "red" },
+      ],
+      50,
+      50,
+      40,
+      10,
+    );
+    expect(arcs).toHaveLength(2);
+    expect(arcs[0].color).toBe("green");
   });
 });

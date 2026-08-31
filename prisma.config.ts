@@ -9,8 +9,6 @@ if (typeof process.loadEnvFile === "function") {
 }
 
 export default defineConfig({
+  earlyAccess: true,
   schema: path.join("prisma", "schema.prisma"),
-  migrations: {
-    seed: "tsx prisma/seed.ts",
-  },
 });

@@ -281,7 +281,7 @@ export function Navbar() {
               </Link>
               <Link
                 href="/signup"
-                className="rounded-btn bg-primary text-primary-foreground shadow-[0_0_15px_rgba(83,74,183,0.4)] hover:shadow-[0_0_20px_rgba(83,74,183,0.6)] hover:bg-primary-hover px-4 py-2 text-sm font-semibold transition"
+                className="rounded-btn bg-primary text-primary-foreground hover:bg-primary-hover px-4 py-2 text-sm font-semibold shadow-[0_0_15px_rgba(83,74,183,0.4)] transition hover:shadow-[0_0_20px_rgba(83,74,183,0.6)]"
               >
                 {t("signup")}
               </Link>

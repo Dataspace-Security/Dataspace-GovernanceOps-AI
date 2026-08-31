@@ -38,8 +38,11 @@ export function EvidenceLinkModal({
 
   useEffect(() => {
     if (!open) return;
-    setValue("");
-    setError(null);
+    const timer = window.setTimeout(() => {
+      setValue("");
+      setError(null);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [open]);
 
   useEffect(() => {

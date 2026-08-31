@@ -56,6 +56,7 @@ export async function POST() {
 
   return NextResponse.json({
     success: true,
-    message: "Subscription cancelled. Access continues until your billing period ends.",
+    message:
+      "Subscription cancelled. Access continues until your billing period ends.",
   });
 }

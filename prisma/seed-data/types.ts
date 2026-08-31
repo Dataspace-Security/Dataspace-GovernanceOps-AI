@@ -16,8 +16,7 @@ export type QuestionDef = {
  * doesMarketing, processesChildren, likelySDF, processesEmployees, …).
  */
 export type ApplicabilityRule =
-  | { always: true }
-  | { when: Record<string, boolean> };
+  { always: true } | { when: Record<string, boolean> };
 
 export type ControlDef = {
   code: string;

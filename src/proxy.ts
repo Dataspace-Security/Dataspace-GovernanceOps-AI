@@ -140,7 +140,9 @@ export default async function proxy(req: NextRequest) {
   // signatures or bearer tokens rather than browser cookies.
   // All other API routes require the double-submit X-CSRF-Token header.
   if (isApi && !isCsrfExemptApiPath(pathname)) {
-    const authPrefix = stripLocale(pathname).replace(/^\/api\/auth\//, "").split("/")[0];
+    const authPrefix = stripLocale(pathname)
+      .replace(/^\/api\/auth\//, "")
+      .split("/")[0];
     if (!AUTH_ROUTE_PREFIXES.has(authPrefix)) {
       const csrfError = await validateApiCsrf(req);
       if (csrfError) return csrfError;

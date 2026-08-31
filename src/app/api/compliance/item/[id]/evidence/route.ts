@@ -32,7 +32,8 @@ export async function POST(
       where: { id: itemId },
       select: { id: true, assessment: { select: { orgId: true } } },
     });
-    if (!item) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!item)
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
     const auth = await authorizeAssessmentEdit(item.assessment.orgId);
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });

@@ -1,7 +1,8 @@
 # Deployment Guide — DPDP Academy
 
-The app is a single Next.js (App Router) project designed for **Vercel + Neon
-Postgres**, but runs anywhere Node 20+ and a Postgres database are available.
+The app is a single Next.js (App Router) project deployed through GitHub
+Actions and Coolify webhooks, but runs anywhere Node 24+ and a Postgres
+database are available.
 
 ## 1. Provision services
 
@@ -49,15 +50,20 @@ npm run db:seed      # load the course, glossary and demo users
 | Learner     | `learner@dpdp.test`    |
 | Org Admin   | `admin@acme.test`      |
 
-## 5. Deploy on Vercel
+## 5. Deploy with GitHub Actions + Coolify
 
-1. Import the repo into Vercel.
-2. Add all env vars from `.env.example` (Production + Preview).
-3. Set the build command to the default (`next build`); Vercel runs
-   `prisma generate` automatically via the `postinstall`/build, or add
-   `prisma generate && next build` if needed.
-4. Run `npm run db:push` and `npm run db:seed` once against the production DB
+1. Push to `staging` to deploy to the staging Coolify target.
+2. Push to `prod` to deploy to production.
+3. Add all env vars from `.env.example` to the Coolify environments.
+4. Keep the GitHub Actions secrets `COOLIFY_WEBHOOK_URL` and `COOLIFY_TOKEN` configured in the appropriate GitHub environment.
+5. Run `npm run db:push` and `npm run db:seed` once against the production DB
    (locally with the prod `DATABASE_URL`, or via a one-off job).
+6. Configure the Coolify deploy webhook URL in `COOLIFY_WEBHOOK_URL` and an API token with deploy permission in `COOLIFY_TOKEN`.
+7. Set `STAGING_DEPLOY_APP_URL` for the `staging` environment and
+   `PROD_DEPLOY_APP_URL` for the `production` environment so CI can poll
+   `GET /api/health` after deploy and fail fast if the app does not come up
+   healthy. A trailing `/` is fine; CI trims it before calling the health
+   endpoint.
 
 ## 6. Post-deploy checklist
 
@@ -67,6 +73,7 @@ npm run db:seed      # load the course, glossary and demo users
 - [ ] Complete a module + pass the quiz → claim certificate → `/verify/[serial]`.
 - [ ] Admin can manage users, content, licenses, payments.
 - [ ] `/api/account/export` and account deletion work.
+- [ ] GitHub Actions post-deploy health check returns `200` on `/api/health`.
 
 > Security note: the in-memory rate limiter in `src/lib/rateLimit.ts` is
 > per-instance. For multi-instance/serverless deployments, back it with Redis

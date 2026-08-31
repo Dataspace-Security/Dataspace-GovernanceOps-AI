@@ -18,7 +18,10 @@ export function getAnthropicApiKey(): string | null {
 }
 
 export function getAnthropicBaseUrl(): string {
-  return process.env.ANTHROPIC_BASE_URL?.trim().replace(/\/api$/, "") || "https://api.anthropic.com/v1";
+  return (
+    process.env.ANTHROPIC_BASE_URL?.trim().replace(/\/api$/, "") ||
+    "https://api.anthropic.com/v1"
+  );
 }
 
 export const anthropicEnabled = Boolean(getAnthropicApiKey());
@@ -72,9 +75,7 @@ export type LlmRequest<T> = {
 
 /* ─── Anthropic call ─────────────────────────────────────────────────────── */
 
-async function callAnthropic<T>(
-  req: LlmRequest<T>,
-): Promise<T | null> {
+async function callAnthropic<T>(req: LlmRequest<T>): Promise<T | null> {
   const key = getAnthropicApiKey();
   if (!key) return null;
 

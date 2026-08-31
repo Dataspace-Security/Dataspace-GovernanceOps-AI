@@ -2,12 +2,7 @@ import { prisma } from "@/lib/prisma";
 import type { Role } from "@prisma/client";
 
 export type LoggerEventType =
-  | "audit"
-  | "dsr"
-  | "incident"
-  | "dpia"
-  | "consent"
-  | "retention";
+  "audit" | "dsr" | "incident" | "dpia" | "consent" | "retention";
 
 export interface LoggerEvent {
   id: string;
@@ -53,8 +48,16 @@ export async function queryLoggerEvents(
         where.actorId = { in: userIds };
       }
     }
-    if (startTime) where.createdAt = { ...(where.createdAt as Record<string, unknown>), gte: startTime };
-    if (endTime) where.createdAt = { ...(where.createdAt as Record<string, unknown>), lte: endTime };
+    if (startTime)
+      where.createdAt = {
+        ...(where.createdAt as Record<string, unknown>),
+        gte: startTime,
+      };
+    if (endTime)
+      where.createdAt = {
+        ...(where.createdAt as Record<string, unknown>),
+        lte: endTime,
+      };
     if (search) {
       where.OR = [
         { action: { contains: search, mode: "insensitive" } },
@@ -83,7 +86,11 @@ export async function queryLoggerEvents(
     const parentWhere: Record<string, unknown> = {};
     if (orgId) parentWhere.orgId = orgId;
     if (startTime) parentWhere.createdAt = { gte: startTime };
-    if (endTime) parentWhere.createdAt = { ...(parentWhere.createdAt as Record<string, unknown>), lte: endTime };
+    if (endTime)
+      parentWhere.createdAt = {
+        ...(parentWhere.createdAt as Record<string, unknown>),
+        lte: endTime,
+      };
 
     const parents = await prisma.dsrRequest.findMany({
       where: parentWhere,
@@ -115,7 +122,11 @@ export async function queryLoggerEvents(
     const parentWhere: Record<string, unknown> = {};
     if (orgId) parentWhere.orgId = orgId;
     if (startTime) parentWhere.createdAt = { gte: startTime };
-    if (endTime) parentWhere.createdAt = { ...(parentWhere.createdAt as Record<string, unknown>), lte: endTime };
+    if (endTime)
+      parentWhere.createdAt = {
+        ...(parentWhere.createdAt as Record<string, unknown>),
+        lte: endTime,
+      };
 
     const parents = await prisma.incident.findMany({
       where: parentWhere,
@@ -147,7 +158,11 @@ export async function queryLoggerEvents(
     const parentWhere: Record<string, unknown> = {};
     if (orgId) parentWhere.orgId = orgId;
     if (startTime) parentWhere.createdAt = { gte: startTime };
-    if (endTime) parentWhere.createdAt = { ...(parentWhere.createdAt as Record<string, unknown>), lte: endTime };
+    if (endTime)
+      parentWhere.createdAt = {
+        ...(parentWhere.createdAt as Record<string, unknown>),
+        lte: endTime,
+      };
 
     const parents = await prisma.dpia.findMany({
       where: parentWhere,
@@ -178,8 +193,16 @@ export async function queryLoggerEvents(
   if (!type || type === "consent") {
     const where: Record<string, unknown> = {};
     if (orgId) where.orgId = orgId;
-    if (startTime) where.createdAt = { ...(where.createdAt as Record<string, unknown>), gte: startTime };
-    if (endTime) where.createdAt = { ...(where.createdAt as Record<string, unknown>), lte: endTime };
+    if (startTime)
+      where.createdAt = {
+        ...(where.createdAt as Record<string, unknown>),
+        gte: startTime,
+      };
+    if (endTime)
+      where.createdAt = {
+        ...(where.createdAt as Record<string, unknown>),
+        lte: endTime,
+      };
     const items = await prisma.consentManagerEvent.findMany({
       where,
       orderBy: { createdAt: "desc" },
@@ -201,8 +224,16 @@ export async function queryLoggerEvents(
   if (!type || type === "retention") {
     const where: Record<string, unknown> = {};
     if (orgId) where.orgId = orgId;
-    if (startTime) where.createdAt = { ...(where.createdAt as Record<string, unknown>), gte: startTime };
-    if (endTime) where.createdAt = { ...(where.createdAt as Record<string, unknown>), lte: endTime };
+    if (startTime)
+      where.createdAt = {
+        ...(where.createdAt as Record<string, unknown>),
+        gte: startTime,
+      };
+    if (endTime)
+      where.createdAt = {
+        ...(where.createdAt as Record<string, unknown>),
+        lte: endTime,
+      };
     const items = await prisma.retentionAction.findMany({
       where,
       orderBy: { createdAt: "desc" },

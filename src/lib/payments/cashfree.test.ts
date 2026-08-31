@@ -366,7 +366,10 @@ describe("createCashfreeAdapter", () => {
 
   it("detects sandbox mode with cfsk_test_ prefix (standard Cashfree test key)", async () => {
     vi.stubEnv("CASHFREE_APP_ID", "TEST10952917fdcaf25ae5daf81a392e71925901");
-    vi.stubEnv("CASHFREE_SECRET_KEY", "cfsk_test_aa1f526df1efe3d1f2014a8abe433fdd_7067009a");
+    vi.stubEnv(
+      "CASHFREE_SECRET_KEY",
+      "cfsk_test_aa1f526df1efe3d1f2014a8abe433fdd_7067009a",
+    );
     vi.resetModules();
     const { createCashfreeAdapter } = await import("./cashfree");
 

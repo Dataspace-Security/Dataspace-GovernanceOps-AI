@@ -4,7 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { authorizeAuditorFramework } from "@/lib/auditor";
 import { canManageFinding } from "@/lib/auditor-rbac";
-import { FINDING_SEVERITIES, FINDING_STATUSES } from "@/lib/auditor/findings-types";
+import {
+  FINDING_SEVERITIES,
+  FINDING_STATUSES,
+} from "@/lib/auditor/findings-types";
 import { writeAudit } from "@/lib/audit";
 
 const patchSchema = z.object({

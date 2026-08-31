@@ -129,7 +129,7 @@ export function BillingPortal({
   const router = useRouter();
   const plansRef = useRef<HTMLDivElement>(null);
   const [cycle, setCycle] = useState<"monthly" | "annual">(
-    (current?.billingCycle as "monthly" | "annual") ?? "monthly",
+    () => normalizeBillingCycle(current?.billingCycle) ?? "monthly",
   );
   const [busy, setBusy] = useState<string | null>(null);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
@@ -141,12 +141,6 @@ export function BillingPortal({
   const [reconciling, setReconciling] = useState(false);
 
   const searchParams = useSearchParams();
-
-  // Keep the billing-cycle toggle aligned with the org's active subscription.
-  useEffect(() => {
-    const activeCycle = normalizeBillingCycle(current?.billingCycle);
-    if (activeCycle) setCycle(activeCycle);
-  }, [current?.billingCycle]);
 
   // After Cashfree redirects back with ?cf_status=&order_id=, confirm the
   // payment with Cashfree and activate the plan (webhooks often never arrive
@@ -258,8 +252,8 @@ export function BillingPortal({
         }
         const data = await res.json().catch(() => ({}));
         const when = data.effectiveAt
-          ? formatTrialEndDate(data.effectiveAt) ??
-            new Date(data.effectiveAt).toISOString().slice(0, 10)
+          ? (formatTrialEndDate(data.effectiveAt) ??
+            new Date(data.effectiveAt).toISOString().slice(0, 10))
           : isOnTrial
             ? formatTrialEndDate(trialInfo?.endsAt)
             : current?.currentPeriodEnd
@@ -452,9 +446,7 @@ export function BillingPortal({
     const isTrialPlan =
       isOnTrial && current?.key === plan.key && current?.status === "trialing";
     const isDeferredPurchase =
-      isOnTrial &&
-      pendingIsPurchase &&
-      current?.pendingPlanKey === plan.key;
+      isOnTrial && pendingIsPurchase && current?.pendingPlanKey === plan.key;
 
     const ctaLabel = isPaidCurrent
       ? "Current plan"
@@ -620,7 +612,9 @@ export function BillingPortal({
               <strong>{current?.name} plan purchased</strong>
               <p className="text-muted-foreground mt-0.5">
                 Status: Active
-                {current?.billingCycle ? ` · Billed ${current.billingCycle}` : ""}
+                {current?.billingCycle
+                  ? ` · Billed ${current.billingCycle}`
+                  : ""}
                 {current?.currentPeriodEnd
                   ? ` · Renews ${current.currentPeriodEnd}`
                   : ""}
@@ -633,46 +627,48 @@ export function BillingPortal({
         </div>
       )}
 
-      {current?.key === "free" && !trialInfo?.isTrialing && !trialInfo?.expired && (
-        <div className="rounded-card border-primary/30 bg-primary/10 flex flex-wrap items-center justify-between gap-3 border p-4 text-sm">
-          <div>
-            <strong>7-day free trial</strong>
-            <p className="text-muted-foreground mt-0.5">
-              Try Professional for 7 days — no credit card required. Start
-              anytime from here or the top banner.
-            </p>
-          </div>
-          <Button
-            type="button"
-            disabled={busy !== null}
-            onClick={async () => {
-              setBusy("start-trial");
-              try {
-                const res = await fetch("/api/billing/start-trial", {
-                  method: "POST",
-                  credentials: "include",
-                  headers: csrfHeaders(),
-                });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok) {
-                  throw new Error(data.error ?? "Could not start trial");
+      {current?.key === "free" &&
+        !trialInfo?.isTrialing &&
+        !trialInfo?.expired && (
+          <div className="rounded-card border-primary/30 bg-primary/10 flex flex-wrap items-center justify-between gap-3 border p-4 text-sm">
+            <div>
+              <strong>7-day free trial</strong>
+              <p className="text-muted-foreground mt-0.5">
+                Try Professional for 7 days — no credit card required. Start
+                anytime from here or the top banner.
+              </p>
+            </div>
+            <Button
+              type="button"
+              disabled={busy !== null}
+              onClick={async () => {
+                setBusy("start-trial");
+                try {
+                  const res = await fetch("/api/billing/start-trial", {
+                    method: "POST",
+                    credentials: "include",
+                    headers: csrfHeaders(),
+                  });
+                  const data = await res.json().catch(() => ({}));
+                  if (!res.ok) {
+                    throw new Error(data.error ?? "Could not start trial");
+                  }
+                  toast.success("7-day Professional trial started.");
+                  router.refresh();
+                  window.location.reload();
+                } catch (e) {
+                  toast.error(
+                    e instanceof Error ? e.message : "Could not start trial.",
+                  );
+                } finally {
+                  setBusy(null);
                 }
-                toast.success("7-day Professional trial started.");
-                router.refresh();
-                window.location.reload();
-              } catch (e) {
-                toast.error(
-                  e instanceof Error ? e.message : "Could not start trial.",
-                );
-              } finally {
-                setBusy(null);
-              }
-            }}
-          >
-            {busy === "start-trial" ? "Starting…" : "Start free trial"}
-          </Button>
-        </div>
-      )}
+              }}
+            >
+              {busy === "start-trial" ? "Starting…" : "Start free trial"}
+            </Button>
+          </div>
+        )}
 
       {trialInfo?.isTrialing &&
         trialInfo.daysRemaining !== null &&
@@ -689,17 +685,17 @@ export function BillingPortal({
 
       {/* Paid plan purchased during trial — starts after trialEndsAt */}
       {isOnTrial && pendingIsPurchase && current?.pendingPlanName && (
-          <div className="rounded-card border-primary/40 bg-primary/5 border px-4 py-3 text-sm">
-            <strong>{current.pendingPlanName} purchased</strong>
-            <p className="text-muted-foreground mt-0.5">
-              Your paid plan starts after the free trial ends
-              {formatTrialEndDate(trialInfo?.endsAt)
-                ? ` (${formatTrialEndDate(trialInfo?.endsAt)})`
-                : ""}
-              . You keep trial access until then.
-            </p>
-          </div>
-        )}
+        <div className="rounded-card border-primary/40 bg-primary/5 border px-4 py-3 text-sm">
+          <strong>{current.pendingPlanName} purchased</strong>
+          <p className="text-muted-foreground mt-0.5">
+            Your paid plan starts after the free trial ends
+            {formatTrialEndDate(trialInfo?.endsAt)
+              ? ` (${formatTrialEndDate(trialInfo?.endsAt)})`
+              : ""}
+            . You keep trial access until then.
+          </p>
+        </div>
+      )}
 
       {trialInfo?.expired && (
         <div className="rounded-card border-destructive/30 bg-destructive/10 text-destructive border p-4 text-sm">
@@ -717,13 +713,13 @@ export function BillingPortal({
         current?.pendingPlanName &&
         current.key !== "free" &&
         pendingIsDowngrade && (
-          <div className="rounded-card border-amber-500/30 bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-200 border px-4 py-3 text-sm">
+          <div className="rounded-card border border-amber-500/30 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950/20 dark:text-amber-200">
             <span className="font-medium">
               Downgrade to {current.pendingPlanName} scheduled
             </span>
             {" — takes effect on "}
             {isOnTrial && trialInfo?.endsAt
-              ? formatTrialEndDate(trialInfo.endsAt) ?? "trial end"
+              ? (formatTrialEndDate(trialInfo.endsAt) ?? "trial end")
               : current.currentPeriodEnd
                 ? new Date(current.currentPeriodEnd).toLocaleDateString()
                 : "your next billing date"}
@@ -959,9 +955,9 @@ export function BillingPortal({
                         ? "default"
                         : inv.status === "draft"
                           ? "neutral"
-                        : inv.status === "void"
-                          ? "danger"
-                        : "neutral";
+                          : inv.status === "void"
+                            ? "danger"
+                            : "neutral";
                   return (
                     <tr
                       key={inv.id}
@@ -993,7 +989,7 @@ export function BillingPortal({
                           target="_blank"
                           rel="noopener noreferrer"
                           title="Download PDF"
-                          className="border-border bg-transparent hover:bg-surface-muted text-foreground inline-flex h-9 w-9 items-center justify-center rounded-md border transition"
+                          className="border-border hover:bg-surface-muted text-foreground inline-flex h-9 w-9 items-center justify-center rounded-md border bg-transparent transition"
                         >
                           <Download className="h-3.5 w-3.5" />
                         </a>

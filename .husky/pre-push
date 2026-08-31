@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/h"
+
+echo "Running pre-push checks..."
+
+npm run prepush || exit 1
+
+echo "Pre-push checks passed - ready to push!"

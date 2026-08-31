@@ -26,7 +26,10 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const parsed = querySchema.safeParse(Object.fromEntries(searchParams));
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid query parameters" }, { status: 422 });
+    return NextResponse.json(
+      { error: "Invalid query parameters" },
+      { status: 422 },
+    );
   }
   const { page, limit, status } = parsed.data;
 
@@ -55,7 +58,7 @@ export async function GET(req: Request) {
   // Resolve plan names via separate lookup
   const planKeys = [...new Set(invoices.map((inv) => inv.planKey))];
   const plans = await prisma.plan.findMany({
-    where: { key: { in: planKeys as any[] } },
+    where: { key: { in: planKeys } },
     select: { key: true, name: true },
   });
   const planKeyToName = Object.fromEntries(plans.map((p) => [p.key, p.name]));

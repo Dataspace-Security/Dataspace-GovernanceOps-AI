@@ -36,7 +36,10 @@ export async function POST(
     const { key: obligationKey } = await params;
 
     if (!SEBI_OBLIGATION_KEYS.has(obligationKey)) {
-      return NextResponse.json({ error: "Unknown obligation" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Unknown obligation" },
+        { status: 404 },
+      );
     }
     if (!(await hasFrameworkEntitlement(orgId, "sebi_cscrf"))) {
       return NextResponse.json(

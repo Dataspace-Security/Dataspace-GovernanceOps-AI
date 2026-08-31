@@ -36,8 +36,12 @@ export function NoticeConsole({
 }) {
   return (
     <div className="mt-6 flex flex-col gap-4">
-      <PublishBar notice={summary.notice} readiness={summary.readiness} locale={locale} />
-      <Editor notice={summary.notice} />
+      <PublishBar
+        notice={summary.notice}
+        readiness={summary.readiness}
+        locale={locale}
+      />
+      <Editor key={summary.notice?.version ?? "new"} notice={summary.notice} />
     </div>
   );
 }
@@ -188,20 +192,11 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
 
   const englishRow =
     notice?.texts.find((t) => t.language === "en") ?? emptyEnglish();
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => ({
     purposesData: englishRow.purposesData,
     rights: englishRow.rights,
     grievance: englishRow.grievance,
-  });
-
-  useEffect(() => {
-    const en = notice?.texts.find((t) => t.language === "en") ?? emptyEnglish();
-    setForm({
-      purposesData: en.purposesData,
-      rights: en.rights,
-      grievance: en.grievance,
-    });
-  }, [notice]);
+  }));
 
   async function save() {
     setBusy(true);
@@ -213,7 +208,8 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
       };
       const body: Record<string, unknown> = {
         language: "en" as const,
-        purposesData: ta("textarea[data-field='purposesData']") || form.purposesData,
+        purposesData:
+          ta("textarea[data-field='purposesData']") || form.purposesData,
         rights: ta("textarea[data-field='rights']") || form.rights,
         grievance: ta("textarea[data-field='grievance']") || form.grievance,
       };
@@ -239,20 +235,14 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
       const ok = translated.length;
       const bad = failed.length;
       if (total > 0 && bad > 0 && ok > 0) {
-        toast.success(
-          `Saved & translated · ${ok} of ${total} (${bad} failed)`,
-        );
+        toast.success(`Saved & translated · ${ok} of ${total} (${bad} failed)`);
       } else if (total > 0) {
-        toast.success(
-          `Saved & translated · ${ok} of ${total} languages`,
-        );
+        toast.success(`Saved & translated · ${ok} of ${total} languages`);
       } else {
         toast.success("Saved (no translations selected)");
       }
       if (bad > 0) {
-        toast.error(
-          `${bad} translation(s) failed — see details below`,
-        );
+        toast.error(`${bad} translation(s) failed — see details below`);
       }
       router.refresh();
     } catch (e) {
@@ -264,9 +254,7 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
 
   const toggleLang = (code: string) => {
     setSelectedLangs((prev) =>
-      prev.includes(code)
-        ? prev.filter((c) => c !== code)
-        : [...prev, code],
+      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code],
     );
   };
 
@@ -276,12 +264,16 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
   return (
     <Card>
       <div className="bg-primary/5 border-primary/20 mb-4 flex gap-3 rounded-md border p-3 text-sm">
-        <Languages className="text-primary mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <Languages
+          className="text-primary mt-0.5 h-4 w-4 shrink-0"
+          aria-hidden
+        />
         <p className="text-muted-foreground">
-          Author the notice in <strong className="text-foreground">English only</strong>.
-          When you <strong className="text-foreground">Publish</strong>, translations for
-          Hindi and other languages are generated once and saved — visitors read from the
-          database (no per-view AI cost).
+          Author the notice in{" "}
+          <strong className="text-foreground">English only</strong>. When you{" "}
+          <strong className="text-foreground">Publish</strong>, translations for
+          Hindi and other languages are generated once and saved — visitors read
+          from the database (no per-view AI cost).
         </p>
       </div>
 
@@ -318,14 +310,14 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
             {NOTICE_LANGUAGES.filter((l) => l.code !== "en").map((l) => (
               <label
                 key={l.code}
-                className="flex items-center gap-1.5 text-xs cursor-pointer"
+                className="flex cursor-pointer items-center gap-1.5 text-xs"
               >
                 <input
                   type="checkbox"
                   checked={selectedLangs.includes(l.code)}
                   onChange={() => toggleLang(l.code)}
                   disabled={busy}
-                  className="rounded border-gray-300 text-primary focus:ring-primary"
+                  className="text-primary focus:ring-primary rounded border-gray-300"
                 />
                 {l.label}
               </label>

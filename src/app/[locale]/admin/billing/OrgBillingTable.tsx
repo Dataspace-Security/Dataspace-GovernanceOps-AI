@@ -30,7 +30,7 @@ export type BillingSummary = {
 
 export function OrgBillingTable({ orgs }: { orgs: OrgBillingRow[] }) {
   return (
-    <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+    <div className="border-border mt-4 overflow-x-auto rounded-lg border">
       <table className="w-full text-sm">
         <thead className="bg-surface text-text-tertiary text-left text-xs">
           <tr>
@@ -46,7 +46,10 @@ export function OrgBillingTable({ orgs }: { orgs: OrgBillingRow[] }) {
         <tbody>
           {orgs.length === 0 && (
             <tr>
-              <td colSpan={7} className="text-muted-foreground px-3 py-6 text-center">
+              <td
+                colSpan={7}
+                className="text-muted-foreground px-3 py-6 text-center"
+              >
                 No paid subscriptions found.
               </td>
             </tr>
@@ -109,12 +112,17 @@ function StatusBadge({ status }: { status: string }) {
     free: "idle",
   };
   return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
-      tone[status] === "ok" ? "bg-success/15 text-success" :
-      tone[status] === "risk" ? "bg-warning/15 text-warning" :
-      tone[status] === "bad" ? "bg-danger/15 text-danger" :
-      "bg-surface-muted text-text-tertiary"
-    }`}>
+    <span
+      className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
+        tone[status] === "ok"
+          ? "bg-success/15 text-success"
+          : tone[status] === "risk"
+            ? "bg-warning/15 text-warning"
+            : tone[status] === "bad"
+              ? "bg-danger/15 text-danger"
+              : "bg-surface-muted text-text-tertiary"
+      }`}
+    >
       {status}
     </span>
   );

@@ -5,8 +5,7 @@ const withNextIntl = createNextIntlPlugin();
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  // standalone mode: .next/standalone contains only the files needed to run
-  // the server — ideal for Docker where we copy a minimal image.
+  // Standalone mode trims the server output to the files needed for runtime.
 
   async headers() {
     return [

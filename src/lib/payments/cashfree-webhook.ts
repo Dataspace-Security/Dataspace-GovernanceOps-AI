@@ -107,10 +107,7 @@ export async function handleCashfreeWebhook(req: Request): Promise<Response> {
       stack: errStack,
     });
     // 5xx so Cashfree retries the delivery
-    return NextResponse.json(
-      { ok: false, error: errMessage },
-      { status: 500 },
-    );
+    return NextResponse.json({ ok: false, error: errMessage }, { status: 500 });
   }
 }
 
@@ -167,7 +164,10 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
         orgRef: parsed.orgId,
         orderId: order.order_id,
       });
-      return NextResponse.json({ ok: false, error: "org_not_found" }, { status: 404 });
+      return NextResponse.json(
+        { ok: false, error: "org_not_found" },
+        { status: 404 },
+      );
     }
 
     const sub = await activateSubscription(
@@ -340,12 +340,12 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
   return NextResponse.json({ ok: true });
 }
 
-async function handleRefundEvent(event: CashfreeWebhookEvent): Promise<Response> {
+async function handleRefundEvent(
+  event: CashfreeWebhookEvent,
+): Promise<Response> {
   const order = event.data?.order;
   const payment = event.data?.payment;
-  const cashfreeOrderId = order?.cf_order_id
-    ? String(order.cf_order_id)
-    : null;
+  const cashfreeOrderId = order?.cf_order_id ? String(order.cf_order_id) : null;
 
   logStructured("info", "received refund/chargeback event", {
     type: event.type,

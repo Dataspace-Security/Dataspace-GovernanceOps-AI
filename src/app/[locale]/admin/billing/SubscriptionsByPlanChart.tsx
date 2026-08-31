@@ -39,7 +39,11 @@ export function SubscriptionsByPlanChart({
     .filter((d) => d.value > 0);
 
   if (chartData.length === 0) {
-    return <p className="text-muted-foreground mt-6 text-center text-sm">No data yet.</p>;
+    return (
+      <p className="text-muted-foreground mt-6 text-center text-sm">
+        No data yet.
+      </p>
+    );
   }
 
   return (

@@ -48,7 +48,9 @@ export async function POST(req: Request) {
     });
     if (memberCount >= sub.seatsUsed) {
       return NextResponse.json(
-        { error: `Seat limit reached (${sub.seatsUsed}). Upgrade your plan to add more members.` },
+        {
+          error: `Seat limit reached (${sub.seatsUsed}). Upgrade your plan to add more members.`,
+        },
         { status: 403 },
       );
     }
@@ -141,7 +143,11 @@ export async function POST(req: Request) {
     orgId: user.orgId,
   });
 
-  return NextResponse.json({ ok: true, userId: created.id, message: "Invitation sent" });
+  return NextResponse.json({
+    ok: true,
+    userId: created.id,
+    message: "Invitation sent",
+  });
 }
 
 /**

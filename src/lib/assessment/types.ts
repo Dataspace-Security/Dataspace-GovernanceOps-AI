@@ -105,10 +105,7 @@ export type ActionPlanEntry = {
 
 export type RemediationPriority = "critical" | "high" | "medium" | "low";
 export type RemediationStatus =
-  | "pending"
-  | "in_progress"
-  | "completed"
-  | "overdue";
+  "pending" | "in_progress" | "completed" | "overdue";
 
 export interface RemediationItem {
   id: string;

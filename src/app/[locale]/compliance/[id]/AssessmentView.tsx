@@ -32,11 +32,7 @@ import { ControlsBoard } from "../../controls/ControlsBoard";
 import type { ControlCard } from "@/lib/program/queries";
 
 type AssessmentTab =
-  | "checklist"
-  | "plan"
-  | "classification"
-  | "roadmap"
-  | "matrix";
+  "checklist" | "plan" | "classification" | "roadmap" | "matrix";
 
 type EvidenceVM = {
   id: string;
@@ -624,15 +620,13 @@ function Checklist({
   // (~2.75rem). Toolbar sticks under them; category rail under the toolbar.
   const tabsH = "2.75rem";
   const toolbarTop = tabsH;
-  const railTop = showRegisterTools
-    ? `calc(${tabsH} + 3.5rem)`
-    : tabsH;
+  const railTop = showRegisterTools ? `calc(${tabsH} + 3.5rem)` : tabsH;
 
   return (
     <div className="space-y-4">
       {showRegisterTools && (
         <div
-          className="bg-surface-muted sticky z-20 -mx-1 space-y-3 border-b border-border/60 px-1 py-3"
+          className="bg-surface-muted border-border/60 sticky z-20 -mx-1 space-y-3 border-b px-1 py-3"
           style={{ top: toolbarTop }}
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
@@ -674,9 +668,7 @@ function Checklist({
             <select
               value={evidenceFilter}
               onChange={(e) =>
-                setEvidenceFilter(
-                  e.target.value as "all" | "has" | "missing",
-                )
+                setEvidenceFilter(e.target.value as "all" | "has" | "missing")
               }
               aria-label="Filter by evidence"
               className="border-border bg-card rounded-btn h-9 border px-3 text-sm font-medium"

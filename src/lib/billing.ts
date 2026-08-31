@@ -243,11 +243,17 @@ export async function finalizeExpiredTrial(orgId: string) {
       sub.billingCycle === "annual" || sub.billingCycle === "monthly"
         ? sub.billingCycle
         : "monthly";
-    return activateSubscription(orgId, pending, cycle, sub.provider ?? "cashfree", {
-      startImmediately: true,
-      // Keep past trialEndsAt as "trial used" marker.
-      trialEndsAt: sub.trialEndsAt ?? new Date(),
-    });
+    return activateSubscription(
+      orgId,
+      pending,
+      cycle,
+      sub.provider ?? "cashfree",
+      {
+        startImmediately: true,
+        // Keep past trialEndsAt as "trial used" marker.
+        trialEndsAt: sub.trialEndsAt ?? new Date(),
+      },
+    );
   }
 
   return prisma.subscription.update({

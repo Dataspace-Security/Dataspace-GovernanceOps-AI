@@ -1,8 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  grantsPaidPlan,
-  grantIsActive,
-} from "./billing-status";
+import { grantsPaidPlan, grantIsActive } from "./billing-status";
 
 describe("grantsPaidPlan", () => {
   it("grants the paid plan only while active or trialing", () => {
@@ -69,9 +66,9 @@ describe("grantIsActive (trial expiry)", () => {
       true,
     );
     expect(grantIsActive({ status: "active" }, now)).toBe(true);
-    expect(
-      grantIsActive({ status: "canceled", trialEndsAt: null }, now),
-    ).toBe(false);
+    expect(grantIsActive({ status: "canceled", trialEndsAt: null }, now)).toBe(
+      false,
+    );
   });
 
   it("keeps a trialing subscription valid until trialEndsAt passes", () => {
@@ -81,9 +78,9 @@ describe("grantIsActive (trial expiry)", () => {
   });
 
   it("lapses a trialing subscription once trialEndsAt is in the past", () => {
-    expect(
-      grantIsActive({ status: "trialing", trialEndsAt: past }, now),
-    ).toBe(false);
+    expect(grantIsActive({ status: "trialing", trialEndsAt: past }, now)).toBe(
+      false,
+    );
   });
 
   it("lapses a trialing subscription on the exact expiry moment (boundary)", () => {
@@ -115,8 +112,8 @@ describe("grantIsActive (trial expiry)", () => {
   });
 
   it("keeps an active paid plan when trialEndsAt is past (trial-used marker)", () => {
-    expect(
-      grantIsActive({ status: "active", trialEndsAt: past }, now),
-    ).toBe(true);
+    expect(grantIsActive({ status: "active", trialEndsAt: past }, now)).toBe(
+      true,
+    );
   });
 });

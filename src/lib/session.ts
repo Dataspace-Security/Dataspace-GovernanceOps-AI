@@ -56,9 +56,9 @@ export async function requireRole(min: Role) {
  * Returns null (not an error) when the role check fails — useful when you want
  * to branch rather than throw.
  */
-export async function requireRoleOrNull(min: Role): Promise<
-  Awaited<ReturnType<typeof requireUser>> | null
-> {
+export async function requireRoleOrNull(
+  min: Role,
+): Promise<Awaited<ReturnType<typeof requireUser>> | null> {
   const user = await requireUser();
   if (roleRank[user.role] < roleRank[min]) return null;
   return user;

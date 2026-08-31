@@ -5,7 +5,11 @@ import {
   updateChecklistItem,
   isCheckpointApplicable,
 } from "./checklist";
-import type { ChecklistItem, CheckpointDefinition, ChecklistStatus } from "./checklist";
+import type {
+  ChecklistItem,
+  CheckpointDefinition,
+  ChecklistStatus,
+} from "./checklist";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -93,7 +97,10 @@ describe("generateChecklist — department filter", () => {
   });
 
   it("matches multiple departments (OR within department scope)", () => {
-    const result = generateChecklist({ departments: ["legal", "engineering"] }, []);
+    const result = generateChecklist(
+      { departments: ["legal", "engineering"] },
+      [],
+    );
 
     expect(result.totalCount).toBeGreaterThan(0);
     const legalOnly = generateChecklist({ departments: ["legal"] }, []);
@@ -210,7 +217,9 @@ describe("generateChecklist — combined filters", () => {
 
   it("combined scope + framework filters intersect appropriately", () => {
     const deptResult = generateChecklist({ departments: ["legal"] }, []);
-    const deptFwResult = generateChecklist({ departments: ["legal"] }, ["DPDP"]);
+    const deptFwResult = generateChecklist({ departments: ["legal"] }, [
+      "DPDP",
+    ]);
 
     expect(deptFwResult.totalCount).toBeLessThanOrEqual(deptResult.totalCount);
     expect(deptFwResult.totalCount).toBeGreaterThanOrEqual(0);
@@ -406,10 +415,7 @@ describe("bySeverity and byCategory counts", () => {
 // ---------------------------------------------------------------------------
 describe("bySeverity sums to totalCount", () => {
   it("severity breakdown sums to totalCount", () => {
-    const result = generateChecklist(
-      { departments: ["legal"] },
-      [],
-    );
+    const result = generateChecklist({ departments: ["legal"] }, []);
 
     const sum =
       result.bySeverity.critical +
@@ -423,10 +429,7 @@ describe("bySeverity sums to totalCount", () => {
   it("category breakdown sums to totalCount", () => {
     const result = generateChecklist({}, []);
 
-    const sum = Object.values(result.byCategory).reduce(
-      (a, b) => a + b,
-      0,
-    );
+    const sum = Object.values(result.byCategory).reduce((a, b) => a + b, 0);
 
     expect(sum).toBe(result.totalCount);
   });
@@ -437,10 +440,7 @@ describe("bySeverity sums to totalCount", () => {
 // ---------------------------------------------------------------------------
 describe("ChecklistResult shape", () => {
   it("totalCount matches items.length", () => {
-    const result = generateChecklist(
-      { dataCategories: ["financial"] },
-      [],
-    );
+    const result = generateChecklist({ dataCategories: ["financial"] }, []);
 
     expect(result.totalCount).toBe(result.items.length);
   });

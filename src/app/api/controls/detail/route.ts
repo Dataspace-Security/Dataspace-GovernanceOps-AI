@@ -9,7 +9,10 @@ import { requireApiRole } from "@/lib/session";
 export async function GET(req: Request) {
   const result = await requireApiRole("MEMBER");
   if ("error" in result) {
-    return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json(
+      { error: result.error },
+      { status: result.status },
+    );
   }
   const user = result.user;
   if (!user.orgId) {

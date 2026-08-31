@@ -14,7 +14,5 @@ export default async function AssessmentGovernanceRedirect({
 }) {
   const { id } = await params;
   const locale = await getLocale();
-  redirect(
-    `/${locale}/governance?assessmentId=${encodeURIComponent(id)}`,
-  );
+  redirect(`/${locale}/governance?assessmentId=${encodeURIComponent(id)}`);
 }

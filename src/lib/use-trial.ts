@@ -54,7 +54,10 @@ export function useTrialInfo() {
         setPlanPurchased(pending || paidActive);
 
         const info = getTrialInfo({
-          status: (plan.status === "free" ? "active" : plan.status) as SubscriptionStatus,
+          status:
+            plan.status === "free"
+              ? "active"
+              : (plan.status as import("@prisma/client").SubscriptionStatus),
           trialEndsAt: plan.trialEndsAt ? new Date(plan.trialEndsAt) : null,
           planKey: plan.key as PlanKey,
         });

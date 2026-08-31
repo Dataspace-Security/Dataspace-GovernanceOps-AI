@@ -12,7 +12,7 @@ export function TrustStrip() {
     "EdTech",
   ];
   return (
-    <div className="border-border border-t border-b bg-surface-muted/50 backdrop-blur-sm">
+    <div className="border-border bg-surface-muted/50 border-t border-b backdrop-blur-sm">
       <div className="layout-container flex flex-wrap items-center justify-center gap-x-12 gap-y-4 py-6">
         <p className="text-muted-foreground text-xs font-semibold tracking-widest uppercase">
           Trusted by teams at

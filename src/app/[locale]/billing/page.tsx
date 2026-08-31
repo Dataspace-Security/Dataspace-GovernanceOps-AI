@@ -1,8 +1,12 @@
 import { requireRoleOrNull } from "@/lib/session";
+import type { SubscriptionStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getOrgPlan } from "@/lib/billing";
 import { getTrialInfo } from "@/lib/trial";
-import { getOrgPaymentHistory, type PaymentHistoryRow } from "@/lib/payments/payment-history";
+import {
+  getOrgPaymentHistory,
+  type PaymentHistoryRow,
+} from "@/lib/payments/payment-history";
 import { buildInvoiceNumber } from "@/lib/invoices";
 import { Section } from "@/components/ui";
 import { BillingPortal } from "./BillingPortal";
@@ -16,7 +20,7 @@ export default async function BillingPage() {
   if (!user) {
     return (
       <Section>
-        <div className="max-w-4xl mx-auto py-12 px-4">
+        <div className="mx-auto max-w-4xl px-4 py-12">
           <p className="text-muted-foreground text-center">
             Billing is available to organization administrators.
           </p>
@@ -29,8 +33,12 @@ export default async function BillingPage() {
 
   // ── Plans (load first — needed for pendingPlanName resolution) ─────────────
   let plans: {
-    key: string; name: string; priceMonthly: number; priceAnnual: number;
-    seatLimit: number; features: Record<string, unknown>;
+    key: string;
+    name: string;
+    priceMonthly: number;
+    priceAnnual: number;
+    seatLimit: number;
+    features: Record<string, unknown>;
   }[] = [];
   let planKeyToName: Record<string, string> = {};
   try {
@@ -59,8 +67,13 @@ export default async function BillingPage() {
 
   // ── Current plan ────────────────────────────────────────────────────────────
   let current: {
-    key: string; name: string; status: string; billingCycle: string | null;
-    seatLimit: number; seats: number; currentPeriodEnd: string | null;
+    key: string;
+    name: string;
+    status: string;
+    billingCycle: string | null;
+    seatLimit: number;
+    seats: number;
+    currentPeriodEnd: string | null;
     features: Record<string, unknown>;
     pendingPlanKey: string | null;
     pendingPlanName: string | null;
@@ -86,7 +99,9 @@ export default async function BillingPage() {
           : null,
         features: plan.features,
         pendingPlanKey,
-        pendingPlanName: pendingPlanKey ? planKeyToName[pendingPlanKey] ?? null : null,
+        pendingPlanName: pendingPlanKey
+          ? (planKeyToName[pendingPlanKey] ?? null)
+          : null,
       };
     } catch {
       // No subscription yet
@@ -110,7 +125,10 @@ export default async function BillingPage() {
       });
       if (rawSub) {
         trialInfo = getTrialInfo({
-          status: plan.status === "free" ? "active" : rawSub.status,
+          status:
+            plan.status === "free"
+              ? "active"
+              : (rawSub.status as SubscriptionStatus),
           trialEndsAt: plan.trialEndsAt ?? rawSub.trialEndsAt,
           planKey: plan.key,
         });
@@ -140,9 +158,15 @@ export default async function BillingPage() {
 
   // ── Invoices ────────────────────────────────────────────────────────────────
   let invoices: {
-    id: string; invoiceNumber: string; status: string;
-    amountPaise: number; periodStart: string | null; periodEnd: string | null;
-    paidAt: string | null; createdAt: string; planName: string;
+    id: string;
+    invoiceNumber: string;
+    status: string;
+    amountPaise: number;
+    periodStart: string | null;
+    periodEnd: string | null;
+    paidAt: string | null;
+    createdAt: string;
+    planName: string;
   }[] = [];
 
   if (orgId) {

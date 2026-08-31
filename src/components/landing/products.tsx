@@ -10,23 +10,31 @@ type Pillar = { icon: React.ElementType; title: string; body: string };
 function PlatformPillars({ pillars }: { pillars: Pillar[] }) {
   return (
     <Reveal delay={200}>
-      <div className="border-border/50 bg-card/40 mt-20 sm:mt-32 grid gap-6 sm:gap-8 rounded-[2rem] sm:rounded-[2.5rem] border p-6 sm:p-10 backdrop-blur-2xl shadow-xl sm:grid-cols-3 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-primary/5 via-transparent to-accent/5 pointer-events-none" />
+      <div className="border-border/50 bg-card/40 relative mt-20 grid gap-6 overflow-hidden rounded-[2rem] border p-6 shadow-xl backdrop-blur-2xl sm:mt-32 sm:grid-cols-3 sm:gap-8 sm:rounded-[2.5rem] sm:p-10">
+        <div className="from-primary/5 to-accent/5 pointer-events-none absolute inset-0 bg-gradient-to-r via-transparent" />
         {pillars.map((s, i) => (
           <motion.div
             key={s.title}
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: "-10% 0px" }}
-            transition={{ duration: 0.6, delay: i * 0.12, ease: [0.16, 1, 0.3, 1] }}
-            className="flex flex-col gap-4 sm:gap-5 relative z-10"
+            transition={{
+              duration: 0.6,
+              delay: i * 0.12,
+              ease: [0.16, 1, 0.3, 1],
+            }}
+            className="relative z-10 flex flex-col gap-4 sm:gap-5"
           >
-            <span className="bg-gradient-to-br from-primary/20 to-primary/5 text-primary grid h-12 w-12 sm:h-14 sm:w-14 shrink-0 place-items-center rounded-xl sm:rounded-2xl border border-primary/10 shadow-inner">
+            <span className="from-primary/20 to-primary/5 text-primary border-primary/10 grid h-12 w-12 shrink-0 place-items-center rounded-xl border bg-gradient-to-br shadow-inner sm:h-14 sm:w-14 sm:rounded-2xl">
               <s.icon className="h-5 w-5 sm:h-6 sm:w-6" />
             </span>
             <div>
-              <p className="text-base sm:text-lg font-bold tracking-tight">{s.title}</p>
-              <p className="text-muted-foreground mt-1.5 sm:mt-2 text-sm leading-relaxed">{s.body}</p>
+              <p className="text-base font-bold tracking-tight sm:text-lg">
+                {s.title}
+              </p>
+              <p className="text-muted-foreground mt-1.5 text-sm leading-relaxed sm:mt-2">
+                {s.body}
+              </p>
             </div>
           </motion.div>
         ))}
@@ -74,24 +82,30 @@ function ProductCard({
 
   return (
     <div
-      className="mt-16 sm:mt-20 md:mt-24 grid scroll-mt-24 items-center gap-8 sm:gap-12 lg:grid-cols-2 lg:gap-16 xl:gap-20"
+      className="mt-16 grid scroll-mt-24 items-center gap-8 sm:mt-20 sm:gap-12 md:mt-24 lg:grid-cols-2 lg:gap-16 xl:gap-20"
       id={badge === "Product 01" ? "dpdp" : "sebi"}
     >
       {/* Screenshot with 3D tilt */}
-      <Reveal delay={150} className={flipped ? "order-last lg:order-first" : undefined}>
+      <Reveal
+        delay={150}
+        className={flipped ? "order-last lg:order-first" : undefined}
+      >
         <motion.div
           style={{ rotateX, rotateY, perspective: 1200 }}
           onMouseMove={handleMouseMove}
-          onMouseLeave={() => { mouseX.set(0.5); mouseY.set(0.5); }}
+          onMouseLeave={() => {
+            mouseX.set(0.5);
+            mouseY.set(0.5);
+          }}
           className="group relative"
         >
           {/* Glow behind screenshot */}
           <motion.div
-            className="absolute -inset-2 sm:-inset-4 rounded-2xl sm:rounded-3xl bg-gradient-to-tr from-primary/20 to-accent/20 blur-xl sm:blur-2xl pointer-events-none"
+            className="from-primary/20 to-accent/20 pointer-events-none absolute -inset-2 rounded-2xl bg-gradient-to-tr blur-xl sm:-inset-4 sm:rounded-3xl sm:blur-2xl"
             animate={{ opacity: [0.3, 0.6, 0.3] }}
             transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
           />
-          <div className="relative rounded-xl sm:rounded-2xl border border-border/40 shadow-xl sm:shadow-2xl overflow-hidden">
+          <div className="border-border/40 relative overflow-hidden rounded-xl border shadow-xl sm:rounded-2xl sm:shadow-2xl">
             <BrowserFrame
               src={screenshot.src}
               alt={screenshot.alt}
@@ -114,24 +128,26 @@ function ProductCard({
             <motion.span
               whileHover={{ scale: 1.1, rotate: -5 }}
               transition={{ type: "spring", stiffness: 300 }}
-              className="from-primary to-accent relative grid h-10 w-10 sm:h-12 sm:w-12 place-items-center rounded-lg sm:rounded-xl bg-gradient-to-br text-primary-foreground shadow-lg shadow-primary/20"
+              className="from-primary to-accent text-primary-foreground shadow-primary/20 relative grid h-10 w-10 place-items-center rounded-lg bg-gradient-to-br shadow-lg sm:h-12 sm:w-12 sm:rounded-xl"
             >
-              <Icon className="h-5 w-5 sm:h-6 sm:w-6 relative z-10" />
+              <Icon className="relative z-10 h-5 w-5 sm:h-6 sm:w-6" />
             </motion.span>
             <motion.span
               whileHover={{ scale: 1.05 }}
-              className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-primary bg-primary/10 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full border border-primary/20"
+              className="text-primary bg-primary/10 border-primary/20 rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-widest uppercase sm:px-3 sm:py-1 sm:text-xs"
             >
               {badge}
             </motion.span>
           </div>
 
-          <h3 className="mt-4 sm:mt-6 text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight bg-gradient-to-br from-foreground to-foreground/80 bg-clip-text text-transparent">
+          <h3 className="from-foreground to-foreground/80 mt-4 bg-gradient-to-br bg-clip-text text-2xl font-extrabold tracking-tight text-transparent sm:mt-6 sm:text-3xl md:text-4xl">
             {title}
           </h3>
-          <p className="text-muted-foreground mt-3 sm:mt-5 text-base sm:text-lg leading-relaxed">{description}</p>
+          <p className="text-muted-foreground mt-3 text-base leading-relaxed sm:mt-5 sm:text-lg">
+            {description}
+          </p>
 
-          <ul className="mt-6 sm:mt-8 space-y-3 sm:space-y-4 text-sm font-medium">
+          <ul className="mt-6 space-y-3 text-sm font-medium sm:mt-8 sm:space-y-4">
             {features.map((f, i) => (
               <motion.li
                 key={f}
@@ -143,27 +159,38 @@ function ProductCard({
               >
                 <motion.span
                   whileHover={{ scale: 1.2 }}
-                  className="flex h-5 w-5 sm:h-6 sm:w-6 shrink-0 items-center justify-center rounded-full bg-success/15 text-success"
+                  className="bg-success/15 text-success flex h-5 w-5 shrink-0 items-center justify-center rounded-full sm:h-6 sm:w-6"
                 >
                   <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                 </motion.span>
-                <span className="leading-relaxed text-foreground/80 pt-0.5 text-sm sm:text-base">{f}</span>
+                <span className="text-foreground/80 pt-0.5 text-sm leading-relaxed sm:text-base">
+                  {f}
+                </span>
               </motion.li>
             ))}
           </ul>
 
           <motion.div
-            className="mt-8 sm:mt-10 flex flex-wrap gap-3 sm:gap-4"
+            className="mt-8 flex flex-wrap gap-3 sm:mt-10 sm:gap-4"
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ delay: 0.3, duration: 0.5 }}
           >
-            <Button href={ctaHref} size="lg" className="group rounded-xl h-10 sm:h-12 px-5 sm:px-6 text-sm sm:text-base">
+            <Button
+              href={ctaHref}
+              size="lg"
+              className="group h-10 rounded-xl px-5 text-sm sm:h-12 sm:px-6 sm:text-base"
+            >
               {ctaText}{" "}
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </Button>
-            <Button href={secondaryCta.href} size="lg" variant="outline" className="rounded-xl h-10 sm:h-12 px-5 sm:px-6 text-sm sm:text-base backdrop-blur-sm bg-background/50 hover:bg-muted">
+            <Button
+              href={secondaryCta.href}
+              size="lg"
+              variant="outline"
+              className="bg-background/50 hover:bg-muted h-10 rounded-xl px-5 text-sm backdrop-blur-sm sm:h-12 sm:px-6 sm:text-base"
+            >
               {secondaryCta.text}
             </Button>
           </motion.div>
@@ -242,14 +269,16 @@ export function LandingProducts() {
       <div className="layout-container py-16 sm:py-20 md:py-24">
         <Reveal>
           <div className="mx-auto max-w-3xl text-center">
-            <span className="text-primary inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-[10px] sm:text-xs font-bold tracking-widest uppercase">
+            <span className="text-primary border-primary/20 bg-primary/5 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-bold tracking-widest uppercase sm:text-xs">
               Two products, one platform
             </span>
-            <h2 className="mt-4 sm:mt-6 text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold tracking-tight bg-gradient-to-b from-foreground to-foreground/70 bg-clip-text text-transparent pb-2">
+            <h2 className="from-foreground to-foreground/70 mt-4 bg-gradient-to-b bg-clip-text pb-2 text-3xl font-extrabold tracking-tight text-transparent sm:mt-6 sm:text-4xl md:text-5xl lg:text-6xl">
               Pick your framework. Get a complete compliance suite.
             </h2>
-            <p className="text-muted-foreground mt-4 sm:mt-6 text-base sm:text-lg leading-relaxed">
-              Each framework ships as a standalone product — its own assessment, registers, calendar and audit-ready reporting — on one unified workspace.
+            <p className="text-muted-foreground mt-4 text-base leading-relaxed sm:mt-6 sm:text-lg">
+              Each framework ships as a standalone product — its own assessment,
+              registers, calendar and audit-ready reporting — on one unified
+              workspace.
             </p>
           </div>
         </Reveal>

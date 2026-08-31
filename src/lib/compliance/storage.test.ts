@@ -35,13 +35,19 @@ describe("Storage utility & S3 integration", () => {
   });
 
   it("builds folder-structured storage keys correctly", () => {
-    expect(buildStorageKey("item-123", "audit.pdf")).toMatch(/^evidence\/item-123\/[a-f0-9-]+-audit\.pdf$/);
-    expect(buildStorageKey("vapt/scan-456", "vapt.pdf")).toMatch(/^vapt\/scan-456\/[a-f0-9-]+-vapt\.pdf$/);
-    expect(buildStorageKey("policies/org-1/policy-sec", "sec.pdf")).toMatch(/^policies\/org-1\/policy-sec\/[a-f0-9-]+-sec\.pdf$/);
-    expect(buildStorageKey("policy-sec", "sec.pdf", "policies")).toMatch(/^policies\/policy-sec\/[a-f0-9-]+-sec\.pdf$/);
+    expect(buildStorageKey("item-123", "audit.pdf")).toMatch(
+      /^evidence\/item-123\/[a-f0-9-]+-audit\.pdf$/,
+    );
+    expect(buildStorageKey("vapt/scan-456", "vapt.pdf")).toMatch(
+      /^vapt\/scan-456\/[a-f0-9-]+-vapt\.pdf$/,
+    );
+    expect(buildStorageKey("policies/org-1/policy-sec", "sec.pdf")).toMatch(
+      /^policies\/org-1\/policy-sec\/[a-f0-9-]+-sec\.pdf$/,
+    );
+    expect(buildStorageKey("policy-sec", "sec.pdf", "policies")).toMatch(
+      /^policies\/policy-sec\/[a-f0-9-]+-sec\.pdf$/,
+    );
   });
-
-
 
   it("correctly identifies when Contabo S3 is configured", () => {
     delete process.env.S3_BUCKET;
@@ -58,19 +64,36 @@ describe("Storage utility & S3 integration", () => {
     delete process.env.S3_BUCKET;
 
     // Test policy document folder helper
-    const polRes = await putPolicyDocument("org-1", "cyber-security", "policy.pdf", Buffer.from("Policy Bytes"));
+    const polRes = await putPolicyDocument(
+      "org-1",
+      "cyber-security",
+      "policy.pdf",
+      Buffer.from("Policy Bytes"),
+    );
     expect(polRes.key).toMatch(/^policies\/org-1\/cyber-security\//);
 
     // Test VAPT report folder helper
-    const vaptRes = await putVaptReport("vapt-99", "vapt-scan.pdf", Buffer.from("VAPT Bytes"));
+    const vaptRes = await putVaptReport(
+      "vapt-99",
+      "vapt-scan.pdf",
+      Buffer.from("VAPT Bytes"),
+    );
     expect(vaptRes.key).toMatch(/^vapt\/vapt-99\//);
 
     // Test Audit report folder helper
-    const reportRes = await putAuditReport("assess-101", "executive-report.pdf", Buffer.from("Report Bytes"));
+    const reportRes = await putAuditReport(
+      "assess-101",
+      "executive-report.pdf",
+      Buffer.from("Report Bytes"),
+    );
     expect(reportRes.key).toMatch(/^reports\/assess-101\//);
 
     // Test Asset folder helper
-    const assetRes = await putAssetFile("logos", "company-logo.png", Buffer.from("Asset Bytes"));
+    const assetRes = await putAssetFile(
+      "logos",
+      "company-logo.png",
+      Buffer.from("Asset Bytes"),
+    );
     expect(assetRes.key).toMatch(/^assets\/logos\//);
 
     // Clean up

@@ -55,7 +55,7 @@ function StepCard({ label, color, num, description }: Step) {
       {/* Pulsing glow behind number */}
       <motion.div
         className={cn(
-          "absolute -top-4 left-1/2 -translate-x-1/2 h-24 w-24 rounded-full blur-2xl pointer-events-none",
+          "pointer-events-none absolute -top-4 left-1/2 h-24 w-24 -translate-x-1/2 rounded-full blur-2xl",
           c.glow,
         )}
         animate={{ scale: [1, 1.3, 1], opacity: [0.3, 0.6, 0.3] }}
@@ -67,14 +67,19 @@ function StepCard({ label, color, num, description }: Step) {
         whileHover={{ scale: 1.1, rotate: 5 }}
         transition={{ type: "spring", stiffness: 300, damping: 15 }}
         className={cn(
-          "relative z-10 grid h-20 w-20 place-items-center rounded-2xl text-3xl font-extrabold shadow-xl ring-1 bg-gradient-to-br",
+          "relative z-10 grid h-20 w-20 place-items-center rounded-2xl bg-gradient-to-br text-3xl font-extrabold shadow-xl ring-1",
           c.bg,
           c.text,
           c.ring,
           c.shadow,
         )}
       >
-        <div className={cn("absolute inset-0 rounded-2xl backdrop-blur-md -z-10", c.pill)} />
+        <div
+          className={cn(
+            "absolute inset-0 -z-10 rounded-2xl backdrop-blur-md",
+            c.pill,
+          )}
+        />
         <span className="relative z-10">{num}</span>
       </motion.div>
 
@@ -82,7 +87,7 @@ function StepCard({ label, color, num, description }: Step) {
       <motion.div
         whileHover={{ y: -6, scale: 1.02 }}
         transition={{ type: "spring", stiffness: 300, damping: 20 }}
-        className="mt-8 rounded-2xl border border-border/50 bg-card/30 backdrop-blur-sm p-6 shadow-sm w-full transition-colors duration-300 group-hover:bg-card/50"
+        className="border-border/50 bg-card/30 group-hover:bg-card/50 mt-8 w-full rounded-2xl border p-6 shadow-sm backdrop-blur-sm transition-colors duration-300"
       >
         <h3 className={cn("text-lg font-bold tracking-tight", c.text)}>
           {label}
@@ -96,18 +101,33 @@ function StepCard({ label, color, num, description }: Step) {
 }
 
 const defaultSteps: Step[] = [
-  { label: "Assess", color: "green", num: 1, description: "Structured controls across every framework" },
-  { label: "Remediate", color: "amber", num: 2, description: "AI-guided roadmaps and action plans" },
-  { label: "Report", color: "blue", num: 3, description: "Board, auditor and regulator packs" },
+  {
+    label: "Assess",
+    color: "green",
+    num: 1,
+    description: "Structured controls across every framework",
+  },
+  {
+    label: "Remediate",
+    color: "amber",
+    num: 2,
+    description: "AI-guided roadmaps and action plans",
+  },
+  {
+    label: "Report",
+    color: "blue",
+    num: 3,
+    description: "Board, auditor and regulator packs",
+  },
 ];
 
 function Connector() {
   return (
     <>
       {/* Desktop: horizontal connector */}
-      <div className="hidden lg:flex items-center justify-center self-center -mt-16 px-2">
+      <div className="-mt-16 hidden items-center justify-center self-center px-2 lg:flex">
         <motion.div
-          className="bg-gradient-to-r from-primary/30 via-primary to-primary/30 h-0.5 w-12 origin-left rounded-full"
+          className="from-primary/30 via-primary to-primary/30 h-0.5 w-12 origin-left rounded-full bg-gradient-to-r"
           initial={{ scaleX: 0 }}
           whileInView={{ scaleX: 1 }}
           viewport={{ once: true }}
@@ -124,9 +144,9 @@ function Connector() {
         </motion.div>
       </div>
       {/* Mobile: vertical connector */}
-      <div className="flex items-center justify-center lg:hidden my-4">
+      <div className="my-4 flex items-center justify-center lg:hidden">
         <motion.div
-          className="bg-gradient-to-b from-primary/30 via-primary to-primary/30 h-12 w-0.5 origin-top rounded-full"
+          className="from-primary/30 via-primary to-primary/30 h-12 w-0.5 origin-top rounded-full bg-gradient-to-b"
           initial={{ scaleY: 0 }}
           whileInView={{ scaleY: 1 }}
           viewport={{ once: true }}
@@ -145,24 +165,26 @@ export function HowItWorks({ steps }: HowItWorksProps) {
   const items = steps ?? defaultSteps;
 
   return (
-    <section className="relative bg-surface-muted/30 overflow-hidden">
+    <section className="bg-surface-muted/30 relative overflow-hidden">
       <div className="layout-container py-24 sm:py-32">
         <div className="mx-auto max-w-3xl text-center">
-          <span className="text-primary inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-bold tracking-widest uppercase">
+          <span className="text-primary border-primary/20 bg-primary/5 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-bold tracking-widest uppercase">
             From start to audit-ready
           </span>
-          <h2 className="mt-6 text-4xl font-extrabold tracking-tight sm:text-5xl lg:text-6xl bg-gradient-to-br from-foreground to-foreground/70 bg-clip-text text-transparent pb-2">
+          <h2 className="from-foreground to-foreground/70 mt-6 bg-gradient-to-br bg-clip-text pb-2 text-4xl font-extrabold tracking-tight text-transparent sm:text-5xl lg:text-6xl">
             How it works
           </h2>
           <p className="text-muted-foreground mt-6 text-lg leading-relaxed">
-            A simple three-stage process that turns fragmented controls into a single source of truth your auditors, board and regulators can trust.
+            A simple three-stage process that turns fragmented controls into a
+            single source of truth your auditors, board and regulators can
+            trust.
           </p>
         </div>
 
-        <div className="mx-auto mt-20 flex max-w-5xl flex-col items-center gap-4 lg:flex-row lg:justify-center lg:items-start lg:gap-2">
+        <div className="mx-auto mt-20 flex max-w-5xl flex-col items-center gap-4 lg:flex-row lg:items-start lg:justify-center lg:gap-2">
           {items.map((step, i) => (
             <React.Fragment key={step.num}>
-              <div className="w-full lg:w-auto flex justify-center">
+              <div className="flex w-full justify-center lg:w-auto">
                 <StepCard {...step} />
               </div>
               {i < items.length - 1 && <Connector />}

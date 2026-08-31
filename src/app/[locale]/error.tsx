@@ -27,9 +27,7 @@ export default function ErrorPage({
           {t("description")}
         </p>
         {error.digest && (
-          <p className="text-text-tertiary mt-1 text-xs">
-            Ref: {error.digest}
-          </p>
+          <p className="text-text-tertiary mt-1 text-xs">Ref: {error.digest}</p>
         )}
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Button onClick={reset} variant="secondary">

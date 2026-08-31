@@ -40,18 +40,53 @@ function looksPlaceholder(value: string): boolean {
 }
 
 export function validateEnv(): void {
+  // Populate sensible fallbacks from alternative environment variables if present
+  if (!process.env.AUTH_URL) {
+    const fallback =
+      process.env.NEXTAUTH_URL ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      process.env.COOLIFY_URL ||
+      (process.env.COOLIFY_FQDN
+        ? `https://${process.env.COOLIFY_FQDN}`
+        : undefined);
+    if (fallback) {
+      process.env.AUTH_URL = fallback;
+    }
+  }
+
+  if (!process.env.NEXT_PUBLIC_APP_URL) {
+    const fallback =
+      process.env.COOLIFY_URL ||
+      (process.env.COOLIFY_FQDN
+        ? `https://${process.env.COOLIFY_FQDN}`
+        : undefined) ||
+      process.env.AUTH_URL ||
+      process.env.NEXTAUTH_URL;
+    if (fallback) {
+      process.env.NEXT_PUBLIC_APP_URL = fallback;
+    }
+  }
+
+  // Detect Next.js build phase (e.g. `next build` / static page data collection)
+  const isBuildPhase =
+    process.env.NEXT_PHASE === "phase-production-build" ||
+    process.env.NEXT_PHASE === "phase-export" ||
+    (typeof process.env.NEXT_PHASE === "string" &&
+      process.env.NEXT_PHASE.includes("build")) ||
+    process.env.NEXT_EXECUTION_CONTEXT === "build";
+
   if (currentEnv() !== "production") {
     // Even in dev, fail loudly on obviously wrong secrets.
     if (getEnvBool("STRICT_ENV", false)) {
-      checkAll("development (strict)");
+      checkAll("development (strict)", isBuildPhase);
     }
     return;
   }
 
-  checkAll("production");
+  checkAll("production", isBuildPhase);
 }
 
-function checkAll(envLabel: string): void {
+function checkAll(envLabel: string, isBuildPhase: boolean = false): void {
   const missing: string[] = [];
   const placeholder: string[] = [];
 
@@ -77,6 +112,12 @@ function checkAll(envLabel: string): void {
   }
 
   if (errors.length > 0) {
+    if (isBuildPhase) {
+      console.warn(
+        `[BUILD_WARN] Skipping runtime env throw during build phase:\n${errors.join("\n")}`,
+      );
+      return;
+    }
     throw new Error(errors.join("\n"));
   }
 

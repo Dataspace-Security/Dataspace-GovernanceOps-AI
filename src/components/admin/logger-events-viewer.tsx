@@ -57,36 +57,41 @@ export function LoggerEventsViewer({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const currentPage = useMemo(
-    () => Math.floor((events.length > 0 ? (filters.page - 1) * PAGE_SIZE : 0) / PAGE_SIZE) + 1,
+    () =>
+      Math.floor(
+        (events.length > 0 ? (filters.page - 1) * PAGE_SIZE : 0) / PAGE_SIZE,
+      ) + 1,
     [events.length, filters.page],
   );
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const load = useCallback(
-    async (f: typeof filters) => {
-      if (abortRef.current) abortRef.current.abort();
-      const ctrl = new AbortController();
-      abortRef.current = ctrl;
-      setLoading(true);
-      setError(null);
-      try {
-        const result = await fetchLoggerEvents(f, ctrl.signal);
-        setEvents(result.events);
-        setTotal(result.total);
-      } catch (e: unknown) {
-        if ((e as Error).name !== "AbortError") {
-          setError(e instanceof Error ? e.message : "Failed to load events");
-        }
-      } finally {
-        setLoading(false);
+  const load = useCallback(async (f: typeof filters) => {
+    if (abortRef.current) abortRef.current.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await fetchLoggerEvents(f, ctrl.signal);
+      setEvents(result.events);
+      setTotal(result.total);
+    } catch (e: unknown) {
+      if ((e as Error).name !== "AbortError") {
+        setError(e instanceof Error ? e.message : "Failed to load events");
       }
-    },
-    [],
-  );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    load(filters);
-    return () => abortRef.current?.abort();
+    const timer = window.setTimeout(() => {
+      void load(filters);
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      abortRef.current?.abort();
+    };
   }, [filters, load]);
 
   const handleSearch = (value: string) => {
@@ -117,8 +122,9 @@ export function LoggerEventsViewer({
 
   const renderNote = (event: LoggerEvent) => {
     if (!event.note) return <span className="text-muted">—</span>;
-    const text = event.note.length > 120 ? event.note.slice(0, 120) + "…" : event.note;
-    return <span className="text-xs text-muted">{text}</span>;
+    const text =
+      event.note.length > 120 ? event.note.slice(0, 120) + "…" : event.note;
+    return <span className="text-muted text-xs">{text}</span>;
   };
 
   return (
@@ -140,7 +146,7 @@ export function LoggerEventsViewer({
       <div className="rounded-lg border">
         <table className="min-w-full text-sm">
           <thead>
-            <tr className="border-b bg-muted/50">
+            <tr className="bg-muted/50 border-b">
               <th className="px-4 py-3 text-left font-medium">Time</th>
               <th className="px-4 py-3 text-left font-medium">Type</th>
               <th className="px-4 py-3 text-left font-medium">Action</th>
@@ -150,13 +156,13 @@ export function LoggerEventsViewer({
           <tbody>
             {loading && events.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-4 py-12 text-center text-muted">
+                <td colSpan={4} className="text-muted px-4 py-12 text-center">
                   Loading…
                 </td>
               </tr>
             ) : events.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-4 py-12 text-center text-muted">
+                <td colSpan={4} className="text-muted px-4 py-12 text-center">
                   No events match the current filters.
                 </td>
               </tr>
@@ -165,9 +171,9 @@ export function LoggerEventsViewer({
                 <tr
                   key={event.id}
                   onClick={() => setSelectedEvent(event)}
-                  className="cursor-pointer border-b last:border-b-0 hover:bg-muted/30"
+                  className="hover:bg-muted/30 cursor-pointer border-b last:border-b-0"
                 >
-                  <td className="whitespace-nowrap px-4 py-3 text-xs">
+                  <td className="px-4 py-3 text-xs whitespace-nowrap">
                     {formatDate(event.createdAt)}
                   </td>
                   <td className="px-4 py-3">
@@ -193,7 +199,10 @@ export function LoggerEventsViewer({
       />
 
       {selectedEvent && (
-        <DetailModal event={selectedEvent} onClose={() => setSelectedEvent(null)} />
+        <DetailModal
+          event={selectedEvent}
+          onClose={() => setSelectedEvent(null)}
+        />
       )}
     </div>
   );
@@ -213,12 +222,12 @@ function Filters({
   onTypeChange: (t: LoggerEventType | "") => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4">
+    <div className="bg-card flex flex-wrap items-center gap-3 rounded-lg border p-4">
       <label className="text-sm font-medium">Type</label>
       <select
         value={type ?? ""}
         onChange={(e) => onTypeChange(e.target.value as LoggerEventType | "")}
-        className="rounded-md border bg-background px-3 py-1.5 text-sm"
+        className="bg-background rounded-md border px-3 py-1.5 text-sm"
       >
         <option value="">All</option>
         {Object.entries(TYPE_LABELS).map(([key, label]) => (
@@ -233,10 +242,10 @@ function Filters({
         placeholder="Search actions…"
         value={search}
         onChange={(e) => onSearch(e.target.value)}
-        className="flex-1 min-w-[200px] rounded-md border bg-background px-3 py-1.5 text-sm"
+        className="bg-background min-w-[200px] flex-1 rounded-md border px-3 py-1.5 text-sm"
       />
 
-      <span className="text-sm text-muted">{total} events</span>
+      <span className="text-muted text-sm">{total} events</span>
     </div>
   );
 }
@@ -278,7 +287,9 @@ function Pagination({
       </button>
       {pages.map((p, i) =>
         p === "..." ? (
-          <span key={`e${i}`} className="px-2 text-muted">…</span>
+          <span key={`e${i}`} className="text-muted px-2">
+            …
+          </span>
         ) : (
           <button
             key={p}
@@ -286,7 +297,7 @@ function Pagination({
             className={`rounded-md px-3 py-1.5 text-sm ${
               p === currentPage
                 ? "bg-primary text-primary-foreground"
-                : "border hover:bg-muted"
+                : "hover:bg-muted border"
             }`}
           >
             {p}
@@ -317,7 +328,7 @@ function DetailModal({
       onClick={onClose}
     >
       <div
-        className="max-h-[80vh] w-full max-w-2xl overflow-y-auto rounded-lg border bg-card p-6"
+        className="bg-card max-h-[80vh] w-full max-w-2xl overflow-y-auto rounded-lg border p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -336,17 +347,29 @@ function DetailModal({
           <Row label="Note" value={event.note ?? "—"} />
           <Row label="Actor" value={event.actorId ?? "—"} mono />
           <Row label="Parent" value={event.parentId} mono />
-          <Row label="Timestamp" value={new Date(event.createdAt).toISOString()} mono />
+          <Row
+            label="Timestamp"
+            value={new Date(event.createdAt).toISOString()}
+            mono
+          />
         </div>
       </div>
     </div>
   );
 }
 
-function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+function Row({
+  label,
+  value,
+  mono,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
   return (
     <div className="flex gap-4 text-sm">
-      <span className="w-24 shrink-0 text-muted">{label}</span>
+      <span className="text-muted w-24 shrink-0">{label}</span>
       <span className={mono ? "font-mono break-all" : ""}>{value}</span>
     </div>
   );
