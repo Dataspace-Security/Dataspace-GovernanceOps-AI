@@ -33,9 +33,6 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:dev:migrate": "node scripts/migrate-and-grant.dev.mjs"
   },
-  "prisma": {
-    "seed": "tsx prisma/seed.ts"
-  },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",
     "@prisma/client": "6.12.0",

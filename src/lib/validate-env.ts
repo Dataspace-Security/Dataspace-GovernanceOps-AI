@@ -46,7 +46,9 @@ export function validateEnv(): void {
       process.env.NEXTAUTH_URL ||
       process.env.NEXT_PUBLIC_APP_URL ||
       process.env.COOLIFY_URL ||
-      (process.env.COOLIFY_FQDN ? `https://${process.env.COOLIFY_FQDN}` : undefined);
+      (process.env.COOLIFY_FQDN
+        ? `https://${process.env.COOLIFY_FQDN}`
+        : undefined);
     if (fallback) {
       process.env.AUTH_URL = fallback;
     }
@@ -55,7 +57,9 @@ export function validateEnv(): void {
   if (!process.env.NEXT_PUBLIC_APP_URL) {
     const fallback =
       process.env.COOLIFY_URL ||
-      (process.env.COOLIFY_FQDN ? `https://${process.env.COOLIFY_FQDN}` : undefined) ||
+      (process.env.COOLIFY_FQDN
+        ? `https://${process.env.COOLIFY_FQDN}`
+        : undefined) ||
       process.env.AUTH_URL ||
       process.env.NEXTAUTH_URL;
     if (fallback) {
@@ -109,7 +113,9 @@ function checkAll(envLabel: string, isBuildPhase: boolean = false): void {
 
   if (errors.length > 0) {
     if (isBuildPhase) {
-      console.warn(`[BUILD_WARN] Skipping runtime env throw during build phase:\n${errors.join("\n")}`);
+      console.warn(
+        `[BUILD_WARN] Skipping runtime env throw during build phase:\n${errors.join("\n")}`,
+      );
       return;
     }
     throw new Error(errors.join("\n"));
@@ -125,4 +131,3 @@ function checkAll(envLabel: string, isBuildPhase: boolean = false): void {
 
   console.log("[STARTUP] Environment validation passed");
 }
-

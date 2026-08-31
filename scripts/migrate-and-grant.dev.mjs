@@ -80,29 +80,35 @@ try {
   process.exit(1);
 }
 
-// Step 3: Seed Reference & Demo Data
-console.log(
-  "\n[migrate:dev] Step 3/3 - Seeding reference data and demo accounts...",
-);
-try {
-  const seedScript = join(process.cwd(), "prisma", "seed.ts");
-  execFileSync(
-    process.execPath,
-    [...TSX, seedScript, "--database-url=" + DEV_DB_URL],
-    {
-      stdio: "inherit",
-      timeout: 300000,
-      env: {
-        ...process.env,
-        DATABASE_URL: DEV_DB_URL,
-        NODE_ENV: "development",
-        NODE_PATH: join(process.cwd(), "node_modules"),
-      },
-    },
+// Step 3: Seed Reference & Demo Data (manual by default)
+if (process.env.AUTO_SEED === "true" || process.env.SEED_DATABASE === "true") {
+  console.log(
+    "\n[migrate:dev] Step 3/3 - Seeding reference data and demo accounts...",
   );
-  console.log("[migrate:dev] OK: Seed completed.");
-} catch (err) {
-  console.warn(`[migrate:dev] WARN: Seed failed -- ${err.message || err}`);
+  try {
+    const seedScript = join(process.cwd(), "prisma", "seed.ts");
+    execFileSync(
+      process.execPath,
+      [...TSX, seedScript, "--database-url=" + DEV_DB_URL],
+      {
+        stdio: "inherit",
+        timeout: 300000,
+        env: {
+          ...process.env,
+          DATABASE_URL: DEV_DB_URL,
+          NODE_ENV: "development",
+          NODE_PATH: join(process.cwd(), "node_modules"),
+        },
+      },
+    );
+    console.log("[migrate:dev] OK: Seed completed.");
+  } catch (err) {
+    console.warn(`[migrate:dev] WARN: Seed failed -- ${err.message || err}`);
+  }
+} else {
+  console.log(
+    "\n[migrate:dev] Step 3/3 - Automatic seed disabled. Run 'npm run db:seed' manually when needed.",
+  );
 }
 
 console.log("\n[migrate:dev] ===== Development DB Bootstrap Complete =====\n");

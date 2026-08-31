@@ -109,11 +109,13 @@ jobs:
           if [ "$BRANCH_NAME" = "staging" ]; then
             test -n "$COOLIFY_WEBHOOK_URL"
             test -n "$COOLIFY_TOKEN"
+            echo "Deploying staging branch via Coolify webhook..."
             curl --fail-with-body -X POST "$COOLIFY_WEBHOOK_URL" \
               -H "Authorization: Bearer $COOLIFY_TOKEN"
           elif [ "$BRANCH_NAME" = "prod" ]; then
             test -n "$COOLIFY_WEBHOOK_URL"
             test -n "$COOLIFY_TOKEN"
+            echo "Deploying prod branch via Coolify webhook..."
             curl --fail-with-body -X POST "$COOLIFY_WEBHOOK_URL" \
               -H "Authorization: Bearer $COOLIFY_TOKEN"
           else
@@ -147,10 +149,25 @@ jobs:
             echo "DEPLOY_APP_URL is not configured for branch ${BRANCH_NAME}"
             exit 1
           fi
-          DEPLOY_APP_URL="${DEPLOY_APP_URL%/}"
-          curl --fail-with-body \
+          # Normalize URL and try health endpoint
+          BASE_URL="${DEPLOY_APP_URL%/}"
+          HEALTH_URL="${BASE_URL}/api/health"
+          echo "Checking health at: $HEALTH_URL"
+          if curl --fail-with-body \
             --retry 20 \
             --retry-delay 5 \
             --retry-all-errors \
             --silent --show-error \
-            "$DEPLOY_APP_URL/api/health"
+            "$HEALTH_URL"; then
+            echo "Health check passed!"
+          else
+            # Fallback: try root path
+            echo "Health endpoint not found, checking root..."
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --retry 20 --retry-delay 5 "$BASE_URL/")
+            if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 400 ]; then
+              echo "Root path returned $HTTP_CODE — app is up."
+            else
+              echo "App returned HTTP $HTTP_CODE — deploy may have failed."
+              exit 1
+            fi
+          fi

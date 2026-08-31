@@ -615,34 +615,34 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "${appUser}"
 }
 
 // =====================================================================
-// Step 8: Seed demo data (idempotent, extended timeout)
+// Step 8: Manual seeding notice (auto-seed skipped by default)
 // =====================================================================
-console.log("\n[migrate] Step 9/8 - seeding demo data (non-fatal)");
-
-// The full seed (prisma/seed.ts) creates frameworks, controls, questions,
-// mappings, consent purposes, plans, users, and all reference data.
-// NOTE: prisma.config.ts causes Prisma to skip env var loading, so we
-// invoke tsx directly (from /app) and pass --database-url as a CLI arg.
-try {
-  const seedScript = join(process.cwd(), "prisma", "seed.ts");
-  execFileSync(
-    join(process.cwd(), "node_modules/.bin/tsx"),
-    [seedScript, "--database-url=" + MIGRATION_URL],
-    {
-      stdio: "inherit",
-      timeout: 300000,
-      env: {
-        ...process.env,
-        NODE_ENV: "production",
-        NODE_PATH: join(process.cwd(), "node_modules"),
-      },
-    },
+if (process.env.AUTO_SEED === "true" || process.env.SEED_DATABASE === "true") {
+  console.log(
+    "\n[migrate] Step 9/8 - seeding demo data (explicitly requested)",
   );
-  console.log("[migrate] Seed completed.\n");
-} catch (err) {
-  console.warn("[migrate] WARN: Seed failed -- " + (err.message || err));
-  console.warn(
-    "[migrate] If the seed already ran on a previous deploy, this is safe to ignore.\n",
+  try {
+    const seedScript = join(process.cwd(), "prisma", "seed.ts");
+    execFileSync(
+      join(process.cwd(), "node_modules/.bin/tsx"),
+      [seedScript, "--database-url=" + MIGRATION_URL],
+      {
+        stdio: "inherit",
+        timeout: 300000,
+        env: {
+          ...process.env,
+          NODE_ENV: "production",
+          NODE_PATH: join(process.cwd(), "node_modules"),
+        },
+      },
+    );
+    console.log("[migrate] Seed completed.\n");
+  } catch (err) {
+    console.warn("[migrate] WARN: Seed failed -- " + (err.message || err));
+  }
+} else {
+  console.log(
+    "\n[migrate] Step 9/8 - Automatic seed disabled. Run 'npm run db:seed' manually when needed.\n",
   );
 }
 
