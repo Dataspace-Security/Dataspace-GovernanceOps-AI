@@ -131,9 +131,23 @@ jobs:
     steps:
       - name: Wait for app health check
         env:
-          DEPLOY_APP_URL: ${{ secrets.DEPLOY_APP_URL }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          STAGING_DEPLOY_APP_URL: ${{ secrets.STAGING_DEPLOY_APP_URL }}
+          PROD_DEPLOY_APP_URL: ${{ secrets.PROD_DEPLOY_APP_URL }}
         run: |
-          test -n "$DEPLOY_APP_URL"
+          if [ "$BRANCH_NAME" = "staging" ]; then
+            DEPLOY_APP_URL="$STAGING_DEPLOY_APP_URL"
+          elif [ "$BRANCH_NAME" = "prod" ]; then
+            DEPLOY_APP_URL="$PROD_DEPLOY_APP_URL"
+          else
+            echo "No deploy target for branch ${BRANCH_NAME}"
+            exit 1
+          fi
+          if [ -z "$DEPLOY_APP_URL" ]; then
+            echo "DEPLOY_APP_URL is not configured for branch ${BRANCH_NAME}"
+            exit 1
+          fi
+          DEPLOY_APP_URL="${DEPLOY_APP_URL%/}"
           curl --fail-with-body \
             --retry 20 \
             --retry-delay 5 \
