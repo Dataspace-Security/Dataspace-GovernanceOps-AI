@@ -59,8 +59,9 @@ npm run db:seed      # load the course, glossary and demo users
 5. Run `npm run db:push` and `npm run db:seed` once against the production DB
    (locally with the prod `DATABASE_URL`, or via a one-off job).
 6. Configure the Coolify deploy webhook URL in `COOLIFY_WEBHOOK_URL` and an API token with deploy permission in `COOLIFY_TOKEN`.
-7. Set `DEPLOY_APP_URL` per GitHub environment so CI can poll `GET /api/health`
-   after deploy and fail fast if the app does not come up healthy.
+7. Set `DEPLOY_APP_URL` as a GitHub environment secret for each environment so
+   CI can poll `GET /api/health` after deploy and fail fast if the app does not
+   come up healthy.
 
 ## 6. Post-deploy checklist
 
