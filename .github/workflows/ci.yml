@@ -120,3 +120,23 @@ jobs:
             echo "No deploy target for branch ${BRANCH_NAME}"
             exit 1
           fi
+
+  verify-deploy:
+    name: Verify deploy
+    needs: [deploy]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/prod')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ github.ref == 'refs/heads/staging' && 'staging' || 'production' }}
+    steps:
+      - name: Wait for app health check
+        env:
+          DEPLOY_APP_URL: ${{ secrets.DEPLOY_APP_URL }}
+        run: |
+          test -n "$DEPLOY_APP_URL"
+          curl --fail-with-body \
+            --retry 20 \
+            --retry-delay 5 \
+            --retry-all-errors \
+            --silent --show-error \
+            "$DEPLOY_APP_URL/api/health"

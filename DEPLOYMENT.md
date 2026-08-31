@@ -59,6 +59,8 @@ npm run db:seed      # load the course, glossary and demo users
 5. Run `npm run db:push` and `npm run db:seed` once against the production DB
    (locally with the prod `DATABASE_URL`, or via a one-off job).
 6. Configure the Coolify deploy webhook URL in `COOLIFY_WEBHOOK_URL` and an API token with deploy permission in `COOLIFY_TOKEN`.
+7. Set `DEPLOY_APP_URL` per GitHub environment so CI can poll `GET /api/health`
+   after deploy and fail fast if the app does not come up healthy.
 
 ## 6. Post-deploy checklist
 
@@ -68,6 +70,7 @@ npm run db:seed      # load the course, glossary and demo users
 - [ ] Complete a module + pass the quiz → claim certificate → `/verify/[serial]`.
 - [ ] Admin can manage users, content, licenses, payments.
 - [ ] `/api/account/export` and account deletion work.
+- [ ] GitHub Actions post-deploy health check returns `200` on `/api/health`.
 
 > Security note: the in-memory rate limiter in `src/lib/rateLimit.ts` is
 > per-instance. For multi-instance/serverless deployments, back it with Redis
