@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [staging, prod]
+    branches: [main, staging]
   pull_request:
-    branches: [staging, prod]
+    branches: [main, staging]
   workflow_dispatch:
 
 permissions:
@@ -95,7 +95,7 @@ jobs:
   deploy:
     name: Deploy
     needs: [build]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/prod')
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: ${{ github.ref == 'refs/heads/staging' && 'staging' || 'production' }}
@@ -109,13 +109,13 @@ jobs:
           if [ "$BRANCH_NAME" = "staging" ]; then
             test -n "$COOLIFY_WEBHOOK_URL"
             test -n "$COOLIFY_TOKEN"
-            echo "Deploying staging branch via Coolify webhook..."
+            echo "Deploying staging branch..."
             curl --fail-with-body -X POST "$COOLIFY_WEBHOOK_URL" \
               -H "Authorization: Bearer $COOLIFY_TOKEN"
-          elif [ "$BRANCH_NAME" = "prod" ]; then
+          elif [ "$BRANCH_NAME" = "main" ]; then
             test -n "$COOLIFY_WEBHOOK_URL"
             test -n "$COOLIFY_TOKEN"
-            echo "Deploying prod branch via Coolify webhook..."
+            echo "Deploying main branch to production..."
             curl --fail-with-body -X POST "$COOLIFY_WEBHOOK_URL" \
               -H "Authorization: Bearer $COOLIFY_TOKEN"
           else
@@ -126,7 +126,7 @@ jobs:
   verify-deploy:
     name: Verify deploy
     needs: [deploy]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/prod')
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: ${{ github.ref == 'refs/heads/staging' && 'staging' || 'production' }}
@@ -139,7 +139,7 @@ jobs:
         run: |
           if [ "$BRANCH_NAME" = "staging" ]; then
             DEPLOY_APP_URL="$STAGING_DEPLOY_APP_URL"
-          elif [ "$BRANCH_NAME" = "prod" ]; then
+          elif [ "$BRANCH_NAME" = "main" ]; then
             DEPLOY_APP_URL="$PROD_DEPLOY_APP_URL"
           else
             echo "No deploy target for branch ${BRANCH_NAME}"
