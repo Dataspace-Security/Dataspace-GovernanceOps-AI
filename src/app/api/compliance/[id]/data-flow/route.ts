@@ -22,6 +22,11 @@ const storageSchema = z.object({
   name: z.string().min(1).max(160),
   location: z.string().max(120).optional(),
 });
+const linkSchema = z.object({
+  kind: z.literal("link"),
+  sourceId: z.string().min(1),
+  storageId: z.string().min(1),
+});
 
 export async function GET(
   _req: Request,
@@ -32,11 +37,19 @@ export async function GET(
   const { id } = await params;
   if (!(await owned(id, g.orgId)))
     return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const [sources, storage] = await Promise.all([
+
+  const [sources, storage, links] = await Promise.all([
     prisma.dataFlowSource.findMany({ where: { assessmentId: id } }),
     prisma.dataFlowStorage.findMany({ where: { assessmentId: id } }),
+    prisma.dataFlowLink.findMany({
+      where: {
+        source: { assessmentId: id },
+      },
+      include: { source: true, storage: true },
+    }),
   ]);
-  return NextResponse.json({ sources, storage });
+
+  return NextResponse.json({ sources, storage, links });
 }
 
 export async function POST(
@@ -78,6 +91,32 @@ export async function POST(
     });
     return NextResponse.json({ storage });
   }
+  if (body?.kind === "link") {
+    const p = linkSchema.safeParse(body);
+    if (!p.success)
+      return NextResponse.json({ error: "Invalid" }, { status: 422 });
+    // Verify both belong to this assessment
+    const [src, stg] = await Promise.all([
+      prisma.dataFlowSource.findFirst({
+        where: { id: p.data.sourceId, assessmentId: id },
+        select: { id: true },
+      }),
+      prisma.dataFlowStorage.findFirst({
+        where: { id: p.data.storageId, assessmentId: id },
+        select: { id: true },
+      }),
+    ]);
+    if (!src || !stg)
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+    const link = await prisma.dataFlowLink.create({
+      data: {
+        sourceId: p.data.sourceId,
+        storageId: p.data.storageId,
+      },
+    });
+    return NextResponse.json({ link });
+  }
   return NextResponse.json({ error: "Invalid kind" }, { status: 422 });
 }
 
@@ -96,12 +135,16 @@ export async function DELETE(
   if (!rowId)
     return NextResponse.json({ error: "rowId required" }, { status: 422 });
   if (kind === "source") {
-    await prisma.dataFlowSource.deleteMany({
-      where: { id: rowId, assessmentId: id },
+    await prisma.dataFlowSource.delete({
+      where: { id: rowId },
     });
   } else if (kind === "storage") {
-    await prisma.dataFlowStorage.deleteMany({
-      where: { id: rowId, assessmentId: id },
+    await prisma.dataFlowStorage.delete({
+      where: { id: rowId },
+    });
+  } else if (kind === "link") {
+    await prisma.dataFlowLink.delete({
+      where: { id: rowId },
     });
   } else {
     return NextResponse.json({ error: "Invalid kind" }, { status: 422 });

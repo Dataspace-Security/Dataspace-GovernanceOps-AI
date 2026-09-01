@@ -850,6 +850,7 @@ model DataFlowSource {
   type           String // website | app | crm | hrms | erp | email | call_center
   name           String
   dataCategories String[]
+  links          DataFlowLink[]
 
   @@index([assessmentId])
 }
@@ -861,8 +862,21 @@ model DataFlowStorage {
   type         String // aws | azure | gcp | on_prem
   name         String
   location     String?
+  links        DataFlowLink[]
 
   @@index([assessmentId])
+}
+
+model DataFlowLink {
+  id        String          @id @default(cuid())
+  sourceId  String
+  source    DataFlowSource  @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  storageId String
+  storage   DataFlowStorage @relation(fields: [storageId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, storageId])
+  @@index([sourceId])
+  @@index([storageId])
 }
 
 model DomainAssessment {

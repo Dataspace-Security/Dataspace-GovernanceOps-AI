@@ -514,117 +514,221 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
 }
 
 // ── Data flow ────────────────────────────────────────────────
+type Link = { id: string; sourceId: string; storageId: string };
+
 function DataFlow({ assessmentId }: { assessmentId: string }) {
   const [sources, setSources] = useState<Source[]>([]);
   const [storage, setStorage] = useState<Storage[]>([]);
+  const [links, setLinks] = useState<Link[]>([]);
   const [srcName, setSrcName] = useState("");
   const [srcType, setSrcType] = useState("website");
   const [stName, setStName] = useState("");
   const [stType, setStType] = useState("aws");
+  const [busy, setBusy] = useState(false);
 
   async function reload() {
-    const d = await fetch(`/api/compliance/${assessmentId}/data-flow`).then(
-      (r) => r.json(),
-    );
+    const d = await fetch(`/api/compliance/${assessmentId}/data-flow`, {
+      credentials: "include",
+    }).then((r) => r.json());
     setSources(d.sources ?? []);
     setStorage(d.storage ?? []);
+    setLinks(d.links ?? []);
   }
   useEffect(() => {
-    fetch(`/api/compliance/${assessmentId}/data-flow`)
-      .then((r) => r.json())
-      .then((d) => {
-        setSources(d.sources ?? []);
-        setStorage(d.storage ?? []);
-      })
-      .catch(() => {});
+    reload();
   }, [assessmentId]);
 
   async function addSource() {
     if (!srcName.trim()) return;
-    await fetch(`/api/compliance/${assessmentId}/data-flow`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        kind: "source",
-        type: srcType,
-        name: srcName,
-        dataCategories: [],
-      }),
-    });
-    setSrcName("");
-    await reload();
+    setBusy(true);
+    try {
+      await fetch(`/api/compliance/${assessmentId}/data-flow`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "content-type": "application/json",
+          ...csrfHeaders(),
+        },
+        body: JSON.stringify({
+          kind: "source",
+          type: srcType,
+          name: srcName,
+          dataCategories: [],
+        }),
+      });
+      setSrcName("");
+      await reload();
+    } finally {
+      setBusy(false);
+    }
   }
   async function addStorage() {
     if (!stName.trim()) return;
-    await fetch(`/api/compliance/${assessmentId}/data-flow`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ kind: "storage", type: stType, name: stName }),
-    });
-    setStName("");
-    await reload();
+    setBusy(true);
+    try {
+      await fetch(`/api/compliance/${assessmentId}/data-flow`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "content-type": "application/json",
+          ...csrfHeaders(),
+        },
+        body: JSON.stringify({ kind: "storage", type: stType, name: stName }),
+      });
+      setStName("");
+      await reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function toggleLink(sourceId: string, storageId: string) {
+    setBusy(true);
+    try {
+      const existing = links.find(
+        (l) => l.sourceId === sourceId && l.storageId === storageId,
+      );
+      if (existing) {
+        await fetch(
+          `/api/compliance/${assessmentId}/data-flow?kind=link&rowId=${existing.id}`,
+          {
+            method: "DELETE",
+            credentials: "include",
+            headers: csrfHeaders(),
+          },
+        );
+      } else {
+        await fetch(`/api/compliance/${assessmentId}/data-flow`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "content-type": "application/json",
+            ...csrfHeaders(),
+          },
+          body: JSON.stringify({ kind: "link", sourceId, storageId }),
+        });
+      }
+      await reload();
+    } finally {
+      setBusy(false);
+    }
   }
   async function del(kind: string, rowId: string) {
-    await fetch(
-      `/api/compliance/${assessmentId}/data-flow?kind=${kind}&rowId=${rowId}`,
-      { method: "DELETE" },
-    );
-    await reload();
+    setBusy(true);
+    try {
+      await fetch(
+        `/api/compliance/${assessmentId}/data-flow?kind=${kind}&rowId=${rowId}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+          headers: csrfHeaders(),
+        },
+      );
+      await reload();
+    } finally {
+      setBusy(false);
+    }
   }
+
+  // Derive which storages each source is linked to
+  const linkedStorageIds = (sourceId: string) =>
+    new Set(links.filter((l) => l.sourceId === sourceId).map((l) => l.storageId));
+  const linkedSourceIds = (storageId: string) =>
+    new Set(links.filter((l) => l.storageId === storageId).map((l) => l.sourceId));
 
   return (
     <div className="space-y-6">
       {/* Diagram */}
       <Card>
-        <p className="text-muted-foreground mb-3 text-xs font-bold tracking-wide uppercase">
-          Data flow
-        </p>
+        <div className="flex items-center justify-between">
+          <p className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
+            Data flow
+          </p>
+          <span className="text-muted-foreground text-xs">
+            {sources.length} source{sources.length !== 1 ? "s" : ""} ·{" "}
+            {storage.length} storage{storage.length !== 1 ? "s" : ""} ·{" "}
+            {links.length} link{links.length !== 1 ? "s" : ""}
+          </span>
+        </div>
         {sources.length === 0 && storage.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            Add sources and storage to see the flow.
+          <p className="text-muted-foreground mt-3 text-sm">
+            Add sources and storage, then link them to see the flow.
           </p>
         ) : (
-          <div className="overflow-x-auto py-2">
-            <div className="text-muted-foreground mb-2 flex justify-between text-xs font-bold uppercase">
-              <span>Sources</span>
-              <span>Storage</span>
-            </div>
-            <FlowDiagram sources={sources} storage={storage} />
+          <div className="mt-3 overflow-x-auto py-2">
+            <FlowDiagram
+              sources={sources}
+              storage={storage}
+              links={links}
+            />
           </div>
         )}
       </Card>
 
       <div className="grid gap-5 lg:grid-cols-2">
+        {/* Sources */}
         <Card padded={false} className="overflow-hidden">
           <div className="border-border border-b px-4 py-2 text-sm font-semibold">
             Sources
           </div>
-          <ul className="divide-border divide-y">
-            {sources.map((s) => (
-              <li
-                key={s.id}
-                className="flex items-center justify-between px-4 py-2 text-sm"
-              >
-                <span>
-                  {s.name}{" "}
-                  <span className="text-muted-foreground">· {s.type}</span>
-                </span>
-                <button
-                  onClick={() => del("source", s.id)}
-                  className="text-muted-foreground hover:text-danger"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
+          {sources.length === 0 ? (
+            <p className="text-muted-foreground px-4 py-4 text-xs">
+              No sources yet. Add one below.
+            </p>
+          ) : (
+            <ul className="divide-border divide-y">
+              {sources.map((s) => {
+                const linked = linkedStorageIds(s.id);
+                return (
+                  <li key={s.id} className="px-4 py-2.5 text-sm">
+                    <div className="flex items-center justify-between">
+                      <span>
+                        {s.name}{" "}
+                        <span className="text-muted-foreground">· {s.type}</span>
+                      </span>
+                      <button
+                        onClick={() => del("source", s.id)}
+                        disabled={busy}
+                        className="text-muted-foreground hover:text-danger disabled:opacity-50"
+                        aria-label="Delete source"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                    {storage.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {storage.map((st) => (
+                          <button
+                            key={st.id}
+                            onClick={() => toggleLink(s.id, st.id)}
+                            disabled={busy}
+                            className={cn(
+                              "rounded-full border px-2 py-0.5 text-xs transition",
+                              linked.has(st.id)
+                                ? "border-primary bg-primary/10 text-primary"
+                                : "border-border text-muted-foreground hover:border-primary/50",
+                            )}
+                            title={
+                              linked.has(st.id)
+                                ? `Unlink from ${st.name}`
+                                : `Link to ${st.name}`
+                            }
+                          >
+                            {st.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <div className="border-border flex items-end gap-2 border-t p-3">
             <select
               value={srcType}
               onChange={(e) => setSrcType(e.target.value)}
-              className="border-border bg-card rounded-btn h-9 border px-2 text-sm"
+              disabled={busy}
+              className="border-border bg-card rounded-btn h-9 border px-2 text-sm disabled:opacity-50"
             >
               {[
                 "website",
@@ -642,45 +746,80 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
               placeholder="Source name"
               value={srcName}
               onChange={(e) => setSrcName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && addSource()}
+              disabled={busy}
               className="w-36"
             />
-            <Button size="sm" onClick={addSource}>
+            <Button
+              size="sm"
+              onClick={addSource}
+              disabled={busy || !srcName.trim()}
+            >
               <Plus className="h-4 w-4" />
             </Button>
           </div>
         </Card>
 
+        {/* Storage */}
         <Card padded={false} className="overflow-hidden">
           <div className="border-border border-b px-4 py-2 text-sm font-semibold">
             Storage
           </div>
-          <ul className="divide-border divide-y">
-            {storage.map((s) => (
-              <li
-                key={s.id}
-                className="flex items-center justify-between px-4 py-2 text-sm"
-              >
-                <span>
-                  {s.name}{" "}
-                  <span className="text-muted-foreground">
-                    · {s.type}
-                    {s.location ? ` · ${s.location}` : ""}
-                  </span>
-                </span>
-                <button
-                  onClick={() => del("storage", s.id)}
-                  className="text-muted-foreground hover:text-danger"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
+          {storage.length === 0 ? (
+            <p className="text-muted-foreground px-4 py-4 text-xs">
+              No storage yet. Add one below.
+            </p>
+          ) : (
+            <ul className="divide-border divide-y">
+              {storage.map((s) => {
+                const linked = linkedSourceIds(s.id);
+                return (
+                  <li key={s.id} className="px-4 py-2.5 text-sm">
+                    <div className="flex items-center justify-between">
+                      <span>
+                        {s.name}{" "}
+                        <span className="text-muted-foreground">
+                          · {s.type}
+                          {s.location ? ` · ${s.location}` : ""}
+                        </span>
+                      </span>
+                      <button
+                        onClick={() => del("storage", s.id)}
+                        disabled={busy}
+                        className="text-muted-foreground hover:text-danger disabled:opacity-50"
+                        aria-label="Delete storage"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                    {sources.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {sources.map((src) => (
+                          <span
+                            key={src.id}
+                            className={cn(
+                              "rounded-full border px-2 py-0.5 text-xs",
+                              linked.has(src.id)
+                                ? "border-primary/30 bg-primary/5 text-primary/70"
+                                : "border-border/50 text-muted-foreground/50",
+                            )}
+                          >
+                            {src.name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <div className="border-border flex items-end gap-2 border-t p-3">
             <select
               value={stType}
               onChange={(e) => setStType(e.target.value)}
-              className="border-border bg-card rounded-btn h-9 border px-2 text-sm"
+              disabled={busy}
+              className="border-border bg-card rounded-btn h-9 border px-2 text-sm disabled:opacity-50"
             >
               {["aws", "azure", "gcp", "on_prem"].map((x) => (
                 <option key={x}>{x}</option>
@@ -690,9 +829,15 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
               placeholder="Storage name"
               value={stName}
               onChange={(e) => setStName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && addStorage()}
+              disabled={busy}
               className="w-36"
             />
-            <Button size="sm" onClick={addStorage}>
+            <Button
+              size="sm"
+              onClick={addStorage}
+              disabled={busy || !stName.trim()}
+            >
               <Plus className="h-4 w-4" />
             </Button>
           </div>
@@ -703,19 +848,40 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
 }
 
 // Hand-rolled SVG node/edge diagram (no charting library): source nodes (left)
-// flow into storage nodes (right) via bezier edges.
+// flow into linked storage nodes (right) via bezier edges.
 function FlowDiagram({
   sources,
   storage,
+  links,
 }: {
   sources: Source[];
   storage: Storage[];
+  links: Link[];
 }) {
   const NODE_W = 170;
   const NODE_H = 40;
   const GAP = 18;
   const PAD = 8;
   const W = 560;
+
+  // Build adjacency: sourceId -> storage indices
+  const srcIdx = (id: string) => sources.findIndex((s) => s.id === id);
+  const stoIdx = (id: string) => storage.findIndex((s) => s.id === id);
+
+  const linkedSrcs = new Set<number>();
+  const linkedStos = new Set<number>();
+  const adj = new Map<number, number[]>();
+
+  for (const l of links) {
+    const si = srcIdx(l.sourceId);
+    const ti = stoIdx(l.storageId);
+    if (si < 0 || ti < 0) continue;
+    linkedSrcs.add(si);
+    linkedStos.add(ti);
+    if (!adj.has(si)) adj.set(si, []);
+    adj.get(si)!.push(ti);
+  }
+
   const rows = Math.max(sources.length, storage.length, 1);
   const H = rows * (NODE_H + GAP) - GAP + PAD * 2;
   const leftX = PAD;
@@ -726,137 +892,171 @@ function FlowDiagram({
   };
 
   return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      className="w-full"
-      style={{ minWidth: 480 }}
-      role="img"
-      aria-label="Data flow diagram"
-    >
-      <defs>
-        <linearGradient id="srcGrad" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="var(--accent)" />
-          <stop offset="100%" stopColor="var(--accent-foreground)" />
-        </linearGradient>
-        <linearGradient id="stGrad" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="var(--primary)" />
-          <stop offset="100%" stopColor="var(--primary-foreground)" />
-        </linearGradient>
-      </defs>
-      {/* edges */}
-      <g className="text-border">
-        {sources.map((_, i) =>
-          storage.map((__, j) => {
-            const y1 = colY(i, sources.length) + NODE_H / 2;
-            const y2 = colY(j, storage.length) + NODE_H / 2;
+    <div>
+      {/* Legend */}
+      <div className="mb-2 flex items-center gap-4 text-xs">
+        <span className="flex items-center gap-1.5">
+          <span className="bg-primary/20 inline-block h-3 w-3 rounded-sm" />
+          Source
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="bg-accent/20 inline-block h-3 w-3 rounded-sm" />
+          Storage
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block h-0 w-4 border-t-2 border-current" />
+          Link
+        </span>
+      </div>
+      {sources.length > 0 && storage.length > 0 && adj.size === 0 ? (
+        <p className="text-muted-foreground py-4 text-center text-xs">
+          Click source tags in the lists below to connect them to storage.
+        </p>
+      ) : null}
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="w-full"
+        style={{ minWidth: 480 }}
+        role="img"
+        aria-label="Data flow diagram"
+      >
+        <defs>
+          <linearGradient id="srcGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="var(--accent)" />
+            <stop offset="100%" stopColor="var(--accent-foreground)" />
+          </linearGradient>
+          <linearGradient id="stGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="var(--primary)" />
+            <stop offset="100%" stopColor="var(--primary-foreground)" />
+          </linearGradient>
+          <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="var(--color-border)" />
+          </marker>
+        </defs>
+        {/* edges */}
+        {Array.from(adj.entries()).map(([si, targets]) =>
+          targets.map((ti) => {
+            const y1 = colY(si, sources.length) + NODE_H / 2;
+            const y2 = colY(ti, storage.length) + NODE_H / 2;
             const x1 = leftX + NODE_W;
             const x2 = rightX;
             const mx = (x1 + x2) / 2;
             return (
               <path
-                key={`${i}-${j}`}
+                key={`e-${si}-${ti}`}
                 d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`}
                 fill="none"
-                stroke="currentColor"
+                stroke="var(--color-border)"
                 strokeWidth={1.5}
+                markerEnd="url(#arrow)"
               />
             );
           }),
         )}
-      </g>
-      {/* source nodes */}
-      {sources.map((s, i) => {
-        const x = leftX;
-        const y = colY(i, sources.length);
-        return (
-          <g key={`s${i}`}>
-            <rect
-              x={x}
-              y={y}
-              width={NODE_W}
-              height={NODE_H}
-              rx={8}
-              style={{ fill: "var(--card)", stroke: "var(--border)" }}
-              strokeWidth={1}
-            />
-            <rect
-              x={x}
-              y={y}
-              width={4}
-              height={NODE_H}
-              rx={2}
-              fill="url(#srcGrad)"
-            />
-            <text
-              x={x + 12}
-              y={y + NODE_H / 2}
-              fontSize={10}
-              fontWeight={700}
-              fill="var(--accent)"
-              textAnchor="start"
-            >
-              {(SOURCE_LABEL[s.type] ?? s.type).toUpperCase()}
-            </text>
-            <text
-              x={x + 12}
-              y={y + NODE_H / 2 + 12}
-              fontSize={10}
-              fontWeight={500}
-              fill="var(--muted-foreground)"
-              textAnchor="start"
-            >
-              {truncate(s.name, 18)}
-            </text>
-          </g>
-        );
-      })}
-      {/* storage nodes */}
-      {storage.map((s, j) => {
-        const x = rightX;
-        const y = colY(j, storage.length);
-        return (
-          <g key={`t${j}`}>
-            <rect
-              x={x}
-              y={y}
-              width={NODE_W}
-              height={NODE_H}
-              rx={8}
-              style={{ fill: "var(--card)", stroke: "var(--border)" }}
-              strokeWidth={1}
-            />
-            <rect
-              x={x}
-              y={y}
-              width={4}
-              height={NODE_H}
-              rx={2}
-              fill="url(#stGrad)"
-            />
-            <text
-              x={x + 12}
-              y={y + NODE_H / 2}
-              fontSize={10}
-              fontWeight={700}
-              fill="var(--primary)"
-              textAnchor="start"
-            >
-              {(STORAGE_LABEL[s.type] ?? s.type).toUpperCase()}
-            </text>
-            <text
-              x={x + 12}
-              y={y + NODE_H / 2 + 12}
-              fontSize={10}
-              fontWeight={500}
-              fill="var(--muted-foreground)"
-              textAnchor="start"
-            >
-              {truncate(s.name, 18)}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+        {/* source nodes */}
+        {sources.map((s, i) => {
+          const x = leftX;
+          const y = colY(i, sources.length);
+          const isLinked = linkedSrcs.has(i);
+          return (
+            <g key={`s${s.id}`}>
+              <rect
+                x={x}
+                y={y}
+                width={NODE_W}
+                height={NODE_H}
+                rx={8}
+                style={{
+                  fill: isLinked ? "var(--card)" : "var(--muted)",
+                  stroke: "var(--border)",
+                  opacity: isLinked ? 1 : 0.45,
+                }}
+                strokeWidth={1}
+              />
+              <rect
+                x={x}
+                y={y}
+                width={4}
+                height={NODE_H}
+                rx={2}
+                fill="url(#srcGrad)"
+              />
+              <text
+                x={x + 12}
+                y={y + NODE_H / 2}
+                fontSize={10}
+                fontWeight={700}
+                fill="var(--accent)"
+                textAnchor="start"
+              >
+                {(SOURCE_LABEL[s.type] ?? s.type).toUpperCase()}
+              </text>
+              <text
+                x={x + 12}
+                y={y + NODE_H / 2 + 12}
+                fontSize={10}
+                fontWeight={500}
+                fill="var(--muted-foreground)"
+                textAnchor="start"
+              >
+                {truncate(s.name, 18)}
+              </text>
+            </g>
+          );
+        })}
+        {/* storage nodes */}
+        {storage.map((s, j) => {
+          const x = rightX;
+          const y = colY(j, storage.length);
+          const isLinked = linkedStos.has(j);
+          return (
+            <g key={`t${s.id}`}>
+              <rect
+                x={x}
+                y={y}
+                width={NODE_W}
+                height={NODE_H}
+                rx={8}
+                style={{
+                  fill: isLinked ? "var(--card)" : "var(--muted)",
+                  stroke: "var(--border)",
+                  opacity: isLinked ? 1 : 0.45,
+                }}
+                strokeWidth={1}
+              />
+              <rect
+                x={x}
+                y={y}
+                width={4}
+                height={NODE_H}
+                rx={2}
+                fill="url(#stGrad)"
+              />
+              <text
+                x={x + 12}
+                y={y + NODE_H / 2}
+                fontSize={10}
+                fontWeight={700}
+                fill="var(--primary)"
+                textAnchor="start"
+              >
+                {(STORAGE_LABEL[s.type] ?? s.type).toUpperCase()}
+              </text>
+              <text
+                x={x + 12}
+                y={y + NODE_H / 2 + 12}
+                fontSize={10}
+                fontWeight={500}
+                fill="var(--muted-foreground)"
+                textAnchor="start"
+              >
+                {truncate(s.name, 18)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }
 
