@@ -3,7 +3,6 @@
 import { useTranslations } from "next-intl";
 import { AlertTriangle, RefreshCw, Home } from "lucide-react";
 import { Button } from "@/components/ui";
-import { Link } from "@/i18n/navigation";
 
 export default function ErrorPage({
   error,

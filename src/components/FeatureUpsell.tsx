@@ -38,7 +38,7 @@ export function FeatureUpsell({
         {isAdmin ? (
           <>
             <p className="text-muted-foreground mt-2 text-sm">
-              Upgrade your organisation's plan to unlock this module.
+              Upgrade your organisation&#39;s plan to unlock this module.
             </p>
             <Button href="/billing" className="mt-6">
               Upgrade plan <ArrowRight className="h-4 w-4" />

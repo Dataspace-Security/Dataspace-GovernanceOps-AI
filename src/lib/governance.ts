@@ -132,8 +132,8 @@ export function riskOf(input: RiskInput): {
 export function buildHeatMap(inputs: RiskInput[]): Record<string, string[]> {
   const grid: Record<string, string[]> = {};
   for (const i of inputs) {
-    const lk = (i as any)._likelihood ?? riskOf(i).likelihood;
-    const im = (i as any)._impact ?? riskOf(i).impact;
+    const lk = i._likelihood ?? riskOf(i).likelihood;
+    const im = i._impact ?? riskOf(i).impact;
     const key = `${lk}:${im}`;
     (grid[key] ??= []).push(i.controlTitle);
   }
