@@ -1,5 +1,3 @@
-"use client";
-
 import { notFound } from "next/navigation";
 import { Section } from "@/components/ui";
 import { ConsentEmbed } from "./ConsentEmbed";
