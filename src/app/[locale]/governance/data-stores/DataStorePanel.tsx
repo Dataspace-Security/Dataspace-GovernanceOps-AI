@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import toast from "react-hot-toast";
-import { Database, Globe, Lock, Plus, Trash2 } from "lucide-react";
+import { Database, Globe, Lock, Plus, Pencil, Trash2 } from "lucide-react";
 import { Card, Button, Input, StatusChip } from "@/components/ui";
 import { csrfHeaders } from "@/lib/csrf";
 
@@ -64,6 +64,7 @@ export function DataStorePanel({ stores }: { stores: Store[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<typeof EMPTY>({ ...EMPTY });
 
   async function create() {
@@ -94,6 +95,7 @@ export function DataStorePanel({ stores }: { stores: Store[] }) {
       toast.success("Data store added");
       setForm({ ...EMPTY });
       setOpen(false);
+      setEditingId(null);
       router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed");
@@ -102,11 +104,72 @@ export function DataStorePanel({ stores }: { stores: Store[] }) {
     }
   }
 
+  function startEdit(s: Store) {
+    setEditingId(s.id);
+    setForm({
+      name: s.name,
+      type: s.type,
+      region: s.region ?? "",
+      environment: s.environment,
+      encryptionAtRest: s.encryptionAtRest,
+      retentionDays: s.retentionDays != null ? String(s.retentionDays) : "",
+      categories: s.categories.join(", "),
+      sensitive: s.sensitive,
+      childrensData: s.childrensData,
+    });
+    setOpen(true);
+  }
+
+  async function update() {
+    if (!editingId || !form.name.trim()) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/data-stores?id=${editingId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          name: form.name,
+          type: form.type,
+          region: form.region || undefined,
+          environment: form.environment,
+          encryptionAtRest: form.encryptionAtRest,
+          retentionDays: form.retentionDays ? Number(form.retentionDays) : null,
+          categories: form.categories
+            .split(",")
+            .map((c) => c.trim())
+            .filter(Boolean),
+          sensitive: form.sensitive,
+          childrensData: form.childrensData,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed");
+      toast.success("Data store updated");
+      setForm({ ...EMPTY });
+      setOpen(false);
+      setEditingId(null);
+      router.refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function closeForm() {
+    setOpen(false);
+    setForm({ ...EMPTY });
+    setEditingId(null);
+  }
+
   async function remove(id: string) {
     setBusy(true);
     try {
       const res = await fetch(`/api/data-stores?id=${id}`, {
         method: "DELETE",
+        credentials: "include",
+        headers: { ...csrfHeaders() },
       });
       if (!res.ok) throw new Error("Failed");
       toast.success("Removed");
@@ -144,13 +207,25 @@ export function DataStorePanel({ stores }: { stores: Store[] }) {
 
       <div className="mt-6 flex items-center justify-between">
         <h2 className="text-lg font-bold">Register</h2>
-        <Button onClick={() => setOpen((o) => !o)} disabled={busy}>
-          <Plus className="h-4 w-4" /> Add data store
+        <Button
+          onClick={() => (editingId ? closeForm() : setOpen((o) => !o))}
+          disabled={busy}
+        >
+          {editingId ? (
+            "Cancel"
+          ) : (
+            <>
+              <Plus className="h-4 w-4" /> Add data store
+            </>
+          )}
         </Button>
       </div>
 
       {open && (
         <Card className="mt-3 flex flex-col gap-3">
+          <p className="text-muted-foreground text-xs">
+            {editingId ? "Editing data store" : "Add a new data store"}
+          </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Name">
               <Input
@@ -245,8 +320,11 @@ export function DataStorePanel({ stores }: { stores: Store[] }) {
             </label>
           </div>
           <div>
-            <Button onClick={create} disabled={busy || !form.name.trim()}>
-              Save data store
+            <Button
+              onClick={editingId ? update : create}
+              disabled={busy || !form.name.trim()}
+            >
+              {editingId ? "Update" : "Save data store"}
             </Button>
           </div>
         </Card>
@@ -308,6 +386,15 @@ export function DataStorePanel({ stores }: { stores: Store[] }) {
                 <StatusChip tone={BAND_TONE[s.band]}>
                   {s.band} · {s.risk}
                 </StatusChip>
+                <button
+                  type="button"
+                  onClick={() => startEdit(s)}
+                  disabled={busy}
+                  className="text-text-tertiary hover:text-primary"
+                  aria-label="Edit"
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
                 <button
                   type="button"
                   onClick={() => remove(s.id)}

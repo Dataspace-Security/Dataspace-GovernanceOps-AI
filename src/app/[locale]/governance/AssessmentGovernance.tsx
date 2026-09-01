@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import toast from "react-hot-toast";
 import {
   Table2,
@@ -9,6 +9,7 @@ import {
   TrendingUp,
   Grid3x3,
   Plus,
+  Pencil,
   Trash2,
   Sparkles,
 } from "lucide-react";
@@ -16,35 +17,6 @@ import { Badge, Button, Card, Input, inputClass } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { csrfHeaders } from "@/lib/csrf";
 import { DOMAINS } from "@/content/domains";
-
-/** Single-line-looking textarea that grows with wrapped content (matches table cells). */
-function GrowingField({
-  value,
-  onChange,
-  placeholder,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder: string;
-}) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
-  return (
-    <textarea
-      ref={ref}
-      placeholder={placeholder}
-      value={value}
-      rows={1}
-      onChange={(e) => onChange(e.target.value)}
-      className={cn(inputClass, "min-h-10 resize-none overflow-hidden")}
-    />
-  );
-}
 
 type RiskRating = "high" | "med" | "low";
 type HeatCell = {
@@ -174,11 +146,15 @@ export function AssessmentGovernance({
 function Ropa({ assessmentId }: { assessmentId: string }) {
   const [rows, setRows] = useState<RopaEntry[]>([]);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [dept, setDept] = useState("");
   const [cats, setCats] = useState("");
   const [purpose, setPurpose] = useState("");
   const [legalBasis, setLegalBasis] = useState("");
   const [retention, setRetention] = useState("");
+  const titleId = useId();
 
   useEffect(() => {
     fetch(`/api/compliance/${assessmentId}/ropa`)
@@ -187,12 +163,38 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
       .catch(() => {});
   }, [assessmentId]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving) closeModal();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, saving]);
+
+  function resetForm() {
+    setDept("");
+    setCats("");
+    setPurpose("");
+    setLegalBasis("");
+    setRetention("");
+    setEditingId(null);
+  }
+
+  function closeModal() {
+    if (saving) return;
+    setOpen(false);
+    resetForm();
+    setEditingId(null);
+  }
+
   async function reload() {
     const d = await fetch(`/api/compliance/${assessmentId}/ropa`).then((r) =>
       r.json(),
     );
     setRows(d.entries ?? []);
   }
+
   async function generate() {
     setBusy(true);
     try {
@@ -209,30 +211,42 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
       setBusy(false);
     }
   }
-  async function addRow() {
-    if (!dept.trim()) return;
-    await fetch(`/api/compliance/${assessmentId}/ropa`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        department: dept,
-        dataCategories: cats
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-        purpose: purpose.trim() || "—",
-        legalBasis: legalBasis.trim() || null,
-        retention: retention.trim() || null,
-      }),
-    });
-    setDept("");
-    setCats("");
-    setPurpose("");
-    setLegalBasis("");
-    setRetention("");
-    await reload();
+
+  async function saveRow() {
+    if (!dept.trim()) {
+      toast.error("Department is required");
+      return;
+    }
+    setSaving(true);
+    try {
+      const r = await fetch(`/api/compliance/${assessmentId}/ropa`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          department: dept.trim(),
+          dataCategories: cats
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          purpose: purpose.trim() || "—",
+          legalBasis: legalBasis.trim() || null,
+          retention: retention.trim() || null,
+        }),
+      });
+      if (!r.ok) {
+        toast.error("Could not add row");
+        return;
+      }
+      toast.success("Row added");
+      setOpen(false);
+      resetForm();
+      await reload();
+    } finally {
+      setSaving(false);
+    }
   }
+
   async function del(id: string) {
     setRows((r) => r.filter((x) => x.id !== id));
     await fetch(`/api/compliance/${assessmentId}/ropa?entryId=${id}`, {
@@ -241,21 +255,74 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
     });
   }
 
+  function startEdit(r: RopaEntry) {
+    setEditingId(r.id);
+    setDept(r.department);
+    setCats(r.dataCategories.join(", "));
+    setPurpose(r.purpose ?? "");
+    setLegalBasis(r.legalBasis ?? "");
+    setRetention(r.retention ?? "");
+    setOpen(true);
+  }
+
+  async function saveEdit() {
+    if (!editingId || !dept.trim()) {
+      toast.error("Department is required");
+      return;
+    }
+    setSaving(true);
+    try {
+      const r = await fetch(`/api/compliance/${assessmentId}/ropa`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          entryId: editingId,
+          department: dept.trim(),
+          dataCategories: cats
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          purpose: purpose.trim() || "—",
+          legalBasis: legalBasis.trim() || null,
+          retention: retention.trim() || null,
+        }),
+      });
+      if (!r.ok) {
+        toast.error("Could not update row");
+        return;
+      }
+      toast.success("Row updated");
+      setOpen(false);
+      resetForm();
+      setEditingId(null);
+      await reload();
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div>
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <p className="text-muted-foreground text-sm">
           Record of Processing Activities. Export via the assessment reports.
         </p>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={generate}
-          disabled={busy}
-        >
-          <Sparkles className="h-4 w-4" /> Generate from scope
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={generate}
+            disabled={busy}
+          >
+            <Sparkles className="h-4 w-4" /> Generate from scope
+          </Button>
+          <Button size="sm" onClick={() => setOpen(true)}>
+            <Plus className="h-4 w-4" /> Add row
+          </Button>
+        </div>
       </div>
+
       <Card padded={false} className="overflow-x-auto">
         <table className="w-full table-fixed text-sm">
           <thead className="text-muted-foreground bg-surface-muted text-left text-xs uppercase">
@@ -287,12 +354,24 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
                   {r.retention ?? "—"}
                 </td>
                 <td className="px-4 py-2.5 text-right">
-                  <button
-                    onClick={() => del(r.id)}
-                    className="text-muted-foreground hover:text-danger"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(r)}
+                      className="text-muted-foreground hover:text-primary"
+                      aria-label="Edit row"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => del(r.id)}
+                      className="text-muted-foreground hover:text-danger"
+                      aria-label="Delete row"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -300,61 +379,116 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
               <tr>
                 <td
                   colSpan={6}
-                  className="text-muted-foreground px-4 py-4 text-sm"
+                  className="text-muted-foreground px-4 py-8 text-center text-sm"
                 >
                   No RoPA rows. Generate from scope or add one.
                 </td>
               </tr>
             )}
-            <tr className="border-border border-t align-top">
-              <td className="px-2 py-2">
-                <GrowingField
-                  placeholder="Categories (comma-sep)"
-                  value={cats}
-                  onChange={setCats}
-                />
-              </td>
-              <td className="px-4 py-2">
-                <GrowingField
-                  placeholder="Department"
-                  value={dept}
-                  onChange={setDept}
-                />
-              </td>
-              <td className="px-2 py-2">
-                <GrowingField
-                  placeholder="Purpose"
-                  value={purpose}
-                  onChange={setPurpose}
-                />
-              </td>
-              <td className="px-2 py-2">
-                <GrowingField
-                  placeholder="Legal basis"
-                  value={legalBasis}
-                  onChange={setLegalBasis}
-                />
-              </td>
-              <td className="px-2 py-2">
-                <GrowingField
-                  placeholder="Retention"
-                  value={retention}
-                  onChange={setRetention}
-                />
-              </td>
-              <td className="px-2 py-2 text-right align-bottom">
-                <Button
-                  size="sm"
-                  onClick={addRow}
-                  className="whitespace-nowrap"
-                >
-                  <Plus className="h-4 w-4" /> Add
-                </Button>
-              </td>
-            </tr>
           </tbody>
         </table>
       </Card>
+
+      {open && (
+        <div
+          className="animate-in fade-in fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm duration-200"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) closeModal();
+          }}
+        >
+          <div className="border-border bg-card shadow-lift w-full max-w-lg space-y-4 rounded-xl border p-6">
+            <div>
+              <h2 id={titleId} className="text-base font-bold tracking-tight">
+                {editingId
+                  ? "Edit processing activity"
+                  : "Add processing activity"}
+              </h2>
+              <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+                {editingId
+                  ? "Update the department, categories, purpose, legal basis, or retention."
+                  : "Capture a department’s processing purpose, legal basis, and retention for the RoPA."}
+              </p>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1.5 sm:col-span-2">
+                <span className="text-foreground text-xs font-semibold">
+                  Department <span className="text-danger">*</span>
+                </span>
+                <Input
+                  placeholder="e.g. Marketing"
+                  value={dept}
+                  onChange={(e) => setDept(e.target.value)}
+                  autoFocus
+                />
+              </label>
+              <label className="space-y-1.5 sm:col-span-2">
+                <span className="text-foreground text-xs font-semibold">
+                  Categories
+                </span>
+                <Input
+                  placeholder="Comma-separated, e.g. Name, Email, Phone"
+                  value={cats}
+                  onChange={(e) => setCats(e.target.value)}
+                />
+              </label>
+              <label className="space-y-1.5 sm:col-span-2">
+                <span className="text-foreground text-xs font-semibold">
+                  Purpose
+                </span>
+                <textarea
+                  placeholder="Why is this data processed?"
+                  value={purpose}
+                  rows={3}
+                  onChange={(e) => setPurpose(e.target.value)}
+                  className={cn(inputClass, "resize-y")}
+                />
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-foreground text-xs font-semibold">
+                  Legal basis
+                </span>
+                <Input
+                  placeholder="Consent / Legitimate use"
+                  value={legalBasis}
+                  onChange={(e) => setLegalBasis(e.target.value)}
+                />
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-foreground text-xs font-semibold">
+                  Retention
+                </span>
+                <Input
+                  placeholder="e.g. 3 years"
+                  value={retention}
+                  onChange={(e) => setRetention(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={closeModal}
+                disabled={saving}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={editingId ? saveEdit : saveRow}
+                disabled={saving}
+              >
+                {saving ? "Saving…" : editingId ? "Update" : "Save"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

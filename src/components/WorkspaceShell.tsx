@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSession, signOut } from "next-auth/react";
 import {
@@ -17,6 +17,7 @@ import {
   Menu,
   X,
   ChevronDown,
+  ChevronRight,
   User,
   LogOut,
   ShieldCheck,
@@ -27,14 +28,16 @@ import {
   AlertTriangle,
   ChevronsLeft,
   ChevronsRight,
-  Building2,
   Layers,
   Award,
   GraduationCap,
   FolderArchive,
+  Lock,
+  LineChart,
 } from "lucide-react";
 import { Link, usePathname } from "@/i18n/navigation";
 import { cn, hasRole, homePathForRole } from "@/lib/utils";
+import { frameworkWorkspacePath } from "@/lib/framework-catalog";
 import { NotificationBell } from "./NotificationBell";
 import { ISO_HUBS, hubMatchPaths } from "./iso-hubs";
 import { BrandLogo } from "./BrandLogo";
@@ -61,6 +64,8 @@ type NavItem = {
    * paths share the /governance prefix and need longest-match resolution). */
   active?: boolean;
 };
+
+type FwKey = "dpdp" | "sebi_cscrf" | "iso_27001";
 
 const ISO_HUB_ICON: Record<
   string,
@@ -100,7 +105,34 @@ const DPDP_HUB_ICON: Record<
   board: Presentation,
 };
 
-type NavGroup = { label?: string; items: NavItem[] };
+const FW_ICON: Record<FwKey, React.ComponentType<{ className?: string }>> = {
+  dpdp: Lock,
+  sebi_cscrf: LineChart,
+  iso_27001: ShieldCheck,
+};
+
+const FW_ORDER: FwKey[] = ["dpdp", "sebi_cscrf", "iso_27001"];
+const SIDEBAR_FW_KEY = "sidebarFwOpen";
+
+function pathInFramework(pathname: string): FwKey | null {
+  if (pathname === "/sebi" || pathname.startsWith("/sebi/")) return "sebi_cscrf";
+  if (pathname === "/iso" || pathname.startsWith("/iso/")) return "iso_27001";
+  // DPDP / core GRC workspace routes (not launcher / platform).
+  const platform = [
+    "/admin",
+    "/billing",
+    "/consultant",
+    "/auditor",
+    "/account",
+    "/group",
+    "/frameworks",
+  ];
+  if (platform.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
+    return null;
+  }
+  // Everything else in the workspace chrome is DPDP-core when entitled.
+  return "dpdp";
+}
 
 export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations("Nav");
@@ -122,12 +154,46 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const [menu, setMenu] = useState(false);
   // Desktop sidebar collapse (hide nav), persisted across reloads.
   const [collapsed, setCollapsed] = useState(false);
+  // Active/owned frameworks for the accordion (defaults to DPDP until fetch).
+  const [entitled, setEntitled] = useState<FwKey[]>(["dpdp"]);
+  // Which framework accordion is expanded — one at a time. Survives Billing/Admin.
+  const [openFw, setOpenFw] = useState<FwKey | null>(null);
+
   useEffect(() => {
-    // Hydrate the persisted preference on mount (kept in an effect so SSR
-    // renders the expanded default and avoids a hydration mismatch).
+    // Hydrate persisted prefs on mount (effect avoids SSR hydration mismatch).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCollapsed(window.localStorage.getItem("sidebarCollapsed") === "1");
+    const saved = window.localStorage.getItem(SIDEBAR_FW_KEY);
+    if (saved === "dpdp" || saved === "sebi_cscrf" || saved === "iso_27001") {
+      setOpenFw(saved);
+    }
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/frameworks/entitled", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { frameworks?: string[] } | null) => {
+        if (cancelled || !d?.frameworks) return;
+        const keys = FW_ORDER.filter((k) => d.frameworks!.includes(k));
+        if (keys.length) setEntitled(keys);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // When navigating into a framework workspace, open that accordion.
+  useEffect(() => {
+    const fromPath = pathInFramework(pathname);
+    if (!fromPath) return;
+    setOpenFw(fromPath);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(SIDEBAR_FW_KEY, fromPath);
+    }
+  }, [pathname]);
+
   const toggleCollapsed = () =>
     setCollapsed((v) => {
       const next = !v;
@@ -137,15 +203,21 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       return next;
     });
 
-  // Which framework's workspace are we in? The sidebar's primary section
-  // changes to match — SEBI routes show the SEBI nav, everything else shows the
-  // DPDP / core GRC nav. The launcher (/frameworks) shows no framework section.
+  const toggleFw = (key: FwKey) => {
+    setOpenFw((cur) => {
+      const next = cur === key ? null : key;
+      if (typeof window !== "undefined") {
+        if (next) window.localStorage.setItem(SIDEBAR_FW_KEY, next);
+        else window.localStorage.removeItem(SIDEBAR_FW_KEY);
+      }
+      return next;
+    });
+  };
+
   const inSebi = pathname === "/sebi" || pathname.startsWith("/sebi/");
   const inIso = pathname === "/iso" || pathname.startsWith("/iso/");
   const inLauncher =
     pathname === "/frameworks" || pathname.startsWith("/frameworks/");
-  // Platform-wide routes (framework-agnostic) — show only the Frameworks +
-  // Platform sections, not a framework's workspace nav.
   const inPlatform = [
     "/admin",
     "/billing",
@@ -154,9 +226,11 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     "/account",
     "/group",
   ].some((p) => pathname === p || pathname.startsWith(p + "/"));
-  const showFrameworkGroup =
-    !inLauncher && !inPlatform && !isPureConsultant && !isAuditor;
-  // Active workspace context, shown in the top bar.
+
+  // Keep framework accordion visible on Billing / Admin / launcher — only hide
+  // for auditors and pure consultants who have no own-org workspaces.
+  const showFrameworkAccordions = !isPureConsultant && !isAuditor;
+
   const workspaceLabel = isAuditor
     ? t("auditorPortal")
     : inLauncher
@@ -169,12 +243,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             ? t("platform")
             : t("dpdpWorkspace");
 
-  // DPDP / core GRC workspace — concise hubs (see workspace-hubs.ts). Governance
-  // and Audit & Trust carry a <WorkspaceHubTabs/> bar; Approvals + Board are
-  // admin-only.
-  // Longest-prefix active hub for the DPDP set — several hubs share the
-  // "/governance" prefix (Governance/Records/Audit), so a plain startsWith would
-  // light up more than one. hubForPath resolves to the single owning hub.
   const dpdpActiveKey = hubForPath(DPDP_HUBS, pathname)?.key ?? null;
   const dpdpItems: NavItem[] = DPDP_HUBS.map((h) => ({
     href: h.href,
@@ -184,8 +252,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     active: h.key === dpdpActiveKey,
   }));
 
-  // SEBI CSCRF workspace — 17 pages collapsed into 5 hubs (see workspace-hubs.ts).
-  // Each hub's sub-pages are reached via the <WorkspaceHubTabs/> bar.
   const sebiItems: NavItem[] = SEBI_HUBS.map((h) => ({
     href: h.href,
     label: t(h.labelKey),
@@ -195,8 +261,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     match: h.exact ? undefined : wsHubMatchPaths(h),
   }));
 
-  // ISO/IEC 27001:2022 workspace — collapsed into 7 hubs (see iso-hubs.ts).
-  // Each hub's sub-pages are reached via the <IsoHubTabs/> bar (iso/layout.tsx).
   const isoItems: NavItem[] = ISO_HUBS.map((h) => ({
     href: h.href,
     label: t(h.labelKey),
@@ -206,7 +270,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     match: h.exact ? undefined : hubMatchPaths(h),
   }));
 
-  // Platform-wide (framework-agnostic) — shown in every workspace, role-gated.
   const platformItems: NavItem[] = [
     {
       href: "/consultant",
@@ -214,15 +277,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       icon: Users,
       show: isConsultant,
     },
-    // Option B — multi-entity Group oversight. Hidden: Enterprise-only feature,
-    // page shows upsell gate. Uncomment when group oversight is ready.
-    // { href: "/group", label: t("group"), icon: Building2, show: isAdmin },
     { href: "/billing", label: t("billing"), icon: CreditCard, show: isAdmin },
     { href: "/admin", label: t("admin"), icon: Settings, show: isAdmin },
-  ];
+  ].filter((i) => i.show);
 
-  // External auditors get a single read-only portal entry — the per-framework
-  // links live on the /auditor home page (which knows their AuditorScope rows).
   const auditorItems: NavItem[] = [
     {
       href: "/auditor",
@@ -232,35 +290,40 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     },
   ];
 
-  const rawGroups: (NavGroup | null)[] = isAuditor
-    ? [{ label: t("auditorPortal"), items: auditorItems }]
-    : [
-        {
-          items: [
-            {
-              href: "/frameworks",
-              label: t("frameworks"),
-              icon: LayoutGrid,
-              show: !isPureConsultant,
-            },
-          ],
-        },
-        showFrameworkGroup
-          ? {
-              label: inSebi
-                ? t("sebiCscrf")
-                : inIso
-                  ? t("isoWorkspace")
-                  : t("dpdpWorkspace"),
-              items: inSebi ? sebiItems : inIso ? isoItems : dpdpItems,
-            }
-          : null,
-        { label: t("platform"), items: platformItems },
-      ];
-  const groups: NavGroup[] = rawGroups
-    .filter((g): g is NavGroup => g !== null)
-    .map((g) => ({ ...g, items: g.items.filter((i) => i.show) }))
-    .filter((g) => g.items.length > 0);
+  const fwSections = useMemo(() => {
+    const all: {
+      key: FwKey;
+      label: string;
+      icon: React.ComponentType<{ className?: string }>;
+      root: string;
+      items: NavItem[];
+    }[] = [
+      {
+        key: "dpdp",
+        label: t("dpdpWorkspace"),
+        icon: FW_ICON.dpdp,
+        root: frameworkWorkspacePath("dpdp"),
+        items: dpdpItems.filter((i) => i.show),
+      },
+      {
+        key: "sebi_cscrf",
+        label: t("sebiCscrf"),
+        icon: FW_ICON.sebi_cscrf,
+        root: frameworkWorkspacePath("sebi_cscrf"),
+        items: sebiItems.filter((i) => i.show),
+      },
+      {
+        key: "iso_27001",
+        label: t("isoWorkspace"),
+        icon: FW_ICON.iso_27001,
+        root: frameworkWorkspacePath("iso_27001"),
+        items: isoItems.filter((i) => i.show),
+      },
+    ];
+    return all.filter((s) => entitled.includes(s.key));
+    // Items arrays are rebuilt each render from stable hub defs + role flags.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entitled, isAdmin, t, dpdpActiveKey]);
 
   const isActive = (item: NavItem) => {
     if (item.active !== undefined) return item.active;
@@ -279,51 +342,160 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const { isTrialing, daysRemaining, expired, endsAt, planKey, planPurchased } =
     useTrialInfo();
 
-  // `iconOnly` collapses the desktop nav to an icon rail (mobile drawer always
-  // shows full labels).
-  const renderNav = (iconOnly: boolean) => (
-    <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-2 py-4">
-      {groups.map((group, gi) => (
-        <div
-          key={group.label ?? `group-${gi}`}
-          className="flex flex-col gap-0.5"
-        >
-          {group.label && !iconOnly && (
-            <p className="text-muted-foreground mb-1 px-3 text-[10px] font-semibold tracking-wider uppercase">
-              {group.label}
-            </p>
+  const linkCls = (active: boolean, iconOnly: boolean) =>
+    cn(
+      "flex items-center rounded-lg text-[13px] transition",
+      iconOnly ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2",
+      active
+        ? "bg-sidebar-active text-foreground font-semibold"
+        : "text-foreground/80 hover:bg-surface-muted font-medium",
+    );
+
+  const renderItem = (item: NavItem, iconOnly: boolean, indent = false) => {
+    const active = isActive(item);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={() => setDrawer(false)}
+        aria-current={active ? "page" : undefined}
+        title={iconOnly ? item.label : undefined}
+        className={cn(linkCls(active, iconOnly), indent && !iconOnly && "pl-9")}
+      >
+        <item.icon
+          className={cn(
+            "h-4 w-4 shrink-0",
+            active ? "text-primary" : "text-muted-foreground",
           )}
-          {group.items.map((item) => {
-            const active = isActive(item);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setDrawer(false)}
-                aria-current={active ? "page" : undefined}
-                title={iconOnly ? item.label : undefined}
-                className={cn(
-                  "flex items-center rounded-lg text-[13px] transition",
-                  iconOnly ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2",
-                  active
-                    ? "bg-sidebar-active text-foreground font-semibold"
-                    : "text-foreground/80 hover:bg-surface-muted font-medium",
-                )}
-              >
-                <item.icon
-                  className={cn(
-                    "h-4 w-4 shrink-0",
-                    active ? "text-primary" : "text-muted-foreground",
-                  )}
-                />
-                {!iconOnly && item.label}
-              </Link>
-            );
-          })}
+        />
+        {!iconOnly && item.label}
+      </Link>
+    );
+  };
+
+  const renderNav = (iconOnly: boolean) => {
+    if (isAuditor) {
+      return (
+        <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-2 py-4">
+          <div className="flex flex-col gap-0.5">
+            {auditorItems.filter((i) => i.show).map((i) => renderItem(i, iconOnly))}
+          </div>
+        </nav>
+      );
+    }
+
+    return (
+      <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-2 py-4">
+        {/* Frameworks launcher */}
+        <div className="flex flex-col gap-0.5">
+          {renderItem(
+            {
+              href: "/frameworks",
+              label: t("frameworks"),
+              icon: LayoutGrid,
+              show: !isPureConsultant,
+              exact: true,
+            },
+            iconOnly,
+          )}
         </div>
-      ))}
-    </nav>
-  );
+
+        {/* Active framework accordions — stay visible on Billing / Admin */}
+        {showFrameworkAccordions && fwSections.length > 0 && (
+          <div className="flex flex-col gap-0.5">
+            {!iconOnly && (
+              <p className="text-muted-foreground mb-1 px-3 text-[10px] font-semibold tracking-wider uppercase">
+                {t.has("workspaces") ? t("workspaces") : "Workspaces"}
+              </p>
+            )}
+            {fwSections.map((fw) => {
+              const expanded = openFw === fw.key;
+              const inThis =
+                pathInFramework(pathname) === fw.key ||
+                (fw.key === "dpdp" &&
+                  !inSebi &&
+                  !inIso &&
+                  !inLauncher &&
+                  !inPlatform);
+              const FwIcon = fw.icon;
+
+              if (iconOnly) {
+                return (
+                  <Link
+                    key={fw.key}
+                    href={fw.root}
+                    title={fw.label}
+                    onClick={() => {
+                      setOpenFw(fw.key);
+                      if (typeof window !== "undefined") {
+                        window.localStorage.setItem(SIDEBAR_FW_KEY, fw.key);
+                      }
+                      setDrawer(false);
+                    }}
+                    className={linkCls(inThis || expanded, true)}
+                  >
+                    <FwIcon
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        inThis || expanded
+                          ? "text-primary"
+                          : "text-muted-foreground",
+                      )}
+                    />
+                  </Link>
+                );
+              }
+
+              return (
+                <div key={fw.key} className="flex flex-col gap-0.5">
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    onClick={() => toggleFw(fw.key)}
+                    className={cn(
+                      "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] transition",
+                      inThis || expanded
+                        ? "bg-sidebar-active text-foreground font-semibold"
+                        : "text-foreground/80 hover:bg-surface-muted font-medium",
+                    )}
+                  >
+                    <FwIcon
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        inThis || expanded
+                          ? "text-primary"
+                          : "text-muted-foreground",
+                      )}
+                    />
+                    <span className="min-w-0 flex-1 truncate">{fw.label}</span>
+                    {expanded ? (
+                      <ChevronDown className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
+                    ) : (
+                      <ChevronRight className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
+                    )}
+                  </button>
+                  {expanded &&
+                    fw.items.map((item) => renderItem(item, false, true))}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Platform */}
+        {platformItems.length > 0 && (
+          <div className="flex flex-col gap-0.5">
+            {!iconOnly && (
+              <p className="text-muted-foreground mb-1 px-3 text-[10px] font-semibold tracking-wider uppercase">
+                {t("platform")}
+              </p>
+            )}
+            {platformItems.map((i) => renderItem(i, iconOnly))}
+          </div>
+        )}
+      </nav>
+    );
+  };
 
   const renderBrand = (compact: boolean) => (
     <Link
@@ -349,9 +521,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           planKey={planKey}
         />
       )}
-      {/* Full-width aubergine context band — workspace identity strip */}
       <header className="bg-band text-band-foreground border-band-border sticky top-0 z-40 flex h-[var(--topbar-height)] shrink-0 items-center gap-2 border-b px-3 sm:gap-3 sm:px-4">
-        {/* Mobile menu */}
         <button
           type="button"
           aria-label="Open menu"
@@ -361,7 +531,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           <Menu className="h-5 w-5" />
         </button>
 
-        {/* Brand */}
         <Link
           href={homePathForRole(user?.role)}
           className="flex shrink-0 items-center gap-2 font-extrabold"
@@ -372,7 +541,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           <span className="hidden text-sm sm:inline">GovernanceOps AI</span>
         </Link>
 
-        {/* Active workspace context */}
         <span
           className="bg-band-border mx-1 hidden h-5 w-px md:block"
           aria-hidden="true"
@@ -381,13 +549,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           {workspaceLabel}
         </span>
 
-        {/* Spacer pushes the action region to the right */}
         <div className="flex-1" />
 
-        {/* Action region: notifications · profile */}
         <NotificationBell onBand />
 
-        {/* Profile */}
         <div className="relative shrink-0">
           <button
             type="button"
@@ -437,9 +602,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Sidebar + content row */}
       <div className="flex min-h-0 flex-1">
-        {/* Sidebar (desktop) — sticky under the band, collapses to an icon rail */}
         <aside
           className={cn(
             "bg-sidebar border-sidebar-border hidden min-h-0 shrink-0 flex-col border-r md:flex",
@@ -469,7 +632,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           {renderNav(collapsed)}
         </aside>
 
-        {/* Mobile drawer (always full labels) */}
         {drawer && (
           <div className="fixed inset-0 z-50 md:hidden">
             <div
@@ -493,15 +655,11 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {/* Content column — pages that need scroll own it (e.g. admin right pane).
-            Outer main does not scroll so nested side rails can stay fixed. */}
         <main
           id="main"
           className="bg-surface-muted flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         >
           <WorkspaceHubTabs />
-          {/* Compact section padding in the app shell — marketing pages keep
-              the large --section-pad from the layout theme tokens. */}
           <div className="min-h-0 flex-1 overflow-y-auto [--section-pad:1.5rem] sm:[--section-pad:1.75rem]">
             {children}
           </div>
