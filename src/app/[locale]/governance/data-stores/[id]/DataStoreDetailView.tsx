@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Card, Button, StatusChip } from "@/components/ui";
 import type { DataStoreDetail } from "@/lib/governance/data-store-queries";
+import { csrfHeaders } from "@/lib/csrf";
 
 const BAND_TONE = {
   low: "ok",
@@ -31,9 +32,11 @@ export function DataStoreDetailView({ detail }: { detail: DataStoreDetail }) {
   async function send(url: string, method: string, body?: object, ok = "Done") {
     setBusy(true);
     try {
+      const headers: Record<string, string> = { ...csrfHeaders() };
+      if (body) headers["Content-Type"] = "application/json";
       const res = await fetch(url, {
         method,
-        headers: body ? { "Content-Type": "application/json" } : undefined,
+        headers,
         body: body ? JSON.stringify(body) : undefined,
       });
       const data = await res.json().catch(() => ({}));
