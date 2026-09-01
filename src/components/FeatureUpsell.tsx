@@ -52,11 +52,7 @@ export function FeatureUpsell({
             <p className="text-foreground mt-4 text-sm font-medium">
               Please ask your admin to purchase the {planLabel} plan.
             </p>
-            <Button
-              href="/contact"
-              variant="secondary"
-              className="mt-6"
-            >
+            <Button href="/contact" variant="secondary" className="mt-6">
               <MessageCircle className="h-4 w-4" /> Contact your admin
             </Button>
           </>

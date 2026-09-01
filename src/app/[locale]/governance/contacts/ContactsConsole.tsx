@@ -90,9 +90,7 @@ export function ContactsConsole({ contacts, nominees }: Props) {
             checkboxLabel="Published"
           />
         )}
-        {tab === "nominees" && (
-          <NomineeTab nominees={nominees} />
-        )}
+        {tab === "nominees" && <NomineeTab nominees={nominees} />}
       </div>
     </div>
   );
@@ -355,8 +353,7 @@ function NomineeTab({ nominees }: { nominees: NomineeRow[] }) {
             <span className="text-text-tertiary text-xs">DPDP §14</span>
           </div>
           <p className="text-muted-foreground mt-0.5 text-xs">
-            Data principals who have nominated someone to exercise their
-            rights.
+            Data principals who have nominated someone to exercise their rights.
           </p>
         </div>
         <Button size="sm" onClick={() => setOpen((v) => !v)}>

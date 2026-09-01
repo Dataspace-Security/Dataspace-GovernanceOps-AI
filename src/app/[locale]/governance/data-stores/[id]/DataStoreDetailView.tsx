@@ -79,7 +79,7 @@ export function DataStoreDetailView({ detail }: { detail: DataStoreDetail }) {
     <div>
       <Link
         href="/governance/data-stores"
-        className="text-primary hover:underline mb-4 inline-flex items-center gap-1 text-sm font-medium"
+        className="text-primary mb-4 inline-flex items-center gap-1 text-sm font-medium hover:underline"
       >
         <ArrowLeft className="h-4 w-4" /> Data Stores
       </Link>

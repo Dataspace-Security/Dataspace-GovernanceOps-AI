@@ -157,22 +157,22 @@ export function riskZone(
  * Each store maps to a control-like entry whose position on the grid is
  * driven by the store's computed risk score.
  */
-export function dataStoreRiskInputs(stores: {
-  name: string;
-  risk: number;
-  crossBorder: boolean;
-  encryptionAtRest: boolean;
-  sensitive: boolean;
-  childrensData: boolean;
-  environment: string;
-  accessCount: number;
-}[]): RiskInput[] {
+export function dataStoreRiskInputs(
+  stores: {
+    name: string;
+    risk: number;
+    crossBorder: boolean;
+    encryptionAtRest: boolean;
+    sensitive: boolean;
+    childrensData: boolean;
+    environment: string;
+    accessCount: number;
+  }[],
+): RiskInput[] {
   return stores.map((s) => {
     // 0-33 → low, 34-66 → med, 67-100 → high
-    const lk: RiskRating =
-      s.risk >= 67 ? "high" : s.risk >= 34 ? "med" : "low";
-    const im: RiskRating =
-      s.risk >= 67 ? "high" : s.risk >= 34 ? "med" : "low";
+    const lk: RiskRating = s.risk >= 67 ? "high" : s.risk >= 34 ? "med" : "low";
+    const im: RiskRating = s.risk >= 67 ? "high" : s.risk >= 34 ? "med" : "low";
 
     const tags: string[] = [s.name];
     if (s.crossBorder) tags.push("§16 cross-border");

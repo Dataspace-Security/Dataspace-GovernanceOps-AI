@@ -3,11 +3,11 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 /**
  * Build gate for Dataspace GovernanceOps AI.
- * `prepush` runs deterministic local checks.
+ * `prepush` runs deterministic local checks (format + lint + typecheck + tests).
  * `full` adds the network-backed security audit for CI.
  *
  * Usage:
- *   node scripts/build-check.js prepush   # format + lint + typecheck
+ *   node scripts/build-check.js prepush   # format + lint + typecheck + test
  *   node scripts/build-check.js full      # prepush + security audit + build
  *   node scripts/build-check.js deploy    # build only (for deploy steps)
  */
@@ -84,6 +84,9 @@ function runQualityChecks(includeSecurityAudit) {
 
   const tcResult = runCommand("npm run typecheck", "TypeScript type check");
   stepTimes.TypeCheck = tcResult.time;
+
+  const testResult = runCommand("npm run test", "Unit tests");
+  stepTimes.Test = testResult.time;
 
   if (includeSecurityAudit) {
     const auditResult = runCommand(
