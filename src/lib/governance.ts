@@ -107,6 +107,8 @@ export type RiskInput = {
   controlTitle: string;
   riskWeight: number; // impact driver
   status: "not_implemented" | "partial"; // likelihood driver
+  _likelihood?: RiskRating; // optional override (data-store–derived)
+  _impact?: RiskRating; // optional override (data-store–derived)
 };
 
 /** Impact from risk weight; likelihood from status. */
@@ -121,12 +123,18 @@ export function riskOf(input: RiskInput): {
   return { likelihood, impact };
 }
 
-/** Build the 3×3 likelihood×impact grid, bucketing controls into cells. */
+/**
+ * Build the 3×3 likelihood×impact grid, bucketing controls into cells.
+ * Supports optional `_likelihood`/`_impact` overrides on inputs (used by
+ * dataStoreRiskInputs so the grid reflects real store risk, not just control
+ * status). Falls back to `riskOf()` when overrides are absent.
+ */
 export function buildHeatMap(inputs: RiskInput[]): Record<string, string[]> {
   const grid: Record<string, string[]> = {};
   for (const i of inputs) {
-    const { likelihood, impact } = riskOf(i);
-    const key = `${likelihood}:${impact}`;
+    const lk = (i as any)._likelihood ?? riskOf(i).likelihood;
+    const im = (i as any)._impact ?? riskOf(i).impact;
+    const key = `${lk}:${im}`;
     (grid[key] ??= []).push(i.controlTitle);
   }
   return grid;
@@ -141,4 +149,45 @@ export function riskZone(
   if (sum >= 3) return "high";
   if (sum >= 1) return "med";
   return "low";
+}
+
+/**
+ * Derive risk-input entries from data store views so the heat map reflects
+ * actual data exposure (stores, cross-border, encryption, sensitivity).
+ * Each store maps to a control-like entry whose position on the grid is
+ * driven by the store's computed risk score.
+ */
+export function dataStoreRiskInputs(stores: {
+  name: string;
+  risk: number;
+  crossBorder: boolean;
+  encryptionAtRest: boolean;
+  sensitive: boolean;
+  childrensData: boolean;
+  environment: string;
+  accessCount: number;
+}[]): RiskInput[] {
+  return stores.map((s) => {
+    // 0-33 → low, 34-66 → med, 67-100 → high
+    const lk: RiskRating =
+      s.risk >= 67 ? "high" : s.risk >= 34 ? "med" : "low";
+    const im: RiskRating =
+      s.risk >= 67 ? "high" : s.risk >= 34 ? "med" : "low";
+
+    const tags: string[] = [s.name];
+    if (s.crossBorder) tags.push("§16 cross-border");
+    if (!s.encryptionAtRest) tags.push("no encryption");
+    if (s.sensitive) tags.push("sensitive");
+    if (s.childrensData) tags.push("children's data");
+    if (s.environment === "prod") tags.push("production");
+    if (s.accessCount === 0) tags.push("no access controls");
+
+    return {
+      controlTitle: tags.join(" · "),
+      riskWeight: Math.max(1, Math.round(s.risk / 10)),
+      status: lk === "high" ? "not_implemented" : "partial",
+      _likelihood: lk,
+      _impact: im,
+    };
+  });
 }

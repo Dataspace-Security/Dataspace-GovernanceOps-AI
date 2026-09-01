@@ -5,8 +5,10 @@ import {
   buildHeatMap,
   riskZone,
   computeMaturity,
+  dataStoreRiskInputs,
   type RiskRating,
 } from "@/lib/governance";
+import { getDataStores } from "@/lib/governance/data-store-queries";
 
 const LEVELS: RiskRating[] = ["high", "med", "low"];
 const IMPACTS: RiskRating[] = ["low", "med", "high"];
@@ -47,7 +49,7 @@ export async function buildAssessmentGovernancePanel(
   }
 
   const groups = groupByControl(a);
-  const inputs = groups
+  const controlInputs = groups
     .filter((g) =>
       g.items.some(
         (i) =>
@@ -62,7 +64,14 @@ export async function buildAssessmentGovernancePanel(
         ? ("not_implemented" as const)
         : ("partial" as const),
     }));
-  const grid = buildHeatMap(inputs);
+
+  // Also pull risk from the org's data stores — this makes the heat map
+  // reflect actual data exposure even before controls are assessed.
+  const stores = await getDataStores(orgId);
+  const storeInputs = dataStoreRiskInputs(stores);
+
+  const allInputs = [...controlInputs, ...storeInputs];
+  const grid = buildHeatMap(allInputs);
   const cells = LEVELS.flatMap((likelihood) =>
     IMPACTS.map((impact) => {
       const controls = grid[`${likelihood}:${impact}`] ?? [];

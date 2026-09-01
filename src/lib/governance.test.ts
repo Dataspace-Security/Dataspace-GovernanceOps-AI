@@ -7,6 +7,7 @@ import {
   buildHeatMap,
   riskZone,
   maturityFromScore,
+  dataStoreRiskInputs,
 } from "./governance";
 
 describe("vendorRisk", () => {
@@ -115,6 +116,49 @@ describe("risk heat map", () => {
     expect(riskZone("high", "high")).toBe("high");
     expect(riskZone("med", "low")).toBe("med");
     expect(riskZone("low", "low")).toBe("low");
+  });
+});
+
+describe("dataStoreRiskInputs", () => {
+  it("maps high-risk stores to the high/high cell", () => {
+    const inputs = dataStoreRiskInputs([
+      {
+        name: "User DB",
+        risk: 80,
+        crossBorder: true,
+        encryptionAtRest: false,
+        sensitive: true,
+        childrensData: false,
+        environment: "prod",
+        accessCount: 0,
+      },
+    ]);
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]._likelihood).toBe("high");
+    expect(inputs[0]._impact).toBe("high");
+    expect(inputs[0].controlTitle).toContain("User DB");
+    expect(inputs[0].controlTitle).toContain("§16 cross-border");
+    expect(inputs[0].controlTitle).toContain("sensitive");
+  });
+  it("maps low-risk stores to the low/low cell", () => {
+    const inputs = dataStoreRiskInputs([
+      {
+        name: "Cache",
+        risk: 10,
+        crossBorder: false,
+        encryptionAtRest: true,
+        sensitive: false,
+        childrensData: false,
+        environment: "staging",
+        accessCount: 0,
+      },
+    ]);
+    expect(inputs[0]._likelihood).toBe("low");
+    expect(inputs[0]._impact).toBe("low");
+    expect(inputs[0].controlTitle).toContain("no access controls");
+  });
+  it("returns empty array for no stores", () => {
+    expect(dataStoreRiskInputs([])).toEqual([]);
   });
 });
 

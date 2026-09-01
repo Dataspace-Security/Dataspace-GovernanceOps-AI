@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, User, Users, FileText } from "lucide-react";
 import { Button, Card, StatusChip } from "@/components/ui";
 import { csrfHeaders } from "@/lib/csrf";
 import type {
@@ -15,57 +15,111 @@ import type { ContactRole } from "@/lib/governance/contacts";
 const cls =
   "border-border focus:ring-primary/30 w-full rounded-md border px-2 py-1.5 text-sm focus:ring-2 focus:outline-none";
 
-const ROLE_META: Record<
-  ContactRole,
-  { title: string; section: string; blurb: string }
-> = {
-  dpo: {
-    title: "Data Protection Officer / contact",
-    section: "DPDP §8",
-    blurb:
-      "The published point of contact who answers data principals' questions. Mark as published once it's on your notice / Trust Center.",
-  },
-  grievance: {
-    title: "Grievance officer",
-    section: "DPDP §13",
-    blurb:
-      "The officer who handles grievances, with an escalation path and a redressal SLA.",
-  },
-};
-
-export function ContactsConsole({
-  contacts,
-  nominees,
-}: {
+interface Props {
   contacts: GovernanceContactRow[];
   nominees: NomineeRow[];
-}) {
+}
+
+type Tab = "dpo" | "grievance" | "nominees";
+
+const TABS: { id: Tab; label: string; icon: typeof User }[] = [
+  { id: "dpo", label: "DPO / Contact", icon: User },
+  { id: "grievance", label: "Grievance Officer", icon: Users },
+  { id: "nominees", label: "Nominee Register", icon: FileText },
+];
+
+export function ContactsConsole({ contacts, nominees }: Props) {
+  const [tab, setTab] = useState<Tab>("dpo");
+  const dpo = contacts.find((c) => c.role === "dpo") ?? null;
+  const grievance = contacts.find((c) => c.role === "grievance") ?? null;
+
   return (
-    <div className="mt-6 grid gap-4">
-      <div className="grid gap-4 lg:grid-cols-2">
-        <ContactCard
-          role="dpo"
-          contact={contacts.find((c) => c.role === "dpo") ?? null}
-        />
-        <ContactCard
-          role="grievance"
-          contact={contacts.find((c) => c.role === "grievance") ?? null}
-        />
+    <div className="mt-6">
+      {/* Tab nav */}
+      <div
+        role="tablist"
+        className="border-border flex flex-wrap gap-1 border-b"
+      >
+        {TABS.map((tb) => (
+          <button
+            key={tb.id}
+            role="tab"
+            aria-selected={tab === tb.id}
+            onClick={() => setTab(tb.id)}
+            className={[
+              "-mb-px border-b-2 px-3.5 py-2 text-sm font-semibold transition",
+              tab === tb.id
+                ? "border-primary text-primary"
+                : "text-muted-foreground hover:text-foreground border-transparent",
+            ].join(" ")}
+          >
+            <tb.icon className="mr-1.5 inline h-4 w-4" />
+            {tb.label}
+          </button>
+        ))}
       </div>
-      <NomineeRegister nominees={nominees} />
+
+      <div className="mt-6">
+        {tab === "dpo" && (
+          <ContactForm
+            role="dpo"
+            contact={dpo}
+            title="Data Protection Officer / contact"
+            section="DPDP §8"
+            blurb="The published point of contact who answers data principals' questions. Mark as published once it's on your notice / Trust Center."
+            fields={["name", "designation", "email", "phone", "address"]}
+            checkboxLabel="Published to data principals (notice / Trust Center)"
+          />
+        )}
+        {tab === "grievance" && (
+          <ContactForm
+            role="grievance"
+            contact={grievance}
+            title="Grievance officer"
+            section="DPDP §13"
+            blurb="The officer who handles grievances, with an escalation path and a redressal SLA."
+            fields={[
+              "name",
+              "designation",
+              "email",
+              "phone",
+              "address",
+              "escalationEmail",
+              "slaDays",
+            ]}
+            checkboxLabel="Published"
+          />
+        )}
+        {tab === "nominees" && (
+          <NomineeTab nominees={nominees} />
+        )}
+      </div>
     </div>
   );
 }
 
-function ContactCard({
+/* ------------------------------------------------------------------ */
+/* Shared contact form                                                  */
+/* ------------------------------------------------------------------ */
+
+function ContactForm({
   role,
   contact,
+  title,
+  section,
+  blurb,
+  fields,
+  checkboxLabel,
 }: {
   role: ContactRole;
   contact: GovernanceContactRow | null;
+  title: string;
+  section: string;
+  blurb: string;
+  fields: string[];
+  checkboxLabel: string;
 }) {
   const router = useRouter();
-  const meta = ROLE_META[role];
   const [name, setName] = useState(contact?.name ?? "");
   const [designation, setDesignation] = useState(contact?.designation ?? "");
   const [email, setEmail] = useState(contact?.email ?? "");
@@ -79,6 +133,25 @@ function ContactCard({
   );
   const [published, setPublished] = useState(contact?.published ?? false);
   const [busy, setBusy] = useState(false);
+
+  const vals: Record<string, string> = {
+    name,
+    designation,
+    email,
+    phone,
+    address,
+    escalationEmail,
+    slaDays,
+  };
+  const setters: Record<string, (v: string) => void> = {
+    name: setName,
+    designation: setDesignation,
+    email: setEmail,
+    phone: setPhone,
+    address: setAddress,
+    escalationEmail: setEscalationEmail,
+    slaDays: setSlaDays,
+  };
 
   async function save() {
     if (!name.trim() || !email.trim()) {
@@ -119,104 +192,76 @@ function ContactCard({
   }
 
   const designated = !!(contact?.name && contact?.email);
+  const statusTone =
+    role === "dpo"
+      ? designated && contact?.published
+        ? "ok"
+        : "bad"
+      : designated
+        ? "ok"
+        : "bad";
+  const statusLabel =
+    role === "dpo"
+      ? designated && contact?.published
+        ? "Published"
+        : designated
+          ? "Draft"
+          : "Not set up"
+      : designated
+        ? "Set up"
+        : "Not set up";
+
   return (
     <Card>
       <div className="mb-3 flex items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="font-semibold">{meta.title}</h2>
-            <span className="text-text-tertiary text-xs">{meta.section}</span>
+            <h2 className="font-semibold">{title}</h2>
+            <span className="text-text-tertiary text-xs">{section}</span>
           </div>
-          <p className="text-muted-foreground mt-0.5 text-xs">{meta.blurb}</p>
+          <p className="text-muted-foreground mt-0.5 text-xs">{blurb}</p>
         </div>
-        <StatusChip
-          tone={
-            role === "dpo"
-              ? designated && contact?.published
-                ? "ok"
-                : "bad"
-              : designated
-                ? "ok"
-                : "bad"
-          }
-        >
-          {role === "dpo"
-            ? designated && contact?.published
-              ? "Published"
-              : designated
-                ? "Draft"
-                : "Not set up"
-            : designated
-              ? "Set up"
-              : "Not set up"}
-        </StatusChip>
+        <StatusChip tone={statusTone}>{statusLabel}</StatusChip>
       </div>
 
       <div className="grid gap-2 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-xs font-medium">
-          Name
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className={cls}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-xs font-medium">
-          Designation
-          <input
-            value={designation}
-            onChange={(e) => setDesignation(e.target.value)}
-            className={cls}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-xs font-medium">
-          Email
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className={cls}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-xs font-medium">
-          Phone
-          <input
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            className={cls}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-xs font-medium sm:col-span-2">
-          Address
-          <input
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            className={cls}
-          />
-        </label>
-        {role === "grievance" && (
-          <>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              Escalates to (email)
+        {fields.map((f) => {
+          if (f === "escalationEmail" || f === "slaDays") return null;
+          return (
+            <label key={f} className="flex flex-col gap-1 text-xs font-medium">
+              {capitalize(f)}
               <input
-                type="email"
-                value={escalationEmail}
-                onChange={(e) => setEscalationEmail(e.target.value)}
+                value={vals[f]}
+                onChange={(e) => setters[f](e.target.value)}
+                type={f === "email" ? "email" : "text"}
                 className={cls}
               />
             </label>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              Redressal SLA (days)
-              <input
-                type="number"
-                min={0}
-                max={365}
-                value={slaDays}
-                onChange={(e) => setSlaDays(e.target.value)}
-                className={cls}
-              />
-            </label>
-          </>
+          );
+        })}
+        {fields.includes("escalationEmail") && (
+          <label className="flex flex-col gap-1 text-xs font-medium">
+            Escalates to (email)
+            <input
+              type="email"
+              value={vals.escalationEmail}
+              onChange={(e) => setters.escalationEmail(e.target.value)}
+              className={cls}
+            />
+          </label>
+        )}
+        {fields.includes("slaDays") && (
+          <label className="flex flex-col gap-1 text-xs font-medium">
+            Redressal SLA (days)
+            <input
+              type="number"
+              min={0}
+              max={365}
+              value={vals.slaDays}
+              onChange={(e) => setters.slaDays(e.target.value)}
+              className={cls}
+            />
+          </label>
         )}
       </div>
 
@@ -226,9 +271,7 @@ function ContactCard({
           checked={published}
           onChange={(e) => setPublished(e.target.checked)}
         />
-        {role === "dpo"
-          ? "Published to data principals (notice / Trust Center)"
-          : "Published"}
+        {checkboxLabel}
       </label>
 
       <div className="mt-4">
@@ -240,7 +283,11 @@ function ContactCard({
   );
 }
 
-function NomineeRegister({ nominees }: { nominees: NomineeRow[] }) {
+/* ------------------------------------------------------------------ */
+/* Nominee tab                                                          */
+/* ------------------------------------------------------------------ */
+
+function NomineeTab({ nominees }: { nominees: NomineeRow[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [principalRef, setPrincipalRef] = useState("");
@@ -257,7 +304,7 @@ function NomineeRegister({ nominees }: { nominees: NomineeRow[] }) {
       const res = await fetch("/api/governance/nominee", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           principalRef: principalRef.trim(),
           principalName: principalName.trim() || null,
@@ -288,6 +335,8 @@ function NomineeRegister({ nominees }: { nominees: NomineeRow[] }) {
     try {
       const res = await fetch(`/api/governance/nominee?id=${id}`, {
         method: "DELETE",
+        credentials: "include",
+        headers: { ...csrfHeaders() },
       });
       if (!res.ok) throw new Error("Failed");
       toast.success("Removed");
@@ -306,7 +355,8 @@ function NomineeRegister({ nominees }: { nominees: NomineeRow[] }) {
             <span className="text-text-tertiary text-xs">DPDP §14</span>
           </div>
           <p className="text-muted-foreground mt-0.5 text-xs">
-            Data principals who have nominated someone to exercise their rights.
+            Data principals who have nominated someone to exercise their
+            rights.
           </p>
         </div>
         <Button size="sm" onClick={() => setOpen((v) => !v)}>
@@ -316,46 +366,32 @@ function NomineeRegister({ nominees }: { nominees: NomineeRow[] }) {
 
       {open && (
         <div className="border-border bg-surface-muted mb-3 grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-xs font-medium">
-            Data principal (email / id)
-            <input
-              value={principalRef}
-              onChange={(e) => setPrincipalRef(e.target.value)}
-              className={cls}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-medium">
-            Principal name
-            <input
-              value={principalName}
-              onChange={(e) => setPrincipalName(e.target.value)}
-              className={cls}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-medium">
-            Nominee name
-            <input
-              value={nomineeName}
-              onChange={(e) => setNomineeName(e.target.value)}
-              className={cls}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-medium">
-            Nominee email
-            <input
-              value={nomineeEmail}
-              onChange={(e) => setNomineeEmail(e.target.value)}
-              className={cls}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-medium">
-            Relationship
-            <input
-              value={relationship}
-              onChange={(e) => setRelationship(e.target.value)}
-              className={cls}
-            />
-          </label>
+          <NomineeField
+            label="Data principal (email / id)"
+            value={principalRef}
+            onChange={setPrincipalRef}
+          />
+          <NomineeField
+            label="Principal name"
+            value={principalName}
+            onChange={setPrincipalName}
+          />
+          <NomineeField
+            label="Nominee name"
+            value={nomineeName}
+            onChange={setNomineeName}
+          />
+          <NomineeField
+            label="Nominee email"
+            type="email"
+            value={nomineeEmail}
+            onChange={setNomineeEmail}
+          />
+          <NomineeField
+            label="Relationship"
+            value={relationship}
+            onChange={setRelationship}
+          />
           <div className="flex items-end">
             <Button onClick={add} disabled={busy || !nomineeName.trim()}>
               {busy ? "…" : "Save nomination"}
@@ -377,7 +413,7 @@ function NomineeRegister({ nominees }: { nominees: NomineeRow[] }) {
                 <th className="px-3 py-2 font-medium">Nominee</th>
                 <th className="px-3 py-2 font-medium">Relationship</th>
                 <th className="px-3 py-2 font-medium">Recorded</th>
-                <th className="px-3 py-2"></th>
+                <th className="px-3 py-2" />
               </tr>
             </thead>
             <tbody>
@@ -416,4 +452,32 @@ function NomineeRegister({ nominees }: { nominees: NomineeRow[] }) {
       )}
     </Card>
   );
+}
+
+function NomineeField({
+  label,
+  value,
+  onChange,
+  type = "text",
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  type?: string;
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-xs font-medium">
+      {label}
+      <input
+        type={type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cls}
+      />
+    </label>
+  );
+}
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1).replace(/([A-Z])/g, " $1");
 }
