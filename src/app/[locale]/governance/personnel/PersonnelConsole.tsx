@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { UserPlus, GraduationCap, ShieldCheck, UserMinus } from "lucide-react";
 import { Card, Button, Input, StatusChip } from "@/components/ui";
+import { csrfHeaders } from "@/lib/csrf";
 
 type Person = {
   id: string;
@@ -56,9 +57,11 @@ export function PersonnelConsole({
   async function send(url: string, method: string, body?: object, ok = "Done") {
     setBusy(true);
     try {
+      const headers: Record<string, string> = { ...csrfHeaders() };
+      if (body) headers["Content-Type"] = "application/json";
       const res = await fetch(url, {
         method,
-        headers: body ? { "Content-Type": "application/json" } : undefined,
+        headers,
         body: body ? JSON.stringify(body) : undefined,
       });
       const data = await res.json().catch(() => ({}));

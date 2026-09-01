@@ -11,6 +11,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { Link } from "@/i18n/navigation";
 import { Card, Button, StatusChip } from "@/components/ui";
 import type { DataStoreDetail } from "@/lib/governance/data-store-queries";
 import { csrfHeaders } from "@/lib/csrf";
@@ -76,12 +77,12 @@ export function DataStoreDetailView({ detail }: { detail: DataStoreDetail }) {
 
   return (
     <div>
-      <button
-        onClick={() => router.push("/governance/data-stores")}
-        className="text-muted-foreground mb-4 inline-flex items-center gap-1 text-sm"
+      <Link
+        href="/governance/data-stores"
+        className="text-primary hover:underline mb-4 inline-flex items-center gap-1 text-sm font-medium"
       >
         <ArrowLeft className="h-4 w-4" /> Data Stores
-      </button>
+      </Link>
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
