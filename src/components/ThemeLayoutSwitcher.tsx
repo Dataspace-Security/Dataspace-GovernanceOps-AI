@@ -92,13 +92,13 @@ export function ThemeLayoutSwitcher() {
     origY: number;
     moved: boolean;
   } | null>(null);
-  const posRef = useRef(pos);
-  posRef.current = pos;
+  const posRef = useRef<Pos>(pos);
 
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
     const stored = readStoredPos();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPos(stored ?? defaultPos());
     setReady(true);
   }, []);

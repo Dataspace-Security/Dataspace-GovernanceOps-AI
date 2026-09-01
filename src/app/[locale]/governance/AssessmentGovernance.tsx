@@ -166,7 +166,11 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !saving) closeModal();
+      if (e.key === "Escape" && !saving) {
+        setOpen(false);
+        resetForm();
+        setEditingId(null);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

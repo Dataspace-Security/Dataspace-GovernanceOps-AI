@@ -189,6 +189,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const fromPath = pathInFramework(pathname);
     if (!fromPath) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setOpenFw(fromPath);
     if (typeof window !== "undefined") {
       window.localStorage.setItem(SIDEBAR_FW_KEY, fromPath);
