@@ -36,7 +36,7 @@
     ".dss-widget { font-family: var(--dss-font); color: var(--dss-text); font-size: 14px; line-height: 1.5; }",
     ".dss-widget button { font-family: inherit; cursor: pointer; border: none; }",
     ".dss-widget .dss-banner { position: fixed; bottom: 0; left: 0; right: 0; z-index: 999999;",
-    '  background: var(--dss-card); border-top: 1px solid var(--dss-border);',
+    "  background: var(--dss-card); border-top: 1px solid var(--dss-border);",
     "  box-shadow: 0 -4px 24px rgba(0,0,0,.08); padding: 16px 24px; }",
     ".dss-widget .dss-banner-inner { max-width: 960px; margin: 0 auto; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }",
     ".dss-widget .dss-banner-text { flex: 1; min-width: 220px; }",
@@ -81,13 +81,21 @@
   function api(path, opts) {
     return fetch(API_BASE + path, {
       method: opts && opts.method ? opts.method : "GET",
-      headers: Object.assign({ "Content-Type": "application/json" }, (opts && opts.headers) || {}),
+      headers: Object.assign(
+        { "Content-Type": "application/json" },
+        (opts && opts.headers) || {},
+      ),
       body: opts && opts.body ? JSON.stringify(opts.body) : undefined,
     }).then(function (res) {
       if (!res.ok) {
-        return res.json().catch(function () { return {}; }).then(function (body) {
-          throw new Error(body.error || "HTTP " + res.status);
-        });
+        return res
+          .json()
+          .catch(function () {
+            return {};
+          })
+          .then(function (body) {
+            throw new Error(body.error || "HTTP " + res.status);
+          });
       }
       return res.json();
     });
@@ -123,22 +131,30 @@
 
     div.innerHTML =
       '<div class="dss-banner">' +
-        '<div class="dss-banner-inner">' +
-          '<div class="dss-banner-text">' +
-            "<strong>Consent preferences</strong>" +
-            "<p>" + esc(state.orgName) + " uses cookies and processes personal data. Choose what you agree to.</p>" +
-          "</div>" +
-          '<button class="dss-btn dss-btn-outline dss-btn-sm" id="dss-manage">Manage preferences</button>' +
-          '<button class="dss-btn dss-btn-primary dss-btn-sm" id="dss-accept-all">Accept all</button>' +
-        "</div>" +
+      '<div class="dss-banner-inner">' +
+      '<div class="dss-banner-text">' +
+      "<strong>Consent preferences</strong>" +
+      "<p>" +
+      esc(state.orgName) +
+      " uses cookies and processes personal data. Choose what you agree to.</p>" +
+      "</div>" +
+      '<button class="dss-btn dss-btn-outline dss-btn-sm" id="dss-manage">Manage preferences</button>' +
+      '<button class="dss-btn dss-btn-primary dss-btn-sm" id="dss-accept-all">Accept all</button>' +
+      "</div>" +
       "</div>";
 
     document.body.appendChild(div);
 
     var manageBtn = document.getElementById("dss-manage");
     var acceptBtn = document.getElementById("dss-accept-all");
-    if (manageBtn) manageBtn.addEventListener("click", function () { renderModal(); });
-    if (acceptBtn) acceptBtn.addEventListener("click", function () { acceptAll(); });
+    if (manageBtn)
+      manageBtn.addEventListener("click", function () {
+        renderModal();
+      });
+    if (acceptBtn)
+      acceptBtn.addEventListener("click", function () {
+        acceptAll();
+      });
   }
 
   function renderModal() {
@@ -151,71 +167,110 @@
     div.setAttribute("aria-modal", "true");
     div.setAttribute("aria-label", "Consent preferences");
 
-    var purposesHtml = state.purposes.map(function (p) {
-      var decided = Object.prototype.hasOwnProperty.call(state.decisions, p.id);
-      var granted = state.decisions[p.id];
-      var badge = "";
-      if (decided) {
-        badge = granted
-          ? '<span class="dss-granted">Granted</span>'
-          : '<span class="dss-withdrawn">Withdrawn</span>';
-      }
-      var acceptDisabled = state.busy === p.id + ":true" ? "disabled" : "";
-      var declineDisabled = (p.required || state.busy === p.id + ":false") ? "disabled" : "";
-      var acceptLabel = state.busy === p.id + ":true" ? '<span class="dss-spinner"></span>' : "Accept";
-      var declineLabel = state.busy === p.id + ":false" ? '<span class="dss-spinner"></span>' : "Decline";
+    var purposesHtml = state.purposes
+      .map(function (p) {
+        var decided = Object.prototype.hasOwnProperty.call(
+          state.decisions,
+          p.id,
+        );
+        var granted = state.decisions[p.id];
+        var badge = "";
+        if (decided) {
+          badge = granted
+            ? '<span class="dss-granted">Granted</span>'
+            : '<span class="dss-withdrawn">Withdrawn</span>';
+        }
+        var acceptDisabled = state.busy === p.id + ":true" ? "disabled" : "";
+        var declineDisabled =
+          p.required || state.busy === p.id + ":false" ? "disabled" : "";
+        var acceptLabel =
+          state.busy === p.id + ":true"
+            ? '<span class="dss-spinner"></span>'
+            : "Accept";
+        var declineLabel =
+          state.busy === p.id + ":false"
+            ? '<span class="dss-spinner"></span>'
+            : "Decline";
 
-      return (
-        '<div class="dss-purpose" data-purpose="' + esc(p.id) + '">' +
+        return (
+          '<div class="dss-purpose" data-purpose="' +
+          esc(p.id) +
+          '">' +
           '<div class="dss-purpose-info">' +
-            '<span class="dss-purpose-name">' + esc(p.name) +
-              (p.required ? '<span class="dss-purpose-required">Required</span>' : "") +
-            "</span>" +
-            (p.description ? '<p class="dss-purpose-desc">' + esc(p.description) + "</p>" : "") +
-            badge +
+          '<span class="dss-purpose-name">' +
+          esc(p.name) +
+          (p.required
+            ? '<span class="dss-purpose-required">Required</span>'
+            : "") +
+          "</span>" +
+          (p.description
+            ? '<p class="dss-purpose-desc">' + esc(p.description) + "</p>"
+            : "") +
+          badge +
           "</div>" +
           '<div class="dss-purpose-actions">' +
-            '<button class="dss-btn dss-btn-outline dss-btn-sm dss-action" data-granted="true" ' + acceptDisabled + ">" + acceptLabel + "</button>" +
-            '<button class="dss-btn dss-btn-outline dss-btn-sm dss-action" data-granted="false" ' + declineDisabled + ">" + declineLabel + "</button>" +
+          '<button class="dss-btn dss-btn-outline dss-btn-sm dss-action" data-granted="true" ' +
+          acceptDisabled +
+          ">" +
+          acceptLabel +
+          "</button>" +
+          '<button class="dss-btn dss-btn-outline dss-btn-sm dss-action" data-granted="false" ' +
+          declineDisabled +
+          ">" +
+          declineLabel +
+          "</button>" +
           "</div>" +
-        "</div>"
-      );
-    }).join("");
+          "</div>"
+        );
+      })
+      .join("");
 
     div.innerHTML =
       '<div class="dss-modal">' +
-        "<h2>Consent preferences</h2>" +
-        '<p class="dss-org">' + esc(state.orgName) + "</p>" +
-        '<div class="dss-email-row">' +
-          '<input type="email" id="dss-email" placeholder="your@email.com" value="' + esc(state.email) + '" />' +
-        "</div>" +
-        purposesHtml +
-        '<div class="dss-actions">' +
-          '<button class="dss-btn dss-btn-outline dss-btn-sm" id="dss-close">Close</button>' +
-          '<button class="dss-btn dss-btn-outline dss-btn-sm" id="dss-notice">View privacy notice</button>' +
-        "</div>" +
+      "<h2>Consent preferences</h2>" +
+      '<p class="dss-org">' +
+      esc(state.orgName) +
+      "</p>" +
+      '<div class="dss-email-row">' +
+      '<input type="email" id="dss-email" placeholder="your@email.com" value="' +
+      esc(state.email) +
+      '" />' +
+      "</div>" +
+      purposesHtml +
+      '<div class="dss-actions">' +
+      '<button class="dss-btn dss-btn-outline dss-btn-sm" id="dss-close">Close</button>' +
+      '<button class="dss-btn dss-btn-outline dss-btn-sm" id="dss-notice">View privacy notice</button>' +
+      "</div>" +
       "</div>";
 
     document.body.appendChild(div);
 
     div.addEventListener("click", function (e) {
       var target = e.target;
-      if (target.id === "dss-close" || (target.closest && target.closest("#dss-close"))) {
+      if (
+        target.id === "dss-close" ||
+        (target.closest && target.closest("#dss-close"))
+      ) {
         div.remove();
         return;
       }
-      if (target.id === "dss-notice" || (target.closest && target.closest("#dss-notice"))) {
+      if (
+        target.id === "dss-notice" ||
+        (target.closest && target.closest("#dss-notice"))
+      ) {
         window.open(
           EMBED_BASE + "/notice/" + state.token,
           "_blank",
-          "width=640,height=720"
+          "width=640,height=720",
         );
         return;
       }
       var btn = target.closest ? target.closest(".dss-action") : null;
       if (btn) {
         var purposeEl = btn.closest(".dss-purpose");
-        var purposeId = purposeEl ? purposeEl.getAttribute("data-purpose") : null;
+        var purposeId = purposeEl
+          ? purposeEl.getAttribute("data-purpose")
+          : null;
         var granted = btn.getAttribute("data-granted") === "true";
         if (purposeId) setConsent(purposeId, granted);
       }
@@ -278,7 +333,9 @@
     });
     Promise.all(reqs)
       .then(function () {
-        state.purposes.forEach(function (p) { state.decisions[p.id] = true; });
+        state.purposes.forEach(function (p) {
+          state.decisions[p.id] = true;
+        });
       })
       .catch(function (e) {
         alert(e.message || "Failed to accept all");
@@ -315,7 +372,9 @@
     var script = document.querySelector('script[src*="embed/widget.js"]');
     if (!script) return;
 
-    var token = script.getAttribute("data-consent-token") || script.getAttribute("data-token");
+    var token =
+      script.getAttribute("data-consent-token") ||
+      script.getAttribute("data-token");
     if (!token) {
       console.warn("[DSS Widget] Missing data-consent-token attribute");
       return;

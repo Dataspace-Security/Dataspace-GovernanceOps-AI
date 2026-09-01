@@ -77,7 +77,7 @@ export function ConsentEmbed({
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="mt-1.5 w-full rounded-btn border border-border bg-card px-3 py-2 text-sm outline-none transition placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/30"
+            className="rounded-btn border-border bg-card placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-ring/30 mt-1.5 w-full border px-3 py-2 text-sm transition outline-none focus-visible:ring-2"
             required
           />
         </label>

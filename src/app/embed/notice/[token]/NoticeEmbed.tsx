@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FileText, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui";
-import { NOTICE_LANGUAGES, NOTICE_SECTION_LABELS } from "@/lib/governance/privacy-notice";
+import {
+  NOTICE_LANGUAGES,
+  NOTICE_SECTION_LABELS,
+} from "@/lib/governance/privacy-notice";
 import type { NoticeTextRow } from "@/lib/governance/privacy-notice-queries";
 
 const labelFor = (code: string) =>
@@ -32,9 +35,7 @@ export function NoticeEmbed({
     const map = new Map<string, NoticeTextRow>();
     for (const t of texts) {
       const complete =
-        !!t.purposesData.trim() &&
-        !!t.rights.trim() &&
-        !!t.grievance.trim();
+        !!t.purposesData.trim() && !!t.rights.trim() && !!t.grievance.trim();
       if (complete) map.set(t.language, t);
     }
     return map;
@@ -169,7 +170,8 @@ export function NoticeEmbed({
             {orgName} · Privacy notice
           </h1>
           <p className="text-muted-foreground text-xs">
-            Notice to data principals under §5 of the DPDP Act, 2023 · v{version}
+            Notice to data principals under §5 of the DPDP Act, 2023 · v
+            {version}
           </p>
         </div>
       </div>
@@ -218,7 +220,7 @@ export function NoticeEmbed({
               </p>
               <div className="space-y-2">
                 <div>
-                  <p className="text-text-secondary text-[10px] font-semibold uppercase tracking-wider">
+                  <p className="text-text-secondary text-[10px] font-semibold tracking-wider uppercase">
                     {NOTICE_SECTION_LABELS.purposesData}
                   </p>
                   <p className="text-text-secondary mt-0.5 text-xs whitespace-pre-wrap">
@@ -226,7 +228,7 @@ export function NoticeEmbed({
                   </p>
                 </div>
                 <div>
-                  <p className="text-text-secondary text-[10px] font-semibold uppercase tracking-wider">
+                  <p className="text-text-secondary text-[10px] font-semibold tracking-wider uppercase">
                     {NOTICE_SECTION_LABELS.rights}
                   </p>
                   <p className="text-text-secondary mt-0.5 text-xs whitespace-pre-wrap">
@@ -234,7 +236,7 @@ export function NoticeEmbed({
                   </p>
                 </div>
                 <div>
-                  <p className="text-text-secondary text-[10px] font-semibold uppercase tracking-wider">
+                  <p className="text-text-secondary text-[10px] font-semibold tracking-wider uppercase">
                     {NOTICE_SECTION_LABELS.grievance}
                   </p>
                   <p className="text-text-secondary mt-0.5 text-xs whitespace-pre-wrap">

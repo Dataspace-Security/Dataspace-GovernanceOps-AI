@@ -2,7 +2,6 @@
 
 import { notFound } from "next/navigation";
 import { Section } from "@/components/ui";
-import { ShieldCheck } from "lucide-react";
 import { ConsentEmbed } from "./ConsentEmbed";
 import { prisma } from "@/lib/prisma";
 
