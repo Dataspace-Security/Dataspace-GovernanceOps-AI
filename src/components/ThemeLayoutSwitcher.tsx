@@ -181,12 +181,9 @@ export function ThemeLayoutSwitcher() {
   const inactive = "border-border hover:bg-surface-muted";
 
   // Prefer opening the panel above the button; flip below when near the top.
-  const panelAbove =
-    typeof window !== "undefined" ? pos.y > 300 : true;
+  const panelAbove = typeof window !== "undefined" ? pos.y > 300 : true;
   const panelAlignEnd =
-    typeof window !== "undefined"
-      ? pos.x + 280 > window.innerWidth
-      : true;
+    typeof window !== "undefined" ? pos.x + 280 > window.innerWidth : true;
 
   return (
     <div
@@ -208,7 +205,7 @@ export function ThemeLayoutSwitcher() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        className="bg-primary text-primary-foreground shadow-lift hover:bg-primary-hover touch-none flex h-12 w-12 cursor-grab items-center justify-center rounded-full transition active:cursor-grabbing"
+        className="bg-primary text-primary-foreground shadow-lift hover:bg-primary-hover flex h-12 w-12 cursor-grab touch-none items-center justify-center rounded-full transition active:cursor-grabbing"
       >
         {open ? (
           <X className="h-5 w-5" aria-hidden="true" />

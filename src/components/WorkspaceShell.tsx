@@ -115,7 +115,8 @@ const FW_ORDER: FwKey[] = ["dpdp", "sebi_cscrf", "iso_27001"];
 const SIDEBAR_FW_KEY = "sidebarFwOpen";
 
 function pathInFramework(pathname: string): FwKey | null {
-  if (pathname === "/sebi" || pathname.startsWith("/sebi/")) return "sebi_cscrf";
+  if (pathname === "/sebi" || pathname.startsWith("/sebi/"))
+    return "sebi_cscrf";
   if (pathname === "/iso" || pathname.startsWith("/iso/")) return "iso_27001";
   // DPDP / core GRC workspace routes (not launcher / platform).
   const platform = [
@@ -378,7 +379,9 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       return (
         <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-2 py-4">
           <div className="flex flex-col gap-0.5">
-            {auditorItems.filter((i) => i.show).map((i) => renderItem(i, iconOnly))}
+            {auditorItems
+              .filter((i) => i.show)
+              .map((i) => renderItem(i, iconOnly))}
           </div>
         </nav>
       );
