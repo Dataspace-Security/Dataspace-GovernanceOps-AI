@@ -69,6 +69,22 @@ const ZONE_BG = {
   low: "bg-success/20 text-success",
 };
 
+const SOURCE_LABEL: Record<string, string> = {
+  website: "Website",
+  app: "App",
+  crm: "CRM",
+  hrms: "HRMS",
+  erp: "ERP",
+  call_center: "Call Center",
+  email: "Email",
+};
+const STORAGE_LABEL: Record<string, string> = {
+  aws: "AWS",
+  azure: "Azure",
+  gcp: "GCP",
+  on_prem: "On-Prem",
+};
+
 type Tab = "ropa" | "dataflow" | "domains" | "maturity" | "risk";
 
 export type GovernanceTab = Tab;
@@ -575,10 +591,7 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
               <span>Sources</span>
               <span>Storage</span>
             </div>
-            <FlowDiagram
-              sources={sources.map((s) => s.name)}
-              storage={storage.map((s) => s.name)}
-            />
+            <FlowDiagram sources={sources} storage={storage} />
           </div>
         )}
       </Card>
@@ -695,14 +708,14 @@ function FlowDiagram({
   sources,
   storage,
 }: {
-  sources: string[];
-  storage: string[];
+  sources: Source[];
+  storage: Storage[];
 }) {
-  const NODE_W = 156;
-  const NODE_H = 38;
+  const NODE_W = 170;
+  const NODE_H = 40;
   const GAP = 18;
   const PAD = 8;
-  const W = 540;
+  const W = 560;
   const rows = Math.max(sources.length, storage.length, 1);
   const H = rows * (NODE_H + GAP) - GAP + PAD * 2;
   const leftX = PAD;
@@ -716,10 +729,20 @@ function FlowDiagram({
     <svg
       viewBox={`0 0 ${W} ${H}`}
       className="w-full"
-      style={{ minWidth: 460 }}
+      style={{ minWidth: 480 }}
       role="img"
-      aria-label="Data flow diagram: sources flowing to storage"
+      aria-label="Data flow diagram"
     >
+      <defs>
+        <linearGradient id="srcGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="var(--accent)" />
+          <stop offset="100%" stopColor="var(--accent-foreground)" />
+        </linearGradient>
+        <linearGradient id="stGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="var(--primary)" />
+          <stop offset="100%" stopColor="var(--primary-foreground)" />
+        </linearGradient>
+      </defs>
       {/* edges */}
       <g className="text-border">
         {sources.map((_, i) =>
@@ -741,73 +764,104 @@ function FlowDiagram({
           }),
         )}
       </g>
-      {sources.map((s, i) => (
-        <FlowNode
-          key={`s${i}`}
-          x={leftX}
-          y={colY(i, sources.length)}
-          w={NODE_W}
-          h={NODE_H}
-          label={s}
-          tone="accent"
-        />
-      ))}
-      {storage.map((s, j) => (
-        <FlowNode
-          key={`t${j}`}
-          x={rightX}
-          y={colY(j, storage.length)}
-          w={NODE_W}
-          h={NODE_H}
-          label={s}
-          tone="primary"
-        />
-      ))}
+      {/* source nodes */}
+      {sources.map((s, i) => {
+        const x = leftX;
+        const y = colY(i, sources.length);
+        return (
+          <g key={`s${i}`}>
+            <rect
+              x={x}
+              y={y}
+              width={NODE_W}
+              height={NODE_H}
+              rx={8}
+              style={{ fill: "var(--card)", stroke: "var(--border)" }}
+              strokeWidth={1}
+            />
+            <rect
+              x={x}
+              y={y}
+              width={4}
+              height={NODE_H}
+              rx={2}
+              fill="url(#srcGrad)"
+            />
+            <text
+              x={x + 12}
+              y={y + NODE_H / 2}
+              fontSize={10}
+              fontWeight={700}
+              fill="var(--accent)"
+              textAnchor="start"
+            >
+              {(SOURCE_LABEL[s.type] ?? s.type).toUpperCase()}
+            </text>
+            <text
+              x={x + 12}
+              y={y + NODE_H / 2 + 12}
+              fontSize={10}
+              fontWeight={500}
+              fill="var(--muted-foreground)"
+              textAnchor="start"
+            >
+              {truncate(s.name, 18)}
+            </text>
+          </g>
+        );
+      })}
+      {/* storage nodes */}
+      {storage.map((s, j) => {
+        const x = rightX;
+        const y = colY(j, storage.length);
+        return (
+          <g key={`t${j}`}>
+            <rect
+              x={x}
+              y={y}
+              width={NODE_W}
+              height={NODE_H}
+              rx={8}
+              style={{ fill: "var(--card)", stroke: "var(--border)" }}
+              strokeWidth={1}
+            />
+            <rect
+              x={x}
+              y={y}
+              width={4}
+              height={NODE_H}
+              rx={2}
+              fill="url(#stGrad)"
+            />
+            <text
+              x={x + 12}
+              y={y + NODE_H / 2}
+              fontSize={10}
+              fontWeight={700}
+              fill="var(--primary)"
+              textAnchor="start"
+            >
+              {(STORAGE_LABEL[s.type] ?? s.type).toUpperCase()}
+            </text>
+            <text
+              x={x + 12}
+              y={y + NODE_H / 2 + 12}
+              fontSize={10}
+              fontWeight={500}
+              fill="var(--muted-foreground)"
+              textAnchor="start"
+            >
+              {truncate(s.name, 18)}
+            </text>
+          </g>
+        );
+      })}
     </svg>
   );
 }
 
-function FlowNode({
-  x,
-  y,
-  w,
-  h,
-  label,
-  tone,
-}: {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  label: string;
-  tone: "accent" | "primary";
-}) {
-  const bar =
-    tone === "primary" ? "var(--primary)" : "var(--accent-foreground)";
-  const text = label.length > 19 ? `${label.slice(0, 18)}…` : label;
-  return (
-    <g>
-      <rect
-        x={x}
-        y={y}
-        width={w}
-        height={h}
-        rx={8}
-        style={{ fill: "var(--card)", stroke: "var(--border)" }}
-        strokeWidth={1}
-      />
-      <rect x={x} y={y} width={4} height={h} rx={2} style={{ fill: bar }} />
-      <text
-        x={x + 14}
-        y={y + h / 2 + 4}
-        fontSize={12}
-        fontWeight={600}
-        style={{ fill: "var(--foreground)" }}
-      >
-        {text}
-      </text>
-    </g>
-  );
+function truncate(s: string, n: number): string {
+  return s.length > n ? `${s.slice(0, n - 1)}…` : s;
 }
 
 // ── Domains ──────────────────────────────────────────────────
