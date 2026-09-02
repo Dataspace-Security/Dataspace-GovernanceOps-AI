@@ -349,7 +349,7 @@ function EmbedCodeSection({
   if (!embedUrl) {
     if (!notReadyMessage) return null;
     return (
-      <div className="border-border mt-3 rounded-md border border-dashed p-3 text-xs text-muted-foreground">
+      <div className="border-border text-muted-foreground mt-3 rounded-md border border-dashed p-3 text-xs">
         <Code2 className="text-text-tertiary mr-1.5 inline h-3.5 w-3.5" />
         {notReadyMessage}
       </div>
