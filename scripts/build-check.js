@@ -127,7 +127,10 @@ function main() {
     }
 
     if (mode === "prepush" || mode === "full" || mode === "deploy") {
-      const buildResult = runCommand("npm run build", `Next.js build (${environment})`);
+      const buildResult = runCommand(
+        "npm run build",
+        `Next.js build (${environment})`,
+      );
       stepTimes["Build"] = buildResult.time;
     }
 

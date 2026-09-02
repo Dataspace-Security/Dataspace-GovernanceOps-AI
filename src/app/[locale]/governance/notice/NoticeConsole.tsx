@@ -3,7 +3,15 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { Globe, Send, Link2, Languages, Check, Code2, Copy } from "lucide-react";
+import {
+  Globe,
+  Send,
+  Link2,
+  Languages,
+  Check,
+  Code2,
+  Copy,
+} from "lucide-react";
 import { Card, Button, StatusChip } from "@/components/ui";
 import { csrfHeaders } from "@/lib/csrf";
 import type {
@@ -236,7 +244,7 @@ function EmbedCodeSection({
       <button
         type="button"
         onClick={() => copyToClipboard(iframeCode)}
-        className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground"
+        className="bg-primary text-primary-foreground mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
       >
         {copied ? (
           <>

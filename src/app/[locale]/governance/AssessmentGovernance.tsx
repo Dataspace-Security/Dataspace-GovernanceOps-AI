@@ -535,7 +535,16 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
     setLinks(d.links ?? []);
   }
   useEffect(() => {
-    reload();
+    fetch(`/api/compliance/${assessmentId}/data-flow`, {
+      credentials: "include",
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        setSources(d.sources ?? []);
+        setStorage(d.storage ?? []);
+        setLinks(d.links ?? []);
+      })
+      .catch(() => {});
   }, [assessmentId]);
 
   async function addSource() {
@@ -631,9 +640,13 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
 
   // Derive which storages each source is linked to
   const linkedStorageIds = (sourceId: string) =>
-    new Set(links.filter((l) => l.sourceId === sourceId).map((l) => l.storageId));
+    new Set(
+      links.filter((l) => l.sourceId === sourceId).map((l) => l.storageId),
+    );
   const linkedSourceIds = (storageId: string) =>
-    new Set(links.filter((l) => l.storageId === storageId).map((l) => l.sourceId));
+    new Set(
+      links.filter((l) => l.storageId === storageId).map((l) => l.sourceId),
+    );
 
   return (
     <div className="space-y-6">
@@ -655,11 +668,7 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
           </p>
         ) : (
           <div className="mt-3 overflow-x-auto py-2">
-            <FlowDiagram
-              sources={sources}
-              storage={storage}
-              links={links}
-            />
+            <FlowDiagram sources={sources} storage={storage} links={links} />
           </div>
         )}
       </Card>
@@ -683,7 +692,9 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
                     <div className="flex items-center justify-between">
                       <span>
                         {s.name}{" "}
-                        <span className="text-muted-foreground">· {s.type}</span>
+                        <span className="text-muted-foreground">
+                          · {s.type}
+                        </span>
                       </span>
                       <button
                         onClick={() => del("source", s.id)}
@@ -929,7 +940,14 @@ function FlowDiagram({
             <stop offset="0%" stopColor="var(--primary)" />
             <stop offset="100%" stopColor="var(--primary-foreground)" />
           </linearGradient>
-          <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+          <marker
+            id="arrow"
+            markerWidth="6"
+            markerHeight="6"
+            refX="5"
+            refY="3"
+            orient="auto"
+          >
             <path d="M0,0 L6,3 L0,6 Z" fill="var(--color-border)" />
           </marker>
         </defs>

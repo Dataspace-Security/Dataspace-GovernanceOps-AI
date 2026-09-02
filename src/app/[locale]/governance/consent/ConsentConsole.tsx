@@ -126,9 +126,7 @@ export function ConsentConsole({
         </span>
       </Card>
 
-      {enabled && link && (
-        <EmbedCodeSection embedUrl={link} title="Consent" />
-      )}
+      {enabled && link && <EmbedCodeSection embedUrl={link} title="Consent" />}
 
       {/* Add purpose */}
       <Card>
@@ -374,7 +372,7 @@ function EmbedCodeSection({
       <button
         type="button"
         onClick={() => copyToClipboard(iframeCode)}
-        className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground"
+        className="bg-primary text-primary-foreground mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
       >
         {copied ? (
           <>
