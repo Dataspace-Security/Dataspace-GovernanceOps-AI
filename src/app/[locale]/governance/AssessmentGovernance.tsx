@@ -935,7 +935,7 @@ function FlowDiagram({
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="w-full"
-        style={{ minWidth: 480 }}
+        style={{ minWidth: 480, aspectRatio: `${W}/${H}` }}
         role="img"
         aria-label="Data flow diagram"
       >
