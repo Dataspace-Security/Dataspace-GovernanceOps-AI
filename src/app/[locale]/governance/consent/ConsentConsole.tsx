@@ -126,7 +126,11 @@ export function ConsentConsole({
         </span>
       </Card>
 
-      {enabled && link && <EmbedCodeSection embedUrl={link} title="Consent" />}
+      <EmbedCodeSection
+        embedUrl={link}
+        title="Consent"
+        notReadyMessage="Enable the public consent page above to generate your embed code."
+      />
 
       {/* Add purpose */}
       <Card>

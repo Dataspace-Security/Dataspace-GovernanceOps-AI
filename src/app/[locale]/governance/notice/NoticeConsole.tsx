@@ -194,6 +194,7 @@ function PublishBar({
             : null
         }
         title="Privacy Notice"
+        notReadyMessage="Enable the public link above to generate your embed code."
       />
     </Card>
   );
@@ -203,14 +204,24 @@ function EmbedCodeSection({
   label,
   embedUrl,
   title,
+  notReadyMessage,
 }: {
   label: string;
   embedUrl: string | null;
   title: string;
+  notReadyMessage?: string;
 }) {
   const [copied, setCopied] = useState(false);
 
-  if (!embedUrl) return null;
+  if (!embedUrl) {
+    if (!notReadyMessage) return null;
+    return (
+      <div className="border-border text-muted-foreground mt-3 rounded-md border border-dashed p-3 text-xs">
+        <Code2 className="text-text-tertiary mr-1.5 inline h-3.5 w-3.5" />
+        {notReadyMessage}
+      </div>
+    );
+  }
 
   const iframeCode = `<iframe
   src="${embedUrl}"
