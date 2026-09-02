@@ -335,4 +335,3 @@ function NoticeEditor({ purpose }: { purpose: PurposeOverview }) {
     </div>
   );
 }
-
