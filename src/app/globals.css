@@ -615,3 +615,18 @@ h4 {
     background-position: 0% 50%;
   }
 }
+
+/* ── Theme-aware brand logo ──────────────────────────────────────────────
+   Transparent wordmarks: the dark-text logo on light themes and the
+   white-text logo on dark themes (dark, contrast). */
+.brand-logo-dark {
+  display: none;
+}
+[data-theme="dark"] .brand-logo-light,
+[data-theme="contrast"] .brand-logo-light {
+  display: none;
+}
+[data-theme="dark"] .brand-logo-dark,
+[data-theme="contrast"] .brand-logo-dark {
+  display: block;
+}

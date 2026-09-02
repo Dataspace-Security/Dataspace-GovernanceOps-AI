@@ -85,6 +85,49 @@ const STORAGE_LABEL: Record<string, string> = {
   on_prem: "On-Prem",
 };
 
+// Distinct per-source colors so each source (and the edges leaving it) is
+// visually traceable through the flow diagram. Cycles if there are more
+// sources than colors.
+const SOURCE_COLORS = [
+  "#6366f1", // indigo
+  "#ec4899", // pink
+  "#f59e0b", // amber
+  "#10b981", // emerald
+  "#0ea5e9", // sky
+  "#ef4444", // red
+  "#8b5cf6", // violet
+  "#14b8a6", // teal
+  "#f97316", // orange
+  "#84cc16", // lime
+];
+const sourceColor = (i: number) => SOURCE_COLORS[i % SOURCE_COLORS.length];
+
+// Rough India-region detection for a DPDP §16 cross-border flag. Domestic when
+// the declared location names India or a known Indian cloud region; otherwise
+// the data leaves India. Empty location = unknown (never flagged).
+const INDIA_TOKENS = [
+  "india",
+  "ap-south",
+  "asia-south",
+  "mumbai",
+  "hyderabad",
+  "delhi",
+  "chennai",
+  "bengaluru",
+  "bangalore",
+  "pune",
+  "kolkata",
+  "central india",
+  "south india",
+  "west india",
+];
+function isCrossBorder(location: string | null | undefined): boolean {
+  if (!location) return false;
+  const l = location.trim().toLowerCase();
+  if (!l || l === "in") return false;
+  return !INDIA_TOKENS.some((t) => l.includes(t));
+}
+
 type Tab = "ropa" | "dataflow" | "domains" | "maturity" | "risk";
 
 export type GovernanceTab = Tab;
@@ -522,8 +565,10 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
   const [links, setLinks] = useState<Link[]>([]);
   const [srcName, setSrcName] = useState("");
   const [srcType, setSrcType] = useState("website");
+  const [srcCats, setSrcCats] = useState("");
   const [stName, setStName] = useState("");
   const [stType, setStType] = useState("aws");
+  const [stLocation, setStLocation] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function reload() {
@@ -562,10 +607,14 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
           kind: "source",
           type: srcType,
           name: srcName,
-          dataCategories: [],
+          dataCategories: srcCats
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
         }),
       });
       setSrcName("");
+      setSrcCats("");
       await reload();
     } finally {
       setBusy(false);
@@ -582,9 +631,15 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
           "content-type": "application/json",
           ...csrfHeaders(),
         },
-        body: JSON.stringify({ kind: "storage", type: stType, name: stName }),
+        body: JSON.stringify({
+          kind: "storage",
+          type: stType,
+          name: stName,
+          location: stLocation.trim() || undefined,
+        }),
       });
       setStName("");
+      setStLocation("");
       await reload();
     } finally {
       setBusy(false);
@@ -693,16 +748,26 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
             </p>
           ) : (
             <ul className="divide-border divide-y">
-              {sources.map((s) => {
+              {sources.map((s, i) => {
                 const linked = linkedStorageIds(s.id);
                 return (
                   <li key={s.id} className="px-4 py-2.5 text-sm">
                     <div className="flex items-center justify-between">
-                      <span>
+                      <span className="flex items-center gap-2">
+                        <span
+                          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: sourceColor(i) }}
+                          aria-hidden="true"
+                        />
                         {s.name}{" "}
                         <span className="text-muted-foreground">
                           · {s.type}
                         </span>
+                        {storage.length > 0 && linked.size === 0 && (
+                          <span className="bg-warning/15 text-warning rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
+                            Unmapped
+                          </span>
+                        )}
                       </span>
                       <button
                         onClick={() => del("source", s.id)}
@@ -713,6 +778,11 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
+                    {s.dataCategories.length > 0 && (
+                      <p className="text-muted-foreground mt-0.5 text-xs">
+                        {s.dataCategories.join(", ")}
+                      </p>
+                    )}
                     {storage.length > 0 && (
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         {storage.map((st) => (
@@ -742,7 +812,7 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
               })}
             </ul>
           )}
-          <div className="border-border flex items-end gap-2 border-t p-3">
+          <div className="border-border flex flex-wrap items-end gap-2 border-t p-3">
             <select
               value={srcType}
               onChange={(e) => setSrcType(e.target.value)}
@@ -768,6 +838,15 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
               onKeyDown={(e) => e.key === "Enter" && addSource()}
               disabled={busy}
               className="w-36"
+            />
+            <Input
+              placeholder="Data categories (optional)"
+              value={srcCats}
+              onChange={(e) => setSrcCats(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && addSource()}
+              disabled={busy}
+              className="w-44"
+              title="Comma-separated personal-data categories, e.g. Name, Email, PAN"
             />
             <Button
               size="sm"
@@ -795,12 +874,24 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
                 return (
                   <li key={s.id} className="px-4 py-2.5 text-sm">
                     <div className="flex items-center justify-between">
-                      <span>
-                        {s.name}{" "}
-                        <span className="text-muted-foreground">
-                          · {s.type}
-                          {s.location ? ` · ${s.location}` : ""}
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span>
+                          {s.name}{" "}
+                          <span className="text-muted-foreground">
+                            · {s.type}
+                            {s.location ? ` · ${s.location}` : ""}
+                          </span>
                         </span>
+                        {isCrossBorder(s.location) && (
+                          <span className="bg-danger/15 text-danger rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
+                            Cross-border
+                          </span>
+                        )}
+                        {sources.length > 0 && linked.size === 0 && (
+                          <span className="bg-warning/15 text-warning rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
+                            Unmapped
+                          </span>
+                        )}
                       </span>
                       <button
                         onClick={() => del("storage", s.id)}
@@ -833,7 +924,7 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
               })}
             </ul>
           )}
-          <div className="border-border flex items-end gap-2 border-t p-3">
+          <div className="border-border flex flex-wrap items-end gap-2 border-t p-3">
             <select
               value={stType}
               onChange={(e) => setStType(e.target.value)}
@@ -851,6 +942,15 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
               onKeyDown={(e) => e.key === "Enter" && addStorage()}
               disabled={busy}
               className="w-36"
+            />
+            <Input
+              placeholder="Location (e.g. Mumbai, us-east-1)"
+              value={stLocation}
+              onChange={(e) => setStLocation(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && addStorage()}
+              disabled={busy}
+              className="w-44"
+              title="Region/country where data is stored — flags cross-border if outside India"
             />
             <Button
               size="sm"
@@ -948,16 +1048,19 @@ function FlowDiagram({
             <stop offset="0%" stopColor="var(--primary)" />
             <stop offset="100%" stopColor="var(--primary-foreground)" />
           </linearGradient>
-          <marker
-            id="arrow"
-            markerWidth="6"
-            markerHeight="6"
-            refX="5"
-            refY="3"
-            orient="auto"
-          >
-            <path d="M0,0 L6,3 L0,6 Z" fill="var(--color-border)" />
-          </marker>
+          {sources.map((s, i) => (
+            <marker
+              key={`arrow-${s.id}`}
+              id={`arrow-${i}`}
+              markerWidth="7"
+              markerHeight="7"
+              refX="5"
+              refY="3"
+              orient="auto"
+            >
+              <path d="M0,0 L6,3 L0,6 Z" fill={sourceColor(i)} />
+            </marker>
+          ))}
         </defs>
         {/* edges */}
         {Array.from(adj.entries()).map(([si, targets]) =>
@@ -972,9 +1075,10 @@ function FlowDiagram({
                 key={`e-${si}-${ti}`}
                 d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`}
                 fill="none"
-                stroke="var(--color-border)"
-                strokeWidth={1.5}
-                markerEnd="url(#arrow)"
+                stroke={sourceColor(si)}
+                strokeWidth={2}
+                strokeOpacity={0.85}
+                markerEnd={`url(#arrow-${si})`}
               />
             );
           }),
@@ -1005,14 +1109,14 @@ function FlowDiagram({
                 width={4}
                 height={NODE_H}
                 rx={2}
-                fill="url(#srcGrad)"
+                fill={sourceColor(i)}
               />
               <text
                 x={x + 12}
                 y={y + NODE_H / 2}
                 fontSize={10}
                 fontWeight={700}
-                fill="var(--accent)"
+                fill={sourceColor(i)}
                 textAnchor="start"
               >
                 {(SOURCE_LABEL[s.type] ?? s.type).toUpperCase()}
@@ -1078,6 +1182,18 @@ function FlowDiagram({
               >
                 {truncate(s.name, 18)}
               </text>
+              {isCrossBorder(s.location) && (
+                <circle
+                  cx={x + NODE_W - 10}
+                  cy={y + 10}
+                  r={5}
+                  fill="var(--danger)"
+                  stroke="var(--card)"
+                  strokeWidth={1.5}
+                >
+                  <title>Cross-border transfer — stored outside India</title>
+                </circle>
+              )}
             </g>
           );
         })}

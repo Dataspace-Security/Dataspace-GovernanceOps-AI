@@ -10,7 +10,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/(.*)",
+        // Everything EXCEPT the public embed widgets (handled below). The
+        // negative lookahead keeps `frame-ancestors 'none'` / X-Frame-Options
+        // DENY off the /embed/* routes, which must be iframe-able on customer
+        // sites.
+        source: "/((?!embed).*)",
         headers: [
           {
             key: "X-Frame-Options",
@@ -36,6 +40,26 @@ const nextConfig: NextConfig = {
             key: "Content-Security-Policy",
             value:
               "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://sdk.cashfree.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:; frame-src 'self' https://sdk.cashfree.com https://*.cashfree.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://*.cashfree.com;",
+          },
+        ],
+      },
+      {
+        // Public embed widgets — must be embeddable on any customer website, so
+        // no X-Frame-Options and `frame-ancestors *`. Keeps the other hardening.
+        source: "/embed/:path*",
+        headers: [
+          {
+            key: "X-Content-Type-Options",
+            value: "nosniff",
+          },
+          {
+            key: "Referrer-Policy",
+            value: "strict-origin-when-cross-origin",
+          },
+          {
+            key: "Content-Security-Policy",
+            value:
+              "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:; frame-ancestors *; base-uri 'self';",
           },
         ],
       },

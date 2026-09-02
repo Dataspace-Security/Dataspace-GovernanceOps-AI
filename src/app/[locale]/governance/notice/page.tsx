@@ -36,6 +36,7 @@ export default async function NoticePage() {
     getPrivacyNoticeSummary(user.orgId),
     getLocale(),
   ]);
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
   return (
     <Section>
@@ -45,7 +46,7 @@ export default async function NoticePage() {
         title="Privacy notice"
         subtitle="Author the §5 notice in English. Publish once to generate and store translations — public visitors read from the database."
       />
-      <NoticeConsole summary={summary} locale={locale} />
+      <NoticeConsole summary={summary} locale={locale} baseUrl={baseUrl} />
     </Section>
   );
 }

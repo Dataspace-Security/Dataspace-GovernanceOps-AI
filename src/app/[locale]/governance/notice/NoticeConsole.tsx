@@ -3,16 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import {
-  Globe,
-  Send,
-  Link2,
-  Languages,
-  Check,
-  Code2,
-  Copy,
-} from "lucide-react";
+import { Globe, Send, Link2, Languages, Check } from "lucide-react";
 import { Card, Button, StatusChip } from "@/components/ui";
+import { EmbedCodeSection } from "@/components/governance/EmbedCodeSection";
 import { csrfHeaders } from "@/lib/csrf";
 import type {
   PrivacyNoticeRow,
@@ -35,12 +28,14 @@ const emptyEnglish = (): NoticeTextRow => ({
 export function NoticeConsole({
   summary,
   locale,
+  baseUrl,
 }: {
   summary: {
     notice: PrivacyNoticeRow | null;
     readiness: PrivacyNoticeReadiness;
   };
   locale: string;
+  baseUrl: string;
 }) {
   return (
     <div className="mt-6 flex flex-col gap-4">
@@ -48,6 +43,7 @@ export function NoticeConsole({
         notice={summary.notice}
         readiness={summary.readiness}
         locale={locale}
+        baseUrl={baseUrl}
       />
       <Editor key={summary.notice?.version ?? "new"} notice={summary.notice} />
     </div>
@@ -58,10 +54,12 @@ function PublishBar({
   notice,
   readiness,
   locale,
+  baseUrl,
 }: {
   notice: PrivacyNoticeRow | null;
   readiness: PrivacyNoticeReadiness;
   locale: string;
+  baseUrl: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -100,7 +98,7 @@ function PublishBar({
 
   const publicUrl =
     notice?.publicToken && notice?.publicEnabled
-      ? `${typeof window !== "undefined" ? window.location.origin : ""}/${locale}/notice/${notice.publicToken}`
+      ? `${baseUrl}/${locale}/notice/${notice.publicToken}`
       : null;
 
   return (
@@ -190,84 +188,13 @@ function PublishBar({
         label="§5 Privacy Notice — embed on your website"
         embedUrl={
           notice?.publicToken
-            ? `${typeof window !== "undefined" ? window.location.origin : ""}/embed/notice/${notice.publicToken}`
+            ? `${baseUrl}/embed/notice/${notice.publicToken}`
             : null
         }
         title="Privacy Notice"
         notReadyMessage="Enable the public link above to generate your embed code."
       />
     </Card>
-  );
-}
-
-function EmbedCodeSection({
-  label,
-  embedUrl,
-  title,
-  notReadyMessage,
-}: {
-  label: string;
-  embedUrl: string | null;
-  title: string;
-  notReadyMessage?: string;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  if (!embedUrl) {
-    if (!notReadyMessage) return null;
-    return (
-      <div className="border-border text-muted-foreground mt-3 rounded-md border border-dashed p-3 text-xs">
-        <Code2 className="text-text-tertiary mr-1.5 inline h-3.5 w-3.5" />
-        {notReadyMessage}
-      </div>
-    );
-  }
-
-  const iframeCode = `<iframe
-  src="${embedUrl}"
-  title="${title}"
-  width="100%"
-  height="600"
-  frameborder="0"
-  style="border: 1px solid #e5e7eb; border-radius: 8px;"
-></iframe>`;
-
-  async function copyToClipboard(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      toast.success("Embed code copied to clipboard");
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error("Failed to copy");
-    }
-  }
-
-  return (
-    <div className="border-border mt-3 rounded-md border p-3">
-      <p className="text-text-secondary mb-2 flex items-center gap-1.5 text-xs font-semibold">
-        <Code2 className="h-3.5 w-3.5" />
-        {label}
-      </p>
-      <pre className="border-border bg-muted/50 max-h-48 overflow-x-auto rounded border p-2 text-[11px] leading-relaxed">
-        {iframeCode}
-      </pre>
-      <button
-        type="button"
-        onClick={() => copyToClipboard(iframeCode)}
-        className="bg-primary text-primary-foreground mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
-      >
-        {copied ? (
-          <>
-            <Check className="h-3.5 w-3.5" /> Copied
-          </>
-        ) : (
-          <>
-            <Copy className="h-3.5 w-3.5" /> Copy embed code
-          </>
-        )}
-      </button>
-    </div>
   );
 }
 

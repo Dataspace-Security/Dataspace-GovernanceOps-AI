@@ -112,6 +112,11 @@ async function validateApiCsrf(req: NextRequest): Promise<NextResponse | null> {
 export default async function proxy(req: NextRequest) {
   const pathname = req.nextUrl.pathname;
   const isApi = isProtectedApiPath(pathname);
+  // Public embed pages (/embed/notice/…, /embed/consent/…) are non-localized
+  // standalone widgets. They must skip the i18n middleware — otherwise it
+  // redirects /embed/… to /<locale>/embed/…, which has no route and renders the
+  // 404 page (with full site header/footer) inside the customer's iframe.
+  const isEmbed = pathname === "/embed" || pathname.startsWith("/embed/");
 
   // Handle CORS preflight early (before i18n / auth)
   if (isApi && req.method === "OPTIONS") {
@@ -171,7 +176,8 @@ export default async function proxy(req: NextRequest) {
   // Set CSRF cookie on every response.
   // API routes must NOT go through i18n (they are locale-agnostic and
   // would otherwise be redirected to /<locale>/api/... and 404).
-  const response = isApi ? NextResponse.next() : await intlMiddleware(req);
+  const response =
+    isApi || isEmbed ? NextResponse.next() : await intlMiddleware(req);
 
   // Issue CSRF cookie on every response - re-use the existing value so the
   // double-submit pair (cookie + X-CSRF-Token header) remains stable across
