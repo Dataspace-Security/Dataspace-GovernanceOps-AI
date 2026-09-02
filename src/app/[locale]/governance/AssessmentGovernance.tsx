@@ -596,25 +596,28 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
       const existing = links.find(
         (l) => l.sourceId === sourceId && l.storageId === storageId,
       );
-      if (existing) {
-        await fetch(
-          `/api/compliance/${assessmentId}/data-flow?kind=link&rowId=${existing.id}`,
-          {
-            method: "DELETE",
+      const res = existing
+        ? await fetch(
+            `/api/compliance/${assessmentId}/data-flow?kind=link&rowId=${existing.id}`,
+            {
+              method: "DELETE",
+              credentials: "include",
+              headers: csrfHeaders(),
+            },
+          )
+        : await fetch(`/api/compliance/${assessmentId}/data-flow`, {
+            method: "POST",
             credentials: "include",
-            headers: csrfHeaders(),
-          },
-        );
-      } else {
-        await fetch(`/api/compliance/${assessmentId}/data-flow`, {
-          method: "POST",
-          credentials: "include",
-          headers: {
-            "content-type": "application/json",
-            ...csrfHeaders(),
-          },
-          body: JSON.stringify({ kind: "link", sourceId, storageId }),
-        });
+            headers: {
+              "content-type": "application/json",
+              ...csrfHeaders(),
+            },
+            body: JSON.stringify({ kind: "link", sourceId, storageId }),
+          });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        toast.error(j.error ?? `Failed (${res.status})`);
+        return;
       }
       await reload();
     } finally {
@@ -624,7 +627,7 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
   async function del(kind: string, rowId: string) {
     setBusy(true);
     try {
-      await fetch(
+      const res = await fetch(
         `/api/compliance/${assessmentId}/data-flow?kind=${kind}&rowId=${rowId}`,
         {
           method: "DELETE",
@@ -632,6 +635,11 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
           headers: csrfHeaders(),
         },
       );
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        toast.error(j.error ?? `Failed (${res.status})`);
+        return;
+      }
       await reload();
     } finally {
       setBusy(false);
