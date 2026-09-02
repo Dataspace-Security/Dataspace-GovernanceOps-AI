@@ -3,13 +3,13 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 /**
  * Build gate for Dataspace GovernanceOps AI.
- * `prepush` runs deterministic local checks (format + lint + typecheck + tests).
+ * `prepush` runs format + lint + typecheck + tests + prisma + build (local).
  * `full` adds the network-backed security audit for CI.
  *
  * Usage:
- *   node scripts/build-check.js prepush   # format + lint + typecheck + test
- *   node scripts/build-check.js full      # prepush + security audit + build
- *   node scripts/build-check.js deploy    # build only (for deploy steps)
+ *   node scripts/build-check.js prepush   # full local gate matching CI quality+build
+ *   node scripts/build-check.js full      # prepush + security audit
+ *   node scripts/build-check.js deploy    # prisma + build only
  */
 
 const { execSync } = require("child_process");
@@ -109,18 +109,26 @@ function main() {
   log("Dataspace GovernanceOps AI - Build Process", "bright");
   log("=".repeat(60) + "\n", "bright");
 
+  let stepTimes = {};
+
   try {
-    if (mode === "prepush") {
-      runQualityChecks(false);
-    } else if (mode === "full") {
-      runQualityChecks(true);
-    } else if (mode !== "deploy") {
-      logError(`Unknown build mode: ${mode}`);
-      process.exit(1);
+    stepTimes = runQualityChecks(mode === "full");
+
+    // CI build job also runs: prisma generate, db:push, next build
+    if (mode === "prepush" || mode === "deploy") {
+      const prismaGen = runCommand("npx prisma generate", "Prisma generate");
+      stepTimes["Prisma"] = prismaGen.time;
+
+      const dbPush = runCommand(
+        "npm run db:push -- --skip-generate",
+        "Prisma db push",
+      );
+      stepTimes["DB Push"] = dbPush.time;
     }
 
-    if (mode !== "prepush") {
-      runCommand("npm run build", `Next.js build (${environment})`);
+    if (mode === "prepush" || mode === "full" || mode === "deploy") {
+      const buildResult = runCommand("npm run build", `Next.js build (${environment})`);
+      stepTimes["Build"] = buildResult.time;
     }
 
     const totalTime = ((Date.now() - startTime) / 1000).toFixed(2);
