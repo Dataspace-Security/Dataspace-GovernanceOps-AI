@@ -726,11 +726,11 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
           </span>
         </div>
         {sources.length === 0 && storage.length === 0 ? (
-          <p className="text-muted-foreground mt-3 text-sm">
+          <p className="text-muted-foreground mt-2 text-xs">
             Add sources and storage, then link them to see the flow.
           </p>
         ) : (
-          <div className="mt-3 overflow-x-auto py-2">
+          <div className="mt-2 overflow-x-auto py-1">
             <FlowDiagram sources={sources} storage={storage} links={links} />
           </div>
         )}
@@ -977,11 +977,11 @@ function FlowDiagram({
   storage: Storage[];
   links: Link[];
 }) {
-  const NODE_W = 130;
-  const NODE_H = 32;
-  const GAP = 14;
-  const PAD = 6;
-  const W = 420;
+  const NODE_W = 95;
+  const NODE_H = 24;
+  const GAP = 10;
+  const PAD = 4;
+  const W = 300;
 
   // Build adjacency: sourceId -> storage indices
   const srcIdx = (id: string) => sources.findIndex((s) => s.id === id);
@@ -1013,17 +1013,17 @@ function FlowDiagram({
   return (
     <div>
       {/* Legend */}
-      <div className="mb-2 flex items-center gap-3 text-[10px]">
+      <div className="mb-1 flex items-center gap-2 text-[9px]">
         <span className="flex items-center gap-1">
-          <span className="bg-primary/20 inline-block h-2 w-2 rounded-sm" />
+          <span className="bg-primary/20 inline-block h-1.5 w-1.5 rounded-sm" />
           Source
         </span>
         <span className="flex items-center gap-1">
-          <span className="bg-accent/20 inline-block h-2 w-2 rounded-sm" />
+          <span className="bg-accent/20 inline-block h-1.5 w-1.5 rounded-sm" />
           Storage
         </span>
         <span className="flex items-center gap-1">
-          <span className="inline-block h-0 w-3 border-t-[1.5px] border-current" />
+          <span className="inline-block h-0 w-2.5 border-t-[1px] border-current" />
           Link
         </span>
       </div>
@@ -1035,7 +1035,7 @@ function FlowDiagram({
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="w-full"
-        style={{ minWidth: 340, aspectRatio: `${W}/${H}` }}
+        style={{ minWidth: 240, aspectRatio: `${W}/${H}` }}
         role="img"
         aria-label="Data flow diagram"
       >
@@ -1052,13 +1052,13 @@ function FlowDiagram({
             <marker
               key={`arrow-${s.id}`}
               id={`arrow-${i}`}
-              markerWidth="5"
-              markerHeight="5"
-              refX="4"
-              refY="2.5"
+              markerWidth="4"
+              markerHeight="4"
+              refX="3"
+              refY="2"
               orient="auto"
             >
-              <path d="M0,0 L5,2.5 L0,5 Z" fill={sourceColor(i)} />
+              <path d="M0,0 L4,2 L0,4 Z" fill={sourceColor(i)} />
             </marker>
           ))}
         </defs>
@@ -1076,7 +1076,7 @@ function FlowDiagram({
                 d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`}
                 fill="none"
                 stroke={sourceColor(si)}
-                strokeWidth={1.5}
+                strokeWidth={1}
                 strokeOpacity={0.85}
                 markerEnd={`url(#arrow-${si})`}
               />
@@ -1106,15 +1106,15 @@ function FlowDiagram({
               <rect
                 x={x}
                 y={y}
-                width={3}
+                width={2}
                 height={NODE_H}
-                rx={1.5}
+                rx={1}
                 fill={sourceColor(i)}
               />
               <text
-                x={x + 8}
+                x={x + 6}
                 y={y + NODE_H / 2}
-                fontSize={8}
+                fontSize={6}
                 fontWeight={700}
                 fill={sourceColor(i)}
                 textAnchor="start"
@@ -1122,14 +1122,14 @@ function FlowDiagram({
                 {(SOURCE_LABEL[s.type] ?? s.type).toUpperCase()}
               </text>
               <text
-                x={x + 8}
-                y={y + NODE_H / 2 + 9}
-                fontSize={8}
+                x={x + 6}
+                y={y + NODE_H / 2 + 7}
+                fontSize={6}
                 fontWeight={500}
                 fill="var(--muted-foreground)"
                 textAnchor="start"
               >
-                {truncate(s.name, 22)}
+                {truncate(s.name, 16)}
               </text>
             </g>
           );
@@ -1157,15 +1157,15 @@ function FlowDiagram({
               <rect
                 x={x}
                 y={y}
-                width={3}
+                width={2}
                 height={NODE_H}
-                rx={1.5}
+                rx={1}
                 fill="url(#stGrad)"
               />
               <text
-                x={x + 8}
+                x={x + 6}
                 y={y + NODE_H / 2}
-                fontSize={8}
+                fontSize={6}
                 fontWeight={700}
                 fill="var(--primary)"
                 textAnchor="start"
@@ -1173,20 +1173,20 @@ function FlowDiagram({
                 {(STORAGE_LABEL[s.type] ?? s.type).toUpperCase()}
               </text>
               <text
-                x={x + 8}
-                y={y + NODE_H / 2 + 9}
-                fontSize={8}
+                x={x + 6}
+                y={y + NODE_H / 2 + 7}
+                fontSize={6}
                 fontWeight={500}
                 fill="var(--muted-foreground)"
                 textAnchor="start"
               >
-                {truncate(s.name, 22)}
+                {truncate(s.name, 16)}
               </text>
               {isCrossBorder(s.location) && (
                 <circle
-                  cx={x + NODE_W - 8}
-                  cy={y + 8}
-                  r={4}
+                  cx={x + NODE_W - 6}
+                  cy={y + 6}
+                  r={3}
                   fill="var(--danger)"
                   stroke="var(--card)"
                   strokeWidth={1.5}
