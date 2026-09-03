@@ -12,8 +12,12 @@ import type {
   NoticeTextRow,
 } from "@/lib/governance/privacy-notice-queries";
 import type { PrivacyNoticeReadiness } from "@/lib/governance/privacy-notice";
-import { NOTICE_LANGUAGES } from "@/lib/governance/privacy-notice";
+import {
+  NOTICE_LANGUAGES,
+  NOTICE_SECTION_LABELS,
+} from "@/lib/governance/privacy-notice";
 import { isNoticeLanguageCode } from "@/lib/governance/notice-translate";
+import { decodeNoticeTextRow } from "@/lib/governance/notice-field-codec";
 
 const cls =
   "border-border focus:ring-primary/30 w-full rounded-md border px-2 py-1.5 text-sm focus:ring-2 focus:outline-none";
@@ -135,10 +139,10 @@ function PublishBar({
           ) : (
             <Button
               size="sm"
-              disabled={busy || !readiness.configured}
+              disabled={busy || !readiness.completeLanguages.includes("en")}
               onClick={() => act("publish")}
               title={
-                readiness.configured
+                readiness.completeLanguages.includes("en")
                   ? "Publish the notice"
                   : "Complete the English notice and save first"
               }
@@ -278,6 +282,13 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
   const langLabel = (code: string) =>
     NOTICE_LANGUAGES.find((l) => l.code === code)?.label ?? code;
 
+  // Saved (non-English) translations, decoded for a read-only preview so admins
+  // can see exactly what public visitors read in each language.
+  const savedTranslations = (notice?.texts ?? [])
+    .filter((t) => t.language !== "en")
+    .map((t) => decodeNoticeTextRow(t))
+    .sort((a, b) => langLabel(a.language).localeCompare(langLabel(b.language)));
+
   return (
     <Card>
       <div className="bg-primary/5 border-primary/20 mb-4 flex gap-3 rounded-md border p-3 text-sm">
@@ -384,6 +395,43 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
                 </ul>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Saved translations — read-only view of what public visitors read */}
+        {savedTranslations.length > 0 && (
+          <div className="border-border overflow-hidden rounded-md border">
+            <p className="text-text-secondary border-border flex items-center gap-1.5 border-b px-3 py-2 text-xs font-semibold">
+              <Languages className="h-3.5 w-3.5" />
+              Saved translations ({savedTranslations.length}) — what public
+              visitors read
+            </p>
+            <div className="divide-border divide-y">
+              {savedTranslations.map((t) => (
+                <details key={t.language} className="group px-3 py-2">
+                  <summary className="flex cursor-pointer items-center justify-between text-sm font-semibold">
+                    {langLabel(t.language)}
+                    <span className="text-text-tertiary text-xs font-normal group-open:hidden">
+                      Show
+                    </span>
+                  </summary>
+                  <div className="mt-2 space-y-2.5">
+                    {(["purposesData", "rights", "grievance"] as const).map(
+                      (k) => (
+                        <div key={k}>
+                          <p className="text-text-tertiary text-xs font-semibold">
+                            {t.labels?.[k] ?? NOTICE_SECTION_LABELS[k]}
+                          </p>
+                          <p className="text-muted-foreground text-sm whitespace-pre-wrap">
+                            {t[k]}
+                          </p>
+                        </div>
+                      ),
+                    )}
+                  </div>
+                </details>
+              ))}
+            </div>
           </div>
         )}
       </div>

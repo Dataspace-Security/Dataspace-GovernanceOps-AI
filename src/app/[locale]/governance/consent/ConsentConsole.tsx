@@ -26,6 +26,9 @@ export function ConsentConsole({
   const [token, setToken] = useState(share.token);
 
   const link = token ? `${baseUrl}/en/consent/${token}` : null;
+  // Embeds point at the chrome-less /embed/consent widget (frameable anywhere),
+  // NOT the full public page which is locked to frame-ancestors 'none'.
+  const embedLink = token ? `${baseUrl}/embed/consent/${token}` : null;
 
   async function createPurpose(e: React.FormEvent) {
     e.preventDefault();
@@ -128,7 +131,7 @@ export function ConsentConsole({
       </Card>
 
       <EmbedCodeSection
-        embedUrl={link}
+        embedUrl={embedLink}
         title="Consent"
         notReadyMessage="Enable the public consent page above to generate your embed code."
       />
