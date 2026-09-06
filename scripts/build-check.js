@@ -119,12 +119,9 @@ function main() {
       const prismaGen = runCommand("npx prisma generate", "Prisma generate");
       stepTimes["Prisma"] = prismaGen.time;
 
-      const dbPush = runCommand(
-        "npm run db:push -- --skip-generate",
-        "Prisma db push",
-      );
-      stepTimes["DB Push"] = dbPush.time;
-
+      // Use migrate deploy only — db push bypasses the migration ledger
+      // and leaves the schema unmanaged, which then breaks migrate deploy
+      // with P3005 on a populated DB.
       const migrateDeploy = runCommand(
         "npx prisma migrate deploy",
         "Prisma migrate deploy (apply pending migrations)",
