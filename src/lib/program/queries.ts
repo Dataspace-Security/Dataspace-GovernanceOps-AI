@@ -188,19 +188,19 @@ export async function getTodaysPriorities(
       href: "/governance/retention",
     });
   }
-  // S47-1: enforce the §10(2)(b)(c) periodic obligations for classified SDFs.
+  // S47-1: enforce the Sec.10(2)(b)(c) periodic obligations for classified SDFs.
   if (sdf.enforced) {
     if (sdf.dpia.state === "overdue") {
       out.push({
         id: "sdf-dpia-overdue",
-        label: `Periodic DPIA overdue by ${sdf.dpia.overdueByDays} ${sdf.dpia.overdueByDays === 1 ? "day" : "days"} (§10)`,
+        label: `Periodic DPIA overdue by ${sdf.dpia.overdueByDays} ${sdf.dpia.overdueByDays === 1 ? "day" : "days"} (Sec.10)`,
         kind: "sdf",
         href: "/governance/sdf",
       });
     } else if (sdf.dpia.state === "never") {
       out.push({
         id: "sdf-dpia-never",
-        label: "Conduct the first periodic DPIA (§10)",
+        label: "Conduct the first periodic DPIA (Sec.10)",
         kind: "sdf",
         href: "/governance/sdf",
       });
@@ -208,14 +208,14 @@ export async function getTodaysPriorities(
     if (sdf.audit.state === "overdue") {
       out.push({
         id: "sdf-audit-overdue",
-        label: `Independent data audit overdue by ${sdf.audit.overdueByDays} ${sdf.audit.overdueByDays === 1 ? "day" : "days"} (§10)`,
+        label: `Independent data audit overdue by ${sdf.audit.overdueByDays} ${sdf.audit.overdueByDays === 1 ? "day" : "days"} (Sec.10)`,
         kind: "sdf",
         href: "/governance/sdf",
       });
     } else if (sdf.audit.state === "never") {
       out.push({
         id: "sdf-audit-never",
-        label: "Commission the first independent data audit (§10)",
+        label: "Commission the first independent data audit (Sec.10)",
         kind: "sdf",
         href: "/governance/sdf",
       });

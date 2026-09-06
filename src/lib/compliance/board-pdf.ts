@@ -36,7 +36,7 @@ function clean(s: string): string {
     .replace(/…/g, "...")
     .replace(/[“”]/g, '"')
     .replace(/[‘’]/g, "'")
-    .replace(/§/g, "S.")
+    .replace(/§/g, "Sec.")
     .replace(/[^\x00-\xFF]/g, "");
 }
 

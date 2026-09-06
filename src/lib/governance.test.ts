@@ -137,7 +137,7 @@ describe("dataStoreRiskInputs", () => {
     expect(inputs[0]._likelihood).toBe("high");
     expect(inputs[0]._impact).toBe("high");
     expect(inputs[0].controlTitle).toContain("User DB");
-    expect(inputs[0].controlTitle).toContain("§16 cross-border");
+    expect(inputs[0].controlTitle).toContain("Sec.16 cross-border");
     expect(inputs[0].controlTitle).toContain("sensitive");
   });
   it("maps low-risk stores to the low/low cell", () => {

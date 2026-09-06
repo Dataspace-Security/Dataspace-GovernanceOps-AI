@@ -114,7 +114,7 @@ function main() {
   try {
     stepTimes = runQualityChecks(mode === "full");
 
-    // CI build job also runs: prisma generate, db:push, next build
+    // CI build job also runs: prisma generate, db:push, db:migrate deploy, next build
     if (mode === "prepush" || mode === "deploy") {
       const prismaGen = runCommand("npx prisma generate", "Prisma generate");
       stepTimes["Prisma"] = prismaGen.time;
@@ -124,6 +124,12 @@ function main() {
         "Prisma db push",
       );
       stepTimes["DB Push"] = dbPush.time;
+
+      const migrateDeploy = runCommand(
+        "npx prisma migrate deploy",
+        "Prisma migrate deploy (apply pending migrations)",
+      );
+      stepTimes["Migrate Deploy"] = migrateDeploy.time;
     }
 
     if (mode === "prepush" || mode === "full" || mode === "deploy") {
