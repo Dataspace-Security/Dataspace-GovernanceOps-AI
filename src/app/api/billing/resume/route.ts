@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireRole, ForbiddenError } from "@/lib/session";
-import { getOrgPlan, activateSubscription } from "@/lib/billing";
+import { activateSubscription } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { writeAudit } from "@/lib/audit";
+import { manageCashfreeSubscription } from "@/lib/payments/cashfree-subscription";
 
 /**
  * POST /api/billing/resume
@@ -25,14 +26,6 @@ export async function POST() {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });
   }
 
-  const current = await getOrgPlan(user.orgId);
-  if (current.key === "free") {
-    return NextResponse.json(
-      { error: "No subscription to resume." },
-      { status: 422 },
-    );
-  }
-
   const sub = await prisma.subscription.findUnique({
     where: { orgId: user.orgId },
   });
@@ -48,6 +41,17 @@ export async function POST() {
       { error: "Subscription is not canceled." },
       { status: 422 },
     );
+  }
+
+  if (sub.provider === "cashfree" && sub.cashfreeSubscriptionId) {
+    try {
+      await manageCashfreeSubscription(sub.cashfreeSubscriptionId, "ACTIVATE");
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Cashfree resume failed" },
+        { status: 502 },
+      );
+    }
   }
 
   const cycle = sub.billingCycle === "annual" ? "annual" : "monthly";

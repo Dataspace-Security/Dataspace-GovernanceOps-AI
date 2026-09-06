@@ -20,8 +20,6 @@ const REQUIRED_IN_PROD = [
 ] as const;
 
 const WARN_IN_PROD = [
-  "OPENAI_API_KEY",
-
   "CASHFREE_APP_ID",
   "CASHFREE_SECRET_KEY",
 ] as const;
@@ -108,6 +106,12 @@ function checkAll(envLabel: string, isBuildPhase: boolean = false): void {
   if (placeholder.length > 0) {
     errors.push(
       `Placeholder values detected in ${envLabel}: ${placeholder.join("; ")}`,
+    );
+  }
+
+  if (!process.env.OPENAI_API_KEY && !process.env.ANTHROPIC_API_KEY) {
+    console.warn(
+      "[STARTUP_WARN] Optional AI provider not configured: set ANTHROPIC_API_KEY or OPENAI_API_KEY",
     );
   }
 

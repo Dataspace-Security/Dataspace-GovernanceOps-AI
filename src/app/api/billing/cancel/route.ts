@@ -3,6 +3,7 @@ import { requireRole, ForbiddenError } from "@/lib/session";
 import { getOrgPlan } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { writeAudit } from "@/lib/audit";
+import { manageCashfreeSubscription } from "@/lib/payments/cashfree-subscription";
 
 /**
  * POST /api/billing/cancel
@@ -42,6 +43,17 @@ export async function POST() {
       { error: "No subscription found." },
       { status: 404 },
     );
+  }
+
+  if (sub.provider === "cashfree" && sub.cashfreeSubscriptionId) {
+    try {
+      await manageCashfreeSubscription(sub.cashfreeSubscriptionId, "CANCEL");
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Cashfree cancellation failed" },
+        { status: 502 },
+      );
+    }
   }
 
   await prisma.subscription.update({

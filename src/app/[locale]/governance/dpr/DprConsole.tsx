@@ -4,6 +4,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { Copy, Share2 } from "lucide-react";
 import { Card, StatusChip } from "@/components/ui";
+import { EmbedCodeSection } from "@/components/governance/EmbedCodeSection";
 import { Link } from "@/i18n/navigation";
 import { csrfHeaders } from "@/lib/csrf";
 import type { DsrListItem } from "@/lib/dsr/queries";
@@ -54,6 +55,7 @@ export function DprConsole({
   const open = requests.filter((r) => r.sla !== "closed").length;
 
   const link = token ? `${baseUrl}/en/dpr/${token}` : null;
+  const embedLink = token ? `${baseUrl}/embed/dpr/${token}` : null;
 
   async function toggleShare() {
     setBusy(true);
@@ -110,6 +112,12 @@ export function DprConsole({
           </button>
         )}
       </Card>
+
+      <EmbedCodeSection
+        embedUrl={embedLink}
+        title="Data Principal Request"
+        notReadyMessage="Enable the public intake link above to generate your embed code."
+      />
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2">

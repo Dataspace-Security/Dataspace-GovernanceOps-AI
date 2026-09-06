@@ -38,6 +38,7 @@ model Organization {
   id           String   @id @default(cuid())
   name         String
   billingEmail String?
+  billingPhone String?
   createdAt    DateTime @default(now())
   users        User[]
 
@@ -413,6 +414,9 @@ model Subscription {
   trialEndsAt            DateTime?
   compExpiresAt          DateTime?
   razorpaySubscriptionId String?            @unique
+  // Cashfree native recurring subscription identifiers.
+  cashfreeSubscriptionId String?            @unique
+  cashfreeCfSubscriptionId String?          @unique
   provider               String?            @default("cashfree")
   // Non-null when a downgrade is scheduled and pending activation at period end.
   pendingPlanKey         PlanKey?

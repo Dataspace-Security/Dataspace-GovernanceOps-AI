@@ -17,6 +17,7 @@ export function SignupClient() {
     email: "",
     password: "",
     orgName: "",
+    phone: "",
     consent: false,
     termsAccepted: false,
   });
@@ -151,6 +152,23 @@ export function SignupClient() {
               />
               <p className="text-muted-foreground mt-1 text-xs">
                 {t("passwordHint")}
+              </p>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold">
+                Mobile number
+              </label>
+              <input
+                type="tel"
+                required
+                autoComplete="tel"
+                placeholder="+91 98765 43210"
+                value={form.phone}
+                onChange={(e) => update("phone", e.target.value)}
+                className={inputCls}
+              />
+              <p className="text-muted-foreground mt-1 text-xs">
+                Used for Cashfree billing and payment notifications.
               </p>
             </div>
 

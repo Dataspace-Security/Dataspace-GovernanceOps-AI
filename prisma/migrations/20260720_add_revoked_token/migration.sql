@@ -7,10 +7,10 @@ CREATE TABLE IF NOT EXISTS "RevokedToken" (
   jti TEXT NOT NULL UNIQUE,
   "userId" TEXT NOT NULL,
   revokedAt TIMESTAMP NOT NULL DEFAULT now(),
-  expiresAt TIMESTAMP NOT NULL,
+  "expiresAt" TIMESTAMP NOT NULL,
+  "createdAt" TIMESTAMP NOT NULL DEFAULT now(),
   CONSTRAINT "RevokedToken_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"(id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS "RevokedToken_jti_key" ON "RevokedToken"(jti);
-CREATE INDEX IF NOT EXISTS "RevokedToken_expiresAt_idx" ON "RevokedToken"(expiresAt);
-
+CREATE INDEX IF NOT EXISTS "RevokedToken_expiresAt_idx" ON "RevokedToken"("expiresAt");

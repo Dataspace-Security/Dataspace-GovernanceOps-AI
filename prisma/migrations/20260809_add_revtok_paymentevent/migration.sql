@@ -25,5 +25,9 @@ CREATE TABLE IF NOT EXISTS "PaymentEvent" (
   "createdAt" TIMESTAMP NOT NULL DEFAULT now()
 );
 
+-- Older installs used snake_case created_at; add the Prisma column expected by
+-- the current schema before creating its index.
+ALTER TABLE "PaymentEvent" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP NOT NULL DEFAULT now();
+
 CREATE INDEX IF NOT EXISTS "PaymentEvent_payment_id_key" ON "PaymentEvent"(payment_id);
 CREATE INDEX IF NOT EXISTS "PaymentEvent_createdAt_idx" ON "PaymentEvent"("createdAt");

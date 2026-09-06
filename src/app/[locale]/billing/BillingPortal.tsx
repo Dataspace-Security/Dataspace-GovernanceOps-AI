@@ -25,7 +25,7 @@ import {
 } from "@/lib/billing-plan-change";
 import { formatTrialEndDate } from "@/lib/trial";
 import { csrfHeaders } from "@/lib/csrf";
-import { triggerCashfreeCheckout } from "@/lib/payments/cashfree-checkout";
+import { triggerCashfreeSubscriptionCheckout } from "@/lib/payments/cashfree-checkout";
 
 type PaymentRow = {
   id: string;
@@ -142,14 +142,12 @@ export function BillingPortal({
 
   const searchParams = useSearchParams();
 
-  // After Cashfree redirects back with ?cf_status=&order_id=, confirm the
-  // payment with Cashfree and activate the plan (webhooks often never arrive
-  // on localhost / may mis-parse legacy short org ids).
+  // After Cashfree redirects back, confirm the native subscription server-side.
   const paymentReturnHandled = useRef(false);
   useEffect(() => {
     const cfStatus =
       searchParams.get("cf_status") || searchParams.get("payment_status");
-    const orderId = searchParams.get("order_id");
+    const subscriptionId = searchParams.get("subscription_id");
     if (!cfStatus || paymentReturnHandled.current) return;
     paymentReturnHandled.current = true;
 
@@ -161,19 +159,19 @@ export function BillingPortal({
 
     (async () => {
       try {
-        if (successStatuses.includes(upper) && orderId) {
+        if (subscriptionId && (successStatuses.includes(upper) || upper === "SUBSCRIPTION")) {
           let activated = false;
           let deferredStart: string | null = null;
           for (let attempt = 0; attempt < 5; attempt += 1) {
             if (cancelled) return;
-            const res = await fetch("/api/billing/confirm-payment", {
+            const res = await fetch("/api/billing/confirm-subscription", {
               method: "POST",
               credentials: "include",
               headers: {
                 "content-type": "application/json",
                 ...csrfHeaders(),
               },
-              body: JSON.stringify({ orderId }),
+              body: JSON.stringify({ subscriptionId }),
             });
             const data = await res.json().catch(() => ({}));
             if (res.ok && data.ok) {
@@ -296,7 +294,7 @@ export function BillingPortal({
       const data = await res.json();
       setShowPhoneDialog(false);
 
-      if (data.devActivated || !data.orderId) {
+      if (data.devActivated || !data.subscriptionSessionId) {
         toast.success(
           data.deferred
             ? `Plan purchased — starts after your free trial ends.`
@@ -306,8 +304,8 @@ export function BillingPortal({
         return;
       }
 
-      await triggerCashfreeCheckout({
-        paymentSessionId: data.checkoutData?.paymentSessionId,
+      await triggerCashfreeSubscriptionCheckout({
+        subscriptionSessionId: data.subscriptionSessionId,
         redirectTarget: "_self",
       });
     } catch (e) {

@@ -32,6 +32,12 @@ type CashfreeWebhookEvent = {
   data?: {
     order?: CashfreeWebhookOrder;
     payment?: CashfreeWebhookPayment;
+    subscription?: Record<string, unknown>;
+    subscription_details?: Record<string, unknown>;
+    subscription_payment?: Record<string, unknown>;
+    subscription_id?: string | number;
+    cf_subscription_id?: string | number;
+    subscription_status?: string;
   };
 };
 
@@ -123,6 +129,10 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
     event = JSON.parse(raw) as CashfreeWebhookEvent;
   } catch {
     return NextResponse.json({ error: "Bad payload" }, { status: 400 });
+  }
+
+  if (isNativeSubscriptionEvent(event)) {
+    return await handleNativeSubscriptionEvent(event);
   }
 
   // Refund / chargeback — handled separately and ack'd with 200.
@@ -480,6 +490,111 @@ function isSuccessEvent(event: CashfreeWebhookEvent): boolean {
   if (event.type && SUCCESS_EVENT_TYPES.has(event.type)) return true;
   const paymentStatus = event.data?.payment?.payment_status?.toUpperCase();
   return paymentStatus === "SUCCESS" || paymentStatus === "SUCCESSFUL";
+}
+
+function isNativeSubscriptionEvent(event: CashfreeWebhookEvent): boolean {
+  const type = (event.type ?? "").toUpperCase();
+  return type.includes("SUBSCRIPTION") || Boolean(event.data?.subscription);
+}
+
+async function handleNativeSubscriptionEvent(
+  event: CashfreeWebhookEvent,
+): Promise<Response> {
+  const data = event.data;
+  const remote = (data?.subscription ?? data?.subscription_details ?? {}) as Record<string, unknown>;
+  // Subscription webhooks use `data` itself for payment events, while some
+  // older payloads wrap it in `payment` or `subscription_payment`.
+  const payment = (data?.subscription_payment ?? data?.payment ?? data ?? {}) as Record<string, unknown>;
+  const merchantId = String(remote.subscription_id ?? payment.subscription_id ?? data?.subscription_id ?? "");
+  const authorization = (payment.authorization_details ?? remote.authorization_details ?? {}) as Record<string, unknown>;
+  const cfIdValue = remote.cf_subscription_id ?? payment.cf_subscription_id ?? data?.cf_subscription_id;
+  const cfId = cfIdValue == null ? null : String(cfIdValue);
+  if (!merchantId && !cfId) return NextResponse.json({ ok: true, missing: true });
+
+  const sub = await prisma.subscription.findFirst({
+    where: merchantId ? { cashfreeSubscriptionId: merchantId } : { cashfreeCfSubscriptionId: cfId },
+  });
+  if (!sub) {
+    logStructured("warn", "native subscription webhook for unknown subscription", { merchantId, cfId, type: event.type });
+    return NextResponse.json({ ok: true, ignored: true });
+  }
+
+  const eventType = String(event.type ?? "").toUpperCase();
+  const subscriptionStatus = String(
+    remote.subscription_status ?? data?.subscription_status ?? "",
+  ).toUpperCase();
+  const authorizationStatus = String(
+    authorization.authorization_status ?? authorization.authorizationStatus ?? "",
+  ).toUpperCase();
+  const status =
+    eventType === "SUBSCRIPTION_AUTH_STATUS"
+      ? authorizationStatus || subscriptionStatus
+      : subscriptionStatus || authorizationStatus;
+  const statusSuccess = ["ACTIVE", "SUCCESS"].includes(status);
+  const active =
+    (eventType === "SUBSCRIPTION_STATUS_CHANGED" ||
+      eventType === "SUBSCRIPTION_AUTH_STATUS" ||
+      eventType === "SUBSCRIPTION_PAYMENT_SUCCESS") &&
+    statusSuccess;
+  const terminal = ["CANCELLED", "CUSTOMER_CANCELLED", "COMPLETED", "EXPIRED", "LINK_EXPIRED", "CARD_EXPIRED"].includes(status);
+  const pastDue =
+    ["ON_HOLD", "BANK_APPROVAL_PENDING"].includes(status) ||
+    ["SUBSCRIPTION_PAYMENT_FAILED", "SUBSCRIPTION_PAYMENT_CANCELLED"].includes(eventType);
+
+  if (cfId && cfId !== sub.cashfreeCfSubscriptionId) {
+    await prisma.subscription.update({ where: { id: sub.id }, data: { cashfreeCfSubscriptionId: cfId } });
+  }
+  if (active) {
+    await activateSubscription(
+      sub.orgId,
+      sub.pendingPlanKey ?? sub.planKey,
+      sub.billingCycle,
+      "cashfree",
+    );
+  } else if (terminal) {
+    await prisma.subscription.update({ where: { id: sub.id }, data: { status: "canceled" } });
+  } else if (pastDue) {
+    await prisma.subscription.update({ where: { id: sub.id }, data: { status: "past_due" } });
+  }
+
+  const paymentId = payment.payment_id ?? payment.cf_payment_id;
+  const amount = Number(payment.payment_amount ?? payment.amount ?? 0);
+  const paymentType = String(payment.payment_type ?? "").toUpperCase();
+  if (
+    eventType === "SUBSCRIPTION_PAYMENT_SUCCESS" &&
+    paymentType !== "AUTH" &&
+    paymentId &&
+    amount > 0
+  ) {
+    const start = new Date();
+    const end = new Date(start);
+    if (sub.billingCycle === "annual") end.setFullYear(end.getFullYear() + 1);
+    else end.setMonth(end.getMonth() + 1);
+    await prisma.invoice.upsert({
+      where: { cashfreePaymentId: String(paymentId) },
+      create: {
+        orgId: sub.orgId,
+        subscriptionId: sub.id,
+    planKey: sub.pendingPlanKey ?? sub.planKey,
+        billingCycle: sub.billingCycle,
+        status: "paid",
+        amountPaise: Math.round(amount * 100),
+        currency: "INR",
+        periodStart: start,
+        periodEnd: end,
+        paidAt: new Date(),
+        cashfreePaymentId: String(paymentId),
+      },
+      update: { status: "paid", paidAt: new Date() },
+    });
+  }
+  await writeAudit(null, "billing.subscription.webhook", sub.orgId, {
+    type: event.type,
+    subscriptionId: merchantId || sub.cashfreeSubscriptionId,
+    cfSubscriptionId: cfId,
+    status,
+  });
+  return NextResponse.json({ ok: true });
 }
 
 function parseReceipt(receipt: string): ParsedReceipt | null {

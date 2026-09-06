@@ -23,7 +23,7 @@ const appId = process.env.CASHFREE_APP_ID;
 const secretKey = process.env.CASHFREE_SECRET_KEY;
 const CASHFREE_BASE = resolveCashfreeBaseUrl();
 const DEFAULT_WEBHOOK_URL =
-  "https://governanceops.dataspacesecurity.com/api/payments/webhook/cashfree";
+  "http://localhost:3000/api/payments/webhook/cashfree";
 
 function cashfreeAuthHeaders(): Record<string, string> {
   if (!appId || !secretKey) return {};

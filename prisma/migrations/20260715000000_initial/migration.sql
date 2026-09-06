@@ -14,7 +14,7 @@ CREATE TYPE "Priority" AS ENUM ('low', 'medium', 'high', 'critical');
 CREATE TYPE "EffortLevel" AS ENUM ('S', 'M', 'L', 'XL');
 CREATE TYPE "RemediationStatus" AS ENUM ('open', 'in_progress', 'done', 'blocked');
 CREATE TYPE "EvidenceKind" AS ENUM ('document', 'screenshot', 'url', 'screenshot_evidence');
-CREATE TYPE "EvidenceStatus" AS ENUM ('pending', 'approved', 'rejected');
+CREATE TYPE "EvidenceStatus" AS ENUM ('pending', 'approved', 'rejected', 'uploaded');
 CREATE TYPE "MaturityLevel" AS ENUM ('L1_ad_hoc', 'L2_defined', 'L3_established', 'L4_measured', 'L5_optimized');
 CREATE TYPE "ApprovalKind" AS ENUM ('assessment', 'policy', 'exception', 'risk_acceptance');
 CREATE TYPE "ApprovalStatus" AS ENUM ('pending', 'approved', 'rejected');
@@ -868,4 +868,3 @@ CREATE INDEX idx_dpr_item_status ON "DPRItem"("dprId", status);
 CREATE INDEX idx_store_org_manager ON "StoreLocation"("orgId", "managerId");
 CREATE INDEX idx_client_engagement_consultant ON "ClientEngagement"("consultantId", status);
 CREATE INDEX idx_client_engagement_client ON "ClientEngagement"("clientOrgId", status);
-

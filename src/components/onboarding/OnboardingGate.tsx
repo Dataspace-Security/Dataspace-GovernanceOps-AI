@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "@/i18n/navigation";
 import toast from "react-hot-toast";
@@ -14,34 +14,70 @@ export function OnboardingGate() {
   const [dismissed, setDismissed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [orgName, setOrgName] = useState("");
+  const [phone, setPhone] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [nameEdited, setNameEdited] = useState(false);
+  const [profile, setProfile] = useState<{
+    orgId: string | null;
+    orgName: string | null;
+    billingPhone: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (status !== "authenticated" || session?.user?.role !== "ADMIN") return;
+    fetch("/api/account/profile", { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data) return;
+        setProfile(data);
+        setOrgName(data.orgName ?? "");
+        setPhone(data.billingPhone ?? "");
+      })
+      .catch(() => {});
+  }, [session?.user?.role, status]);
 
   const show =
     !dismissed &&
     status === "authenticated" &&
     !!session?.user &&
-    !session.user.orgId;
+    !!profile &&
+    (!profile.orgId || (session.user.role === "ADMIN" && !profile.billingPhone));
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!orgName.trim()) return;
+    if (!orgName.trim() || !phone.trim()) return;
 
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/onboarding", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json", ...csrfHeaders() },
-        body: JSON.stringify({
-          orgName: orgName.trim(),
-          name:
-            (nameEdited
-              ? displayName
-              : (session?.user.name ?? displayName)
-            ).trim() || undefined,
-        }),
-      });
+      const res = await fetch(
+        profile?.orgId ? "/api/account/profile" : "/api/auth/onboarding",
+        {
+          method: profile?.orgId ? "PATCH" : "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json", ...csrfHeaders() },
+          body: JSON.stringify(
+            profile?.orgId
+              ? {
+                  orgName: orgName.trim(),
+                  billingPhone: phone.trim(),
+                  name:
+                    (nameEdited
+                      ? displayName
+                      : (session?.user.name ?? displayName)
+                    ).trim() || undefined,
+                }
+              : {
+                  orgName: orgName.trim(),
+                  phone: phone.trim(),
+                  name:
+                    (nameEdited
+                      ? displayName
+                      : (session?.user.name ?? displayName)
+                    ).trim() || undefined,
+                },
+          ),
+        },
+      );
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -100,6 +136,30 @@ export function OnboardingGate() {
           <div>
             <label
               className="mb-1 block text-sm font-medium"
+              htmlFor="billingPhone"
+            >
+              Mobile number <span className="text-danger">*</span>
+            </label>
+            <input
+              id="billingPhone"
+              required
+              type="tel"
+              autoComplete="tel"
+              placeholder="+91 98765 43210"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              className={cn(
+                "focus-visible:ring-ring bg-background w-full rounded-md border px-3 py-2 text-sm outline-none focus-visible:ring-2",
+              )}
+            />
+            <p className="text-muted-foreground mt-1 text-xs">
+              Used for billing and Cashfree payment notifications.
+            </p>
+          </div>
+
+          <div>
+            <label
+              className="mb-1 block text-sm font-medium"
               htmlFor="displayName"
             >
               Your name
@@ -125,7 +185,7 @@ export function OnboardingGate() {
 
           <Button
             type="submit"
-            disabled={loading || !orgName.trim()}
+            disabled={loading || !orgName.trim() || !phone.trim()}
             className="w-full"
           >
             {loading ? "Creating…" : "Create workspace"}

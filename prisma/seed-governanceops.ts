@@ -108,8 +108,15 @@ export async function seedGovernanceOps(prisma: PrismaClient) {
     for (const dep of c.dependsOn ?? []) {
       const universalControlId = codeToId.get(c.code)!;
       const dependsOnControlId = codeToId.get(dep)!;
-      await prisma.controlDependency.create({
-        data: { universalControlId, dependsOnControlId },
+      await prisma.controlDependency.upsert({
+        where: {
+          universalControlId_dependsOnControlId: {
+            universalControlId,
+            dependsOnControlId,
+          },
+        },
+        update: {},
+        create: { universalControlId, dependsOnControlId },
       });
     }
   }

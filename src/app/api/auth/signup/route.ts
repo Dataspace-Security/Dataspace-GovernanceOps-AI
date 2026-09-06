@@ -92,7 +92,11 @@ export async function POST(req: Request) {
 
   const user = await prisma.$transaction(async (tx) => {
     const org = await tx.organization.create({
-      data: { name: data.orgName, billingEmail: email },
+      data: {
+        name: data.orgName,
+        billingEmail: email,
+        billingPhone: data.phone,
+      },
     });
 
     // New orgs start on Free — no automatic trial. Users can upgrade or start
