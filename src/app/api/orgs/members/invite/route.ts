@@ -15,7 +15,9 @@ import type { Role } from "@prisma/client";
 const inviteSchema = z.object({
   email: z.string().email(),
   name: z.string().min(1).max(120),
-  role: z.enum(["MEMBER", "STORE_MANAGER", "ADMIN", "CONSULTANT", "SUPER_ADMIN"]).default("MEMBER"),
+  role: z
+    .enum(["MEMBER", "STORE_MANAGER", "ADMIN", "CONSULTANT", "SUPER_ADMIN"])
+    .default("MEMBER"),
 });
 
 /**

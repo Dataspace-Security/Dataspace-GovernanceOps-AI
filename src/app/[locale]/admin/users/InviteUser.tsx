@@ -9,7 +9,13 @@ import { csrfHeaders } from "@/lib/csrf";
 
 type Org = { id: string; name: string };
 
-export function InviteUser({ orgs, canSetSuper }: { orgs: Org[]; canSetSuper: boolean }) {
+export function InviteUser({
+  orgs,
+  canSetSuper,
+}: {
+  orgs: Org[];
+  canSetSuper: boolean;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -63,19 +69,24 @@ export function InviteUser({ orgs, canSetSuper }: { orgs: Org[]; canSetSuper: bo
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Invite user</h2>
         <button
-          onClick={() => { setOpen(false); setSent(false); }}
+          onClick={() => {
+            setOpen(false);
+            setSent(false);
+          }}
           className="text-muted-foreground hover:text-foreground text-sm"
         >
           Close
         </button>
       </div>
       <p className="text-muted-foreground mt-1 text-sm">
-        Sends an email invitation with a sign-in link. The recipient sets their own password.
+        Sends an email invitation with a sign-in link. The recipient sets their
+        own password.
       </p>
 
       {sent && (
         <div className="bg-success/12 text-success rounded-btn mt-4 px-3 py-2 text-sm">
-          Invitation sent successfully. The user will receive an email with a sign-in link.
+          Invitation sent successfully. The user will receive an email with a
+          sign-in link.
         </div>
       )}
 
