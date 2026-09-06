@@ -84,7 +84,9 @@ describe("sdfReadiness", () => {
   it("flags only the unmet duty", () => {
     const r = sdfReadiness({ ...full, periodicAuditCurrent: false });
     expect(r.configured).toBe(false);
-    expect(r.missing).toEqual(["Complete a periodic data audit (Sec.10(2)(c))"]);
+    expect(r.missing).toEqual([
+      "Complete a periodic data audit (Sec.10(2)(c))",
+    ]);
   });
 });
 
