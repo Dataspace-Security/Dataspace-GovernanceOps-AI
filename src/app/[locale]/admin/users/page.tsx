@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/ui";
 import { UsersTable } from "./UsersTable";
 import { CreateUser } from "./CreateUser";
+import { InviteUser } from "./InviteUser";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,10 @@ export default async function AdminUsersPage() {
       />
 
       <div className="mt-6">
-        <CreateUser orgs={orgs} canSetSuper={isSuper} />
+        <div className="flex flex-wrap gap-2">
+          <CreateUser orgs={orgs} canSetSuper={isSuper} />
+          <InviteUser orgs={orgs} canSetSuper={isSuper} />
+        </div>
         <UsersTable
           canSetSuper={isSuper}
           users={users.map((u) => ({
