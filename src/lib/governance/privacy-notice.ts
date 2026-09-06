@@ -46,7 +46,7 @@ export function resolveNoticeLanguage(
 
 /** Section headings shown with each language's answers (aligned with admin editor). */
 export const NOTICE_SECTION_LABELS = {
-  purposesData: "Personal data & purposes — §5(1)",
+  purposesData: "Personal data & purposes — Sec.5(1)",
   rights: "Rights & withdrawal of consent",
   grievance: "Grievance redressal & the Board",
 } as const;
@@ -79,7 +79,7 @@ export function privacyNoticeReadiness(input: {
     missing.push(
       "Complete the English notice (data & purposes, rights, grievance)",
     );
-  if (!published) missing.push("Publish the notice (§5)");
+  if (!published) missing.push("Publish the notice (Sec.5)");
 
   return {
     configured: published && englishComplete,

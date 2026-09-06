@@ -62,7 +62,7 @@ describe("privacyNoticeReadiness", () => {
     const r = privacyNoticeReadiness({ status: "draft", texts: [full("en")] });
     expect(r.configured).toBe(false);
     expect(r.published).toBe(false);
-    expect(r.missing).toContain("Publish the notice (§5)");
+    expect(r.missing).toContain("Publish the notice (Sec.5)");
   });
 
   it("lists both gaps for an empty notice", () => {

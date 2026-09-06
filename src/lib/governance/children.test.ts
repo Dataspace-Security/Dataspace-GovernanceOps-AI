@@ -66,7 +66,7 @@ describe("childrenReadiness", () => {
     const r = childrenReadiness({ ...full, trackingRestricted: false }, 0);
     expect(r.configured).toBe(false);
     expect(r.missing).toEqual([
-      "Restrict behavioural tracking of children (§9(3))",
+      "Restrict behavioural tracking of children (Sec.9(3))",
     ]);
   });
 });
