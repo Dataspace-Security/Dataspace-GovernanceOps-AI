@@ -90,7 +90,6 @@ jobs:
           sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE dataspace TO app;"
       - run: npm ci
       - run: npx prisma generate
-      - run: npm run db:push -- --skip-generate
       - run: npm run build:deploy
 
   deploy:
