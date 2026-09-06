@@ -50,7 +50,12 @@ export async function POST() {
       await manageCashfreeSubscription(sub.cashfreeSubscriptionId, "CANCEL");
     } catch (error) {
       return NextResponse.json(
-        { error: error instanceof Error ? error.message : "Cashfree cancellation failed" },
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Cashfree cancellation failed",
+        },
         { status: 502 },
       );
     }

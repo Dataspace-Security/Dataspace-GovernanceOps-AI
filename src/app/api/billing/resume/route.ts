@@ -48,7 +48,10 @@ export async function POST() {
       await manageCashfreeSubscription(sub.cashfreeSubscriptionId, "ACTIVATE");
     } catch (error) {
       return NextResponse.json(
-        { error: error instanceof Error ? error.message : "Cashfree resume failed" },
+        {
+          error:
+            error instanceof Error ? error.message : "Cashfree resume failed",
+        },
         { status: 502 },
       );
     }

@@ -159,7 +159,10 @@ export function BillingPortal({
 
     (async () => {
       try {
-        if (subscriptionId && (successStatuses.includes(upper) || upper === "SUBSCRIPTION")) {
+        if (
+          subscriptionId &&
+          (successStatuses.includes(upper) || upper === "SUBSCRIPTION")
+        ) {
           let activated = false;
           let deferredStart: string | null = null;
           for (let attempt = 0; attempt < 5; attempt += 1) {

@@ -501,21 +501,43 @@ async function handleNativeSubscriptionEvent(
   event: CashfreeWebhookEvent,
 ): Promise<Response> {
   const data = event.data;
-  const remote = (data?.subscription ?? data?.subscription_details ?? {}) as Record<string, unknown>;
+  const remote = (data?.subscription ??
+    data?.subscription_details ??
+    {}) as Record<string, unknown>;
   // Subscription webhooks use `data` itself for payment events, while some
   // older payloads wrap it in `payment` or `subscription_payment`.
-  const payment = (data?.subscription_payment ?? data?.payment ?? data ?? {}) as Record<string, unknown>;
-  const merchantId = String(remote.subscription_id ?? payment.subscription_id ?? data?.subscription_id ?? "");
-  const authorization = (payment.authorization_details ?? remote.authorization_details ?? {}) as Record<string, unknown>;
-  const cfIdValue = remote.cf_subscription_id ?? payment.cf_subscription_id ?? data?.cf_subscription_id;
+  const payment = (data?.subscription_payment ??
+    data?.payment ??
+    data ??
+    {}) as Record<string, unknown>;
+  const merchantId = String(
+    remote.subscription_id ??
+      payment.subscription_id ??
+      data?.subscription_id ??
+      "",
+  );
+  const authorization = (payment.authorization_details ??
+    remote.authorization_details ??
+    {}) as Record<string, unknown>;
+  const cfIdValue =
+    remote.cf_subscription_id ??
+    payment.cf_subscription_id ??
+    data?.cf_subscription_id;
   const cfId = cfIdValue == null ? null : String(cfIdValue);
-  if (!merchantId && !cfId) return NextResponse.json({ ok: true, missing: true });
+  if (!merchantId && !cfId)
+    return NextResponse.json({ ok: true, missing: true });
 
   const sub = await prisma.subscription.findFirst({
-    where: merchantId ? { cashfreeSubscriptionId: merchantId } : { cashfreeCfSubscriptionId: cfId },
+    where: merchantId
+      ? { cashfreeSubscriptionId: merchantId }
+      : { cashfreeCfSubscriptionId: cfId },
   });
   if (!sub) {
-    logStructured("warn", "native subscription webhook for unknown subscription", { merchantId, cfId, type: event.type });
+    logStructured(
+      "warn",
+      "native subscription webhook for unknown subscription",
+      { merchantId, cfId, type: event.type },
+    );
     return NextResponse.json({ ok: true, ignored: true });
   }
 
@@ -524,7 +546,9 @@ async function handleNativeSubscriptionEvent(
     remote.subscription_status ?? data?.subscription_status ?? "",
   ).toUpperCase();
   const authorizationStatus = String(
-    authorization.authorization_status ?? authorization.authorizationStatus ?? "",
+    authorization.authorization_status ??
+      authorization.authorizationStatus ??
+      "",
   ).toUpperCase();
   const status =
     eventType === "SUBSCRIPTION_AUTH_STATUS"
@@ -536,13 +560,25 @@ async function handleNativeSubscriptionEvent(
       eventType === "SUBSCRIPTION_AUTH_STATUS" ||
       eventType === "SUBSCRIPTION_PAYMENT_SUCCESS") &&
     statusSuccess;
-  const terminal = ["CANCELLED", "CUSTOMER_CANCELLED", "COMPLETED", "EXPIRED", "LINK_EXPIRED", "CARD_EXPIRED"].includes(status);
+  const terminal = [
+    "CANCELLED",
+    "CUSTOMER_CANCELLED",
+    "COMPLETED",
+    "EXPIRED",
+    "LINK_EXPIRED",
+    "CARD_EXPIRED",
+  ].includes(status);
   const pastDue =
     ["ON_HOLD", "BANK_APPROVAL_PENDING"].includes(status) ||
-    ["SUBSCRIPTION_PAYMENT_FAILED", "SUBSCRIPTION_PAYMENT_CANCELLED"].includes(eventType);
+    ["SUBSCRIPTION_PAYMENT_FAILED", "SUBSCRIPTION_PAYMENT_CANCELLED"].includes(
+      eventType,
+    );
 
   if (cfId && cfId !== sub.cashfreeCfSubscriptionId) {
-    await prisma.subscription.update({ where: { id: sub.id }, data: { cashfreeCfSubscriptionId: cfId } });
+    await prisma.subscription.update({
+      where: { id: sub.id },
+      data: { cashfreeCfSubscriptionId: cfId },
+    });
   }
   if (active) {
     await activateSubscription(
@@ -552,9 +588,15 @@ async function handleNativeSubscriptionEvent(
       "cashfree",
     );
   } else if (terminal) {
-    await prisma.subscription.update({ where: { id: sub.id }, data: { status: "canceled" } });
+    await prisma.subscription.update({
+      where: { id: sub.id },
+      data: { status: "canceled" },
+    });
   } else if (pastDue) {
-    await prisma.subscription.update({ where: { id: sub.id }, data: { status: "past_due" } });
+    await prisma.subscription.update({
+      where: { id: sub.id },
+      data: { status: "past_due" },
+    });
   }
 
   const paymentId = payment.payment_id ?? payment.cf_payment_id;
@@ -575,7 +617,7 @@ async function handleNativeSubscriptionEvent(
       create: {
         orgId: sub.orgId,
         subscriptionId: sub.id,
-    planKey: sub.pendingPlanKey ?? sub.planKey,
+        planKey: sub.pendingPlanKey ?? sub.planKey,
         billingCycle: sub.billingCycle,
         status: "paid",
         amountPaise: Math.round(amount * 100),

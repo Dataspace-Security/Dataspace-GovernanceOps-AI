@@ -55,7 +55,10 @@ export async function POST(req: Request) {
   const existingOrgId = session.user.orgId ?? currentUser?.orgId;
   if (existingOrgId) {
     if (currentUser?.role !== "ADMIN" && currentUser?.role !== "SUPER_ADMIN") {
-      return NextResponse.json({ error: "Only an admin can complete onboarding" }, { status: 403 });
+      return NextResponse.json(
+        { error: "Only an admin can complete onboarding" },
+        { status: 403 },
+      );
     }
 
     await prisma.organization.update({

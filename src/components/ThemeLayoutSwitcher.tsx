@@ -23,7 +23,6 @@ export function ThemeLayoutSwitcher() {
   const router = useRouter();
   const pathname = usePathname();
 
-
   function changeLocale(next: string) {
     router.replace(pathname, { locale: next });
   }

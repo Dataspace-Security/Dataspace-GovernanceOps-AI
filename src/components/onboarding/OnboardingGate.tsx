@@ -41,7 +41,8 @@ export function OnboardingGate() {
     status === "authenticated" &&
     !!session?.user &&
     !!profile &&
-    (!profile.orgId || (session.user.role === "ADMIN" && !profile.billingPhone));
+    (!profile.orgId ||
+      (session.user.role === "ADMIN" && !profile.billingPhone));
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

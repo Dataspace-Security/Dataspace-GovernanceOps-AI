@@ -19,10 +19,7 @@ const REQUIRED_IN_PROD = [
   "NEXT_PUBLIC_APP_URL",
 ] as const;
 
-const WARN_IN_PROD = [
-  "CASHFREE_APP_ID",
-  "CASHFREE_SECRET_KEY",
-] as const;
+const WARN_IN_PROD = ["CASHFREE_APP_ID", "CASHFREE_SECRET_KEY"] as const;
 
 // Detect placeholder / example values that look real but aren't.
 const PLACEHOLDER_PATTERNS = [

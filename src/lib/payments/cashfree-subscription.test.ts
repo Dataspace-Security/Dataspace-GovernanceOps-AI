@@ -21,7 +21,8 @@ describe("Cashfree native subscriptions", () => {
     });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { createCashfreeSubscription } = await import("./cashfree-subscription");
+    const { createCashfreeSubscription } =
+      await import("./cashfree-subscription");
     const result = await createCashfreeSubscription({
       orgId: "org_12345678",
       planKey: "starter",
@@ -62,7 +63,8 @@ describe("Cashfree native subscriptions", () => {
     vi.resetModules();
     const mockFetch = vi.fn();
     vi.stubGlobal("fetch", mockFetch);
-    const { createCashfreeSubscription } = await import("./cashfree-subscription");
+    const { createCashfreeSubscription } =
+      await import("./cashfree-subscription");
 
     await expect(
       createCashfreeSubscription({

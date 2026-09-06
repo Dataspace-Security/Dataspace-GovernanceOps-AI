@@ -14,43 +14,80 @@ export async function POST(req: Request) {
   try {
     user = await requireRole("ADMIN");
   } catch (error) {
-    if (error instanceof ForbiddenError) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (error instanceof ForbiddenError)
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     throw error;
   }
-  if (!user.orgId) return NextResponse.json({ error: "No organisation" }, { status: 400 });
+  if (!user.orgId)
+    return NextResponse.json({ error: "No organisation" }, { status: 400 });
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 422 });
+  if (!parsed.success)
+    return NextResponse.json({ error: "Invalid request" }, { status: 422 });
 
   const sub = await prisma.subscription.findFirst({
-    where: { orgId: user.orgId, cashfreeSubscriptionId: parsed.data.subscriptionId },
+    where: {
+      orgId: user.orgId,
+      cashfreeSubscriptionId: parsed.data.subscriptionId,
+    },
     include: { plan: true },
   });
-  if (!sub) return NextResponse.json({ error: "Subscription does not belong to this organisation" }, { status: 403 });
+  if (!sub)
+    return NextResponse.json(
+      { error: "Subscription does not belong to this organisation" },
+      { status: 403 },
+    );
 
   let remote;
   try {
     remote = await fetchCashfreeSubscription(parsed.data.subscriptionId);
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Could not verify subscription" }, { status: 502 });
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Could not verify subscription",
+      },
+      { status: 502 },
+    );
   }
 
   await prisma.subscription.update({
     where: { id: sub.id },
-    data: { cashfreeCfSubscriptionId: remote.cfSubscriptionId ?? sub.cashfreeCfSubscriptionId },
+    data: {
+      cashfreeCfSubscriptionId:
+        remote.cfSubscriptionId ?? sub.cashfreeCfSubscriptionId,
+    },
   });
 
-  const authorized = ["ACTIVE", "SUCCESS"].includes(remote.status) || remote.authorizationStatus === "ACTIVE";
+  const authorized =
+    ["ACTIVE", "SUCCESS"].includes(remote.status) ||
+    remote.authorizationStatus === "ACTIVE";
   if (!authorized) {
-    return NextResponse.json({ ok: false, pending: true, subscriptionStatus: remote.status, authorizationStatus: remote.authorizationStatus });
+    return NextResponse.json({
+      ok: false,
+      pending: true,
+      subscriptionStatus: remote.status,
+      authorizationStatus: remote.authorizationStatus,
+    });
   }
 
   const targetPlanKey = sub.pendingPlanKey ?? sub.planKey;
-  const activated = await activateSubscription(user.orgId, targetPlanKey, sub.billingCycle, "cashfree");
+  const activated = await activateSubscription(
+    user.orgId,
+    targetPlanKey,
+    sub.billingCycle,
+    "cashfree",
+  );
   await writeAudit(user.id, "billing.subscription.authorized", user.orgId, {
     subscriptionId: parsed.data.subscriptionId,
     cfSubscriptionId: remote.cfSubscriptionId,
     planKey: targetPlanKey,
     billingCycle: sub.billingCycle,
   });
-  return NextResponse.json({ ok: true, status: activated.status, planKey: activated.planKey });
+  return NextResponse.json({
+    ok: true,
+    status: activated.status,
+    planKey: activated.planKey,
+  });
 }
