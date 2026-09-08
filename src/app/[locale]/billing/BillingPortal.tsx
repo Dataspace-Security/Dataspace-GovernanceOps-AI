@@ -319,11 +319,6 @@ export function BillingPortal({
   }
 
   const isOnTrial = Boolean(trialInfo?.isTrialing);
-  const onPaidPlan =
-    !!current &&
-    current.key !== "free" &&
-    current.status === "active" &&
-    !isOnTrial;
   // Compare against the real plan (trial Professional, etc.) — never fake "free",
   // so lower tiers always show Schedule downgrade.
   const currentPlanKey = current?.key ?? "free";
@@ -442,7 +437,7 @@ export function BillingPortal({
     const isDowngrade = selectionKind === "downgrade";
     const isUpgrade = selectionKind === "upgrade";
     const isSameTier = selectionKind === "current";
-    const isCustom = price === 0;
+    const requiresSalesContact = price === 0;
     const features = featureList(plan.features);
     const isTrialPlan =
       isOnTrial && current?.key === plan.key && current?.status === "trialing";
@@ -457,8 +452,8 @@ export function BillingPortal({
           ? "Schedule downgrade"
           : isSamePlanOtherCycle
             ? `Active (${currentBillingCycle})`
-            : isCustom
-              ? "Contact plan"
+            : requiresSalesContact
+              ? "Contact sales"
               : isOnTrial && (isSameTier || isUpgrade)
                 ? "Purchase plan"
                 : isUpgrade
@@ -469,9 +464,9 @@ export function BillingPortal({
       !isPaidCurrent &&
       !isDeferredPurchase &&
       !isSamePlanOtherCycle &&
-      !isCustom &&
+      !requiresSalesContact &&
       !isDowngrade;
-    const canContactSales = isCustom && isUpgrade;
+    const canContactSales = requiresSalesContact && isUpgrade;
     const isBlocked =
       isPaidCurrent || isSamePlanOtherCycle || isDeferredPurchase;
 
@@ -527,8 +522,8 @@ export function BillingPortal({
           </div>
         </div>
         <p className="mt-3 text-3xl font-extrabold tracking-tight">
-          {isCustom ? (
-            "Custom"
+          {requiresSalesContact ? (
+            "Contact sales"
           ) : (
             <>
               {formatPrice(price)}
@@ -583,9 +578,6 @@ export function BillingPortal({
     return null;
   }
 
-  const enterprisePlan = plans.find((p) => p.key === "enterprise");
-  const otherPlans = plans.filter((p) => p.key !== "enterprise");
-
   return (
     <div className="space-y-8">
       {/* Header */}
@@ -605,27 +597,83 @@ export function BillingPortal({
         </div>
       )}
 
-      {/* Purchased / active plan banner */}
-      {onPaidPlan && (
-        <div className="rounded-card border-primary/30 bg-primary/10 border px-4 py-3 text-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Authoritative effective plan — always visible for free, trial and paid. */}
+      {current && (
+        <Card className="border-primary/30 bg-primary/5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="bg-primary/10 text-primary grid h-11 w-11 shrink-0 place-items-center rounded-xl">
+                <Shield className="h-5 w-5" aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                  Current plan
+                </p>
+                <h2 className="mt-0.5 text-xl font-bold">{current.name}</h2>
+                <p className="text-muted-foreground mt-1 text-sm">
+                  {isOnTrial
+                    ? `${trialInfo?.daysRemaining ?? 0} day${trialInfo?.daysRemaining === 1 ? "" : "s"} left in your free trial`
+                    : current.key === "free"
+                      ? "Your organization is currently on the Free plan"
+                      : current.status === "canceled"
+                        ? `Access continues until ${current.currentPeriodEnd ? new Date(current.currentPeriodEnd).toLocaleDateString() : "the billing period ends"}`
+                        : `${current.billingCycle ? `${current.billingCycle[0].toUpperCase()}${current.billingCycle.slice(1)} billing` : "Paid subscription"}${current.currentPeriodEnd ? ` · Renews ${new Date(current.currentPeriodEnd).toLocaleDateString()}` : ""}`}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {current.pendingPlanName && (
+                <Badge variant="neutral">
+                  Next: {current.pendingPlanName}
+                </Badge>
+              )}
+              <Badge
+                variant={
+                  current.status === "canceled"
+                    ? "warning"
+                    : current.key === "free"
+                      ? "neutral"
+                      : "success"
+                }
+                className="capitalize"
+              >
+                {isOnTrial
+                  ? "Trial"
+                  : current.status === "canceled"
+                    ? "Cancellation scheduled"
+                    : current.key === "free"
+                      ? "Free"
+                      : "Active"}
+              </Badge>
+            </div>
+          </div>
+          <div className="border-border mt-4 grid grid-cols-2 gap-3 border-t pt-4 sm:grid-cols-3">
             <div>
-              <strong>{current?.name} plan purchased</strong>
-              <p className="text-muted-foreground mt-0.5">
-                Status: Active
-                {current?.billingCycle
-                  ? ` · Billed ${current.billingCycle}`
-                  : ""}
-                {current?.currentPeriodEnd
-                  ? ` · Renews ${current.currentPeriodEnd}`
-                  : ""}
+              <p className="text-muted-foreground text-xs">Billing cycle</p>
+              <p className="mt-0.5 text-sm font-semibold capitalize">
+                {isOnTrial ? "Trial" : (current.billingCycle ?? "None")}
               </p>
             </div>
-            <Badge variant="neutral" className="shrink-0">
-              Purchased
-            </Badge>
+            <div>
+              <p className="text-muted-foreground text-xs">Seats used</p>
+              <p className="mt-0.5 text-sm font-semibold tabular-nums">
+                {current.seats} of {current.seatLimit}
+              </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground text-xs">
+                {isOnTrial ? "Trial ends" : "Period ends"}
+              </p>
+              <p className="mt-0.5 text-sm font-semibold">
+                {isOnTrial
+                  ? (formatTrialEndDate(trialInfo?.endsAt) ?? "—")
+                  : current.currentPeriodEnd
+                    ? new Date(current.currentPeriodEnd).toLocaleDateString()
+                    : "—"}
+              </p>
+            </div>
           </div>
-        </div>
+        </Card>
       )}
 
       {current?.key === "free" &&
@@ -845,10 +893,9 @@ export function BillingPortal({
         </div>
       )}
 
-      {/* Plan cards — Enterprise | Starter | Professional */}
+      {/* Plan cards — Starter | Professional | Enterprise (server ordered). */}
       <div ref={plansRef} className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-        {enterprisePlan && renderPlanCard(enterprisePlan)}
-        {otherPlans.map((plan) => renderPlanCard(plan))}
+        {plans.map((plan) => renderPlanCard(plan))}
       </div>
 
       {/* Trust badges */}

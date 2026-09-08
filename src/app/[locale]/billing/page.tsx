@@ -1,19 +1,20 @@
 import { requireRoleOrNull } from "@/lib/session";
 import type { SubscriptionStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getOrgPlan } from "@/lib/billing";
+import { finalizeExpiredTrial, getOrgPlan } from "@/lib/billing";
 import { getTrialInfo } from "@/lib/trial";
 import {
   getOrgPaymentHistory,
   type PaymentHistoryRow,
 } from "@/lib/payments/payment-history";
 import { buildInvoiceNumber } from "@/lib/invoices";
+import { writeAudit } from "@/lib/audit";
 import { Section } from "@/components/ui";
 import { BillingPortal } from "./BillingPortal";
 
 export const dynamic = "force-dynamic";
 
-const PLAN_ORDER = ["enterprise", "starter", "professional"] as const;
+const PLAN_ORDER = ["starter", "professional", "enterprise"] as const;
 
 export default async function BillingPage() {
   const user = await requireRoleOrNull("ADMIN");
@@ -81,6 +82,39 @@ export default async function BillingPage() {
 
   if (orgId) {
     try {
+      // Self-heal if the trial-expiry cron was missed. A paid plan purchased
+      // during trial remains in pendingPlanKey until the trial ends; once that
+      // date has passed it is the effective subscription and must be activated
+      // before rendering Current plan.
+      const staleTrial = await prisma.subscription.findUnique({
+        where: { orgId },
+        select: {
+          id: true,
+          status: true,
+          trialEndsAt: true,
+          pendingPlanKey: true,
+        },
+      });
+      if (
+        staleTrial?.status === "trialing" &&
+        staleTrial.trialEndsAt &&
+        staleTrial.trialEndsAt.getTime() <= Date.now()
+      ) {
+        await finalizeExpiredTrial(orgId);
+        await writeAudit(
+          user.id,
+          staleTrial.pendingPlanKey
+            ? "billing.trial_ended_plan_activated"
+            : "billing.trial_expired",
+          orgId,
+          {
+            subscriptionId: staleTrial.id,
+            pendingPlanKey: staleTrial.pendingPlanKey,
+            source: "billing_page_reconciliation",
+          },
+        );
+      }
+
       const plan = await getOrgPlan(orgId);
       const rawSub = await prisma.subscription.findUnique({
         where: { orgId },
