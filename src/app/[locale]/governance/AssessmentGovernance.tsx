@@ -214,6 +214,7 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
   const [legalBasis, setLegalBasis] = useState("");
   const [retention, setRetention] = useState("");
   const titleId = useId();
+  const tableTitleId = useId();
 
   useEffect(() => {
     fetch(`/api/compliance/${assessmentId}/ropa`)
@@ -367,10 +368,23 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-muted-foreground text-sm">
-          Record of Processing Activities. Export via the assessment reports.
-        </p>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2
+              id={tableTitleId}
+              className="text-base font-bold tracking-tight"
+            >
+              Record of Processing Activities
+            </h2>
+            <Badge variant="neutral" className="px-2 py-0.5 tabular-nums">
+              {rows.length} {rows.length === 1 ? "record" : "records"}
+            </Badge>
+          </div>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Maintain processing purposes, legal bases and retention periods.
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
@@ -386,70 +400,126 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
         </div>
       </div>
 
-      <Card padded={false} className="overflow-x-auto">
-        <table className="w-full table-fixed text-sm">
-          <thead className="text-muted-foreground bg-surface-muted text-left text-xs uppercase">
-            <tr>
-              <th className="w-[18%] px-2 py-2">Categories</th>
-              <th className="w-[22%] px-4 py-2">Department</th>
-              <th className="w-[22%] px-2 py-2">Purpose</th>
-              <th className="w-[18%] px-2 py-2">Legal basis</th>
-              <th className="w-[14%] px-2 py-2">Retention</th>
-              <th className="w-[6%] px-4 py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-border border-t align-top">
-                <td className="text-muted-foreground px-2 py-2.5 break-words">
-                  {r.dataCategories.join(", ") || "—"}
-                </td>
-                <td className="px-4 py-2.5 font-medium break-words">
-                  {r.department}
-                </td>
-                <td className="text-muted-foreground px-2 py-2.5 break-words">
-                  {r.purpose}
-                </td>
-                <td className="text-muted-foreground px-2 py-2.5 break-words">
-                  {r.legalBasis ?? "—"}
-                </td>
-                <td className="text-muted-foreground px-2 py-2.5 break-words">
-                  {r.retention ?? "—"}
-                </td>
-                <td className="px-4 py-2.5 text-right">
-                  <div className="flex items-center justify-end gap-1">
-                    <button
-                      type="button"
-                      onClick={() => startEdit(r)}
-                      className="text-muted-foreground hover:text-primary"
-                      aria-label="Edit row"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => del(r.id)}
-                      className="text-muted-foreground hover:text-danger"
-                      aria-label="Delete row"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </td>
+      <Card padded={false} className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table
+            aria-labelledby={tableTitleId}
+            className="w-full min-w-[960px] table-fixed text-[13px]"
+          >
+            <colgroup>
+              <col className="w-[18%]" />
+              <col className="w-[19%]" />
+              <col className="w-[24%]" />
+              <col className="w-[18%]" />
+              <col className="w-[13%]" />
+              <col className="w-20" />
+            </colgroup>
+            <thead className="text-muted-foreground bg-surface-muted text-left text-[11px] tracking-wide uppercase [&_th:not(:last-child)]:border-r [&_th:not(:last-child)]:border-border/70">
+              <tr className="border-border border-b">
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Categories
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Department
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Purpose
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Legal basis
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Retention
+                </th>
+                <th scope="col" className="px-3 py-3 text-right font-semibold">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td
-                  colSpan={6}
-                  className="text-muted-foreground px-4 py-8 text-center text-sm"
+            </thead>
+            <tbody className="[&_td:not(:last-child)]:border-r [&_td:not(:last-child)]:border-border/60">
+              {rows.map((r) => (
+                <tr
+                  key={r.id}
+                  className="border-border/80 hover:bg-surface-muted/60 border-b align-top transition-colors last:border-b-0"
                 >
-                  No RoPA rows. Generate from scope or add one.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+                  <td className="px-4 py-3.5 leading-5 break-words">
+                    {r.dataCategories.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {r.dataCategories.map((category, index) => (
+                          <span
+                            key={`${category}-${index}`}
+                            className="border-border bg-surface-muted text-muted-foreground inline-flex max-w-full rounded-md border px-2 py-0.5 text-[11px] font-medium break-all"
+                          >
+                            {category}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-text-tertiary">Not specified</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3.5 leading-5 font-semibold break-words">
+                    {r.department}
+                  </td>
+                  <td className="text-muted-foreground px-4 py-3.5 leading-5 break-words">
+                    {r.purpose && r.purpose !== "—" ? (
+                      r.purpose
+                    ) : (
+                      <span className="text-text-tertiary">Not specified</span>
+                    )}
+                  </td>
+                  <td className="text-muted-foreground px-4 py-3.5 leading-5 break-words">
+                    {r.legalBasis ? (
+                      r.legalBasis
+                    ) : (
+                      <span className="text-text-tertiary">Not specified</span>
+                    )}
+                  </td>
+                  <td className="text-muted-foreground px-4 py-3.5 leading-5 break-words">
+                    {r.retention ? (
+                      r.retention
+                    ) : (
+                      <span className="text-text-tertiary">Not specified</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(r)}
+                        className="text-muted-foreground hover:bg-primary/10 hover:text-primary focus-visible:outline-ring grid h-8 w-8 place-items-center rounded-md transition focus-visible:outline-2"
+                        aria-label={`Edit ${r.department} processing activity`}
+                        title="Edit"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => del(r.id)}
+                        className="text-muted-foreground hover:bg-danger/10 hover:text-danger focus-visible:outline-ring grid h-8 w-8 place-items-center rounded-md transition focus-visible:outline-2"
+                        aria-label={`Delete ${r.department} processing activity`}
+                        title="Delete"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {rows.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="text-muted-foreground px-6 py-14 text-center text-sm"
+                  >
+                    No processing activities yet. Generate from scope or add
+                    your first record.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </Card>
 
       {open && (
