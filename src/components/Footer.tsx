@@ -35,6 +35,7 @@ export function Footer() {
 
         <FooterCol title={t("product")}>
           <FooterLink href="/features">{tn("features")}</FooterLink>
+          <FooterLink href="/docs">Documentation</FooterLink>
           <FooterLink href="/pricing">{tn("pricing")}</FooterLink>
         </FooterCol>
 
