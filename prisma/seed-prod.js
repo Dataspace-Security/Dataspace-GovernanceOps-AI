@@ -40,9 +40,9 @@ async function main() {
     {
       code: "DPDP-S5",
       category: "Data Principal Rights",
-      title: "Privacy Notice (§5)",
+      title: "Privacy Notice (Sec.5)",
       description: "Publish itemised privacy notice.",
-      dpdpRef: "§5",
+      dpdpRef: "Sec.5",
       questions: [
         "Is the privacy notice published?",
         "Is it in all Eighth Schedule languages?",
@@ -51,9 +51,9 @@ async function main() {
     {
       code: "DPDP-S7",
       category: "Data Principal Rights",
-      title: "Right to Access (§7)",
+      title: "Right to Access (Sec.7)",
       description: "Enable data principals to access their personal data.",
-      dpdpRef: "§7",
+      dpdpRef: "Sec.7",
       questions: [
         "Is an access request mechanism available?",
         "Does it respond within the mandated timeframe?",
@@ -62,10 +62,10 @@ async function main() {
     {
       code: "DPDP-S8",
       category: "Data Principal Rights",
-      title: "Right to Correction (§8)",
+      title: "Right to Correction (Sec.8)",
       description:
         "Enable data principals to correct inaccurate personal data.",
-      dpdpRef: "§8",
+      dpdpRef: "Sec.8",
       questions: [
         "Is a correction mechanism available?",
         "Are corrections propagated to recipients?",
@@ -74,10 +74,10 @@ async function main() {
     {
       code: "DPDP-S9",
       category: "Data Principal Rights",
-      title: "Right to Erasure (§9)",
+      title: "Right to Erasure (Sec.9)",
       description:
         "Enable data principals to request erasure of their personal data.",
-      dpdpRef: "§9",
+      dpdpRef: "Sec.9",
       questions: [
         "Is an erasure mechanism available?",
         "Does erasure cascade to all systems?",
@@ -86,9 +86,9 @@ async function main() {
     {
       code: "DPDP-S10",
       category: "Data Principal Rights",
-      title: "Right to Grievance Redressal (§10)",
+      title: "Right to Grievance Redressal (Sec.10)",
       description: "Provide a grievance redressal mechanism.",
-      dpdpRef: "§10",
+      dpdpRef: "Sec.10",
       questions: [
         "Is a grievance officer designated?",
         "Is the contact information publicly available?",
@@ -97,10 +97,10 @@ async function main() {
     {
       code: "DPDP-S11",
       category: "Data Principal Rights",
-      title: "Nomination (§11)",
+      title: "Nomination (Sec.11)",
       description:
         "Enable data principals to nominate someone to act on their behalf.",
-      dpdpRef: "§11",
+      dpdpRef: "Sec.11",
       questions: [
         "Is nomination available?",
         "Can a nominated person exercise rights?",
@@ -109,9 +109,9 @@ async function main() {
     {
       code: "DPDP-S12",
       category: "Data Principal Rights",
-      title: "Right to Information (§12)",
+      title: "Right to Information (Sec.12)",
       description: "Inform data principals about processing activities.",
-      dpdpRef: "§12",
+      dpdpRef: "Sec.12",
       questions: [
         "Are data principals informed of processing?",
         "Is information provided in clear language?",
@@ -120,17 +120,17 @@ async function main() {
     {
       code: "DPDP-S8A",
       category: "Accountability",
-      title: "Consent Manager (§8A)",
+      title: "Consent Manager (Sec.8A)",
       description: "Use a consent manager for consent collection.",
-      dpdpRef: "§8A",
+      dpdpRef: "Sec.8A",
       questions: ["Is a consent manager used?", "Does it support withdrawal?"],
     },
     {
       code: "DPDP-S13",
       category: "Accountability",
-      title: "Data Breach Notification (§13)",
+      title: "Data Breach Notification (Sec.13)",
       description: "Notify the Board and affected principals of breaches.",
-      dpdpRef: "§13",
+      dpdpRef: "Sec.13",
       questions: [
         "Is a breach notification process defined?",
         "Are notifications sent within 72 hours?",
@@ -139,17 +139,17 @@ async function main() {
     {
       code: "DPDP-S14",
       category: "Accountability",
-      title: "Data Protection Impact Assessment (§14)",
+      title: "Data Protection Impact Assessment (Sec.14)",
       description: "Conduct DPIA for significant processing.",
-      dpdpRef: "§14",
+      dpdpRef: "Sec.14",
       questions: ["Are DPIAs conducted?", "Are they documented and reviewed?"],
     },
     {
       code: "DPDP-S15",
       category: "Accountability",
-      title: "Audit (§15)",
+      title: "Audit (Sec.15)",
       description: "Maintain records and enable audit.",
-      dpdpRef: "§15",
+      dpdpRef: "Sec.15",
       questions: [
         "Are processing records maintained?",
         "Are audits conducted periodically?",
@@ -158,9 +158,9 @@ async function main() {
     {
       code: "DPDP-S16",
       category: "Accountability",
-      title: "Data Protection Officer (§16)",
+      title: "Data Protection Officer (Sec.16)",
       description: "Appoint a DPO for significant data fiduciaries.",
-      dpdpRef: "§16",
+      dpdpRef: "Sec.16",
       questions: [
         "Is a DPO appointed?",
         "Does the DPO have direct access to leadership?",
@@ -169,9 +169,9 @@ async function main() {
     {
       code: "DPDP-S17",
       category: "Accountability",
-      title: "Data Fiduciary Duties (§17)",
+      title: "Data Fiduciary Duties (Sec.17)",
       description: "Fulfil duties of a data fiduciary.",
-      dpdpRef: "§17",
+      dpdpRef: "Sec.17",
       questions: [
         "Are fiduciary duties documented?",
         "Are employees trained on obligations?",
@@ -180,9 +180,9 @@ async function main() {
     {
       code: "DPDP-S18",
       category: "Accountability",
-      title: "Processing by State (§18)",
+      title: "Processing by State (Sec.18)",
       description: "Comply with processing obligations for state entities.",
-      dpdpRef: "§18",
+      dpdpRef: "Sec.18",
       questions: [
         "Does the organisation process data for the state?",
         "Are state processing obligations met?",
@@ -191,9 +191,9 @@ async function main() {
     {
       code: "DPDP-S19",
       category: "Accountability",
-      title: "Transfers outside India (§19)",
+      title: "Transfers outside India (Sec.19)",
       description: "Ensure adequate safeguards for cross-border transfers.",
-      dpdpRef: "§19",
+      dpdpRef: "Sec.19",
       questions: [
         "Is cross-border transfer governed by policy?",
         "Are adequacy assessments performed?",
@@ -202,9 +202,9 @@ async function main() {
     {
       code: "DPDP-S20",
       category: "Accountability",
-      title: "Exemptions (§20)",
+      title: "Exemptions (Sec.20)",
       description: "Document and justify any exemptions relied upon.",
-      dpdpRef: "§20",
+      dpdpRef: "Sec.20",
       questions: [
         "Are exemptions documented?",
         "Are they reviewed for continued applicability?",
@@ -213,9 +213,9 @@ async function main() {
     {
       code: "DPDP-S21",
       category: "Accountability",
-      title: "Voluntary Undertaking (§21)",
+      title: "Voluntary Undertaking (Sec.21)",
       description: "Accept voluntary undertakings from data fiduciaries.",
-      dpdpRef: "§21",
+      dpdpRef: "Sec.21",
       questions: [
         "Is a voluntary undertaking framework in place?",
         "Are undertakings monitored?",
@@ -224,9 +224,9 @@ async function main() {
     {
       code: "DPDP-S22",
       category: "Penalties",
-      title: "Penalties (§22)",
+      title: "Penalties (Sec.22)",
       description: "Understand and comply with penalty provisions.",
-      dpdpRef: "§22",
+      dpdpRef: "Sec.22",
       questions: [
         "Are staff aware of penalty provisions?",
         "Are compliance gaps addressed promptly?",
@@ -235,9 +235,9 @@ async function main() {
     {
       code: "DPDP-S23",
       category: "Penalties",
-      title: "Offences (§23)",
+      title: "Offences (Sec.23)",
       description: "Prevent offences under the Act.",
-      dpdpRef: "§23",
+      dpdpRef: "Sec.23",
       questions: [
         "Are offence provisions understood?",
         "Are controls in place to prevent offences?",
@@ -246,9 +246,9 @@ async function main() {
     {
       code: "DPDP-S24",
       category: "Appeals",
-      title: "Appeals (§24)",
+      title: "Appeals (Sec.24)",
       description: "Handle appeals from Board orders.",
-      dpdpRef: "§24",
+      dpdpRef: "Sec.24",
       questions: [
         "Is an appeals process documented?",
         "Are appeal rights communicated?",
@@ -257,9 +257,9 @@ async function main() {
     {
       code: "DPDP-S25",
       category: "Appeals",
-      title: "Appellate Tribunal (§25)",
+      title: "Appellate Tribunal (Sec.25)",
       description: "Engage with the Appellate Tribunal process.",
-      dpdpRef: "§25",
+      dpdpRef: "Sec.25",
       questions: [
         "Is the Appellate Tribunal process understood?",
         "Are tribunal procedures documented?",
@@ -268,9 +268,9 @@ async function main() {
     {
       code: "DPDP-S26",
       category: "Misc",
-      title: "Miscellaneous (§26)",
+      title: "Miscellaneous (Sec.26)",
       description: "Miscellaneous provisions.",
-      dpdpRef: "§26",
+      dpdpRef: "Sec.26",
       questions: [
         "Are miscellaneous provisions reviewed?",
         "Is a legal register maintained?",
@@ -279,9 +279,9 @@ async function main() {
     {
       code: "DPDP-S27",
       category: "Misc",
-      title: "Power to Make Rules (§27)",
+      title: "Power to Make Rules (Sec.27)",
       description: "Comply with rules made under the Act.",
-      dpdpRef: "§27",
+      dpdpRef: "Sec.27",
       questions: [
         "Are applicable rules tracked?",
         "Are changes to rules reviewed?",
@@ -290,9 +290,9 @@ async function main() {
     {
       code: "DPDP-S28",
       category: "Misc",
-      title: "Power to Issue Directions (§28)",
+      title: "Power to Issue Directions (Sec.28)",
       description: "Comply with directions from the Board.",
-      dpdpRef: "§28",
+      dpdpRef: "Sec.28",
       questions: [
         "Are Board directions tracked?",
         "Is compliance with directions monitored?",
@@ -301,9 +301,9 @@ async function main() {
     {
       code: "DPDP-S29",
       category: "Misc",
-      title: "Transitional Provisions (§29)",
+      title: "Transitional Provisions (Sec.29)",
       description: "Manage transitional compliance.",
-      dpdpRef: "§29",
+      dpdpRef: "Sec.29",
       questions: [
         "Are transitional provisions understood?",
         "Is a transition plan in place?",
@@ -312,9 +312,9 @@ async function main() {
     {
       code: "DPDP-S30",
       category: "Misc",
-      title: "Repeal (§30)",
+      title: "Repeal (Sec.30)",
       description: "Manage repeal of the IT Act provisions.",
-      dpdpRef: "§30",
+      dpdpRef: "Sec.30",
       questions: [
         "Is the repeal impact assessed?",
         "Are impacted processes updated?",

@@ -1,0 +1,193 @@
+import { randomUUID } from "node:crypto";
+import { normalizeCustomerPhone } from "./customer-phone";
+
+const appId = process.env.CASHFREE_APP_ID;
+const secretKey = process.env.CASHFREE_SECRET_KEY;
+
+export type CashfreeSubscriptionStatus = {
+  subscriptionId: string;
+  cfSubscriptionId: string | null;
+  status: string;
+  sessionId: string | null;
+  authorizationStatus: string | null;
+  nextScheduleDate: string | null;
+};
+
+function baseUrl() {
+  const explicit = process.env.CASHFREE_BASE_URL?.trim().replace(/\/+$/, "");
+  if (explicit) return explicit.replace(/\/pg$/, "");
+  const sandbox =
+    appId?.startsWith("TEST") ||
+    secretKey?.startsWith("cfsk_ma_test_") ||
+    secretKey?.startsWith("cfsk_test_");
+  return sandbox ? "https://sandbox.cashfree.com" : "https://api.cashfree.com";
+}
+
+function headers() {
+  if (!appId || !secretKey) throw new Error("Cashfree is not configured");
+  return {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+    "x-api-version":
+      process.env.CASHFREE_SUBSCRIPTION_API_VERSION ?? "2025-01-01",
+    "x-client-id": appId,
+    "x-client-secret": secretKey,
+  };
+}
+
+function firstChargeTime() {
+  const date = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  return date.toISOString();
+}
+
+export async function createCashfreeSubscription(input: {
+  orgId: string;
+  planKey: string;
+  planName: string;
+  billingCycle: "monthly" | "annual";
+  amountPaise: number;
+  customer: { name?: string; email?: string; phone?: string };
+}) {
+  const phone = normalizeCustomerPhone(input.customer.phone);
+  if (!phone)
+    throw new Error(
+      "Customer phone is required for Cashfree subscription authorization",
+    );
+
+  const merchantId =
+    `sub_${input.planKey}_${input.orgId.slice(-8)}_${Date.now().toString(36)}`.slice(
+      0,
+      50,
+    );
+  const amount = Number((input.amountPaise / 100).toFixed(2));
+  const intervalType = input.billingCycle === "annual" ? "YEAR" : "MONTH";
+  // Cashfree posts the authorization result to the return URL. Terminate at a
+  // server route that converts that form post into the billing page query
+  // consumed by the client-side reconciliation flow.
+  const returnUrl = `${(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "")}/api/billing/cashfree-return`;
+  const payload = {
+    subscription_id: merchantId,
+    customer_details: {
+      customer_name: input.customer.name ?? "Customer",
+      customer_email: input.customer.email ?? "",
+      customer_phone: phone,
+    },
+    plan_details: {
+      plan_name: `${input.planName} (${input.billingCycle})`,
+      plan_type: "PERIODIC",
+      plan_amount: amount,
+      plan_max_amount: amount,
+      plan_max_cycles: 0,
+      plan_intervals: 1,
+      plan_currency: "INR",
+      plan_interval_type: intervalType,
+      plan_note: `GovernanceOps ${input.planKey} ${input.billingCycle} plan`,
+    },
+    authorization_details: {
+      authorization_amount: Number(
+        process.env.CASHFREE_AUTHORIZATION_AMOUNT ?? "1",
+      ),
+      authorization_amount_refund: true,
+      payment_methods: ["upi", "card", "enach", "pnach"],
+    },
+    subscription_meta: {
+      return_url: returnUrl,
+      notification_channel: ["EMAIL", "SMS"],
+      session_id_expiry: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+    },
+    subscription_expiry_time: new Date(
+      Date.now() + 10 * 365 * 24 * 60 * 60 * 1000,
+    ).toISOString(),
+    subscription_first_charge_time: firstChargeTime(),
+    subscription_tags: {
+      org_id: input.orgId,
+      plan_key: input.planKey,
+      billing_cycle: input.billingCycle,
+    },
+  };
+
+  const response = await fetch(`${baseUrl()}/pg/subscriptions`, {
+    method: "POST",
+    headers: { ...headers(), "x-idempotency-key": randomUUID() },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) {
+    throw new Error(
+      `Cashfree subscription creation failed: ${response.status} ${await response.text()}`,
+    );
+  }
+  const data = (await response.json()) as {
+    subscription_id?: string;
+    cf_subscription_id?: string | number;
+    subscription_session_id?: string;
+    subscription_status?: string;
+  };
+  if (!data.subscription_id || !data.subscription_session_id) {
+    throw new Error("Cashfree did not return a subscription checkout session");
+  }
+  return {
+    subscriptionId: data.subscription_id,
+    cfSubscriptionId:
+      data.cf_subscription_id == null ? null : String(data.cf_subscription_id),
+    sessionId: data.subscription_session_id,
+    status: data.subscription_status ?? "INITIALIZED",
+  };
+}
+
+export async function fetchCashfreeSubscription(
+  subscriptionId: string,
+): Promise<CashfreeSubscriptionStatus> {
+  const response = await fetch(
+    `${baseUrl()}/pg/subscriptions/${encodeURIComponent(subscriptionId)}`,
+    {
+      headers: headers(),
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+  if (!response.ok)
+    throw new Error(
+      `Cashfree subscription fetch failed: ${response.status} ${await response.text()}`,
+    );
+  const data = (await response.json()) as Record<string, unknown>;
+  const auth = (data.authorization_details ?? {}) as Record<string, unknown>;
+  return {
+    subscriptionId: String(data.subscription_id ?? subscriptionId),
+    cfSubscriptionId:
+      data.cf_subscription_id == null ? null : String(data.cf_subscription_id),
+    status: String(data.subscription_status ?? "UNKNOWN").toUpperCase(),
+    sessionId:
+      data.subscription_session_id == null
+        ? null
+        : String(data.subscription_session_id),
+    authorizationStatus:
+      auth.authorization_status == null
+        ? null
+        : String(auth.authorization_status).toUpperCase(),
+    nextScheduleDate:
+      data.next_schedule_date == null ? null : String(data.next_schedule_date),
+  };
+}
+
+export async function manageCashfreeSubscription(
+  subscriptionId: string,
+  action: "CANCEL" | "ACTIVATE",
+) {
+  const response = await fetch(
+    `${baseUrl()}/pg/subscriptions/${encodeURIComponent(subscriptionId)}/manage`,
+    {
+      method: "POST",
+      headers: { ...headers(), "x-idempotency-key": randomUUID() },
+      body: JSON.stringify({
+        subscription_id: subscriptionId,
+        action,
+        action_details: {},
+      }),
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+  if (!response.ok)
+    throw new Error(
+      `Cashfree subscription ${action.toLowerCase()} failed: ${response.status} ${await response.text()}`,
+    );
+}

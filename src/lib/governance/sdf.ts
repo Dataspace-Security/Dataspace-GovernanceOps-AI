@@ -82,17 +82,17 @@ export type SdfReadiness = SdfReadinessInput & {
   missing: string[];
 };
 
-/** Roll the four §10 duties up into a readiness verdict. */
+/** Roll the four Sec.10 duties up into a readiness verdict. */
 export function sdfReadiness(i: SdfReadinessInput): SdfReadiness {
   const missing: string[] = [];
   if (!i.dpoAppointed)
-    missing.push("Appoint a Data Protection Officer (§10(2)(a))");
+    missing.push("Appoint a Data Protection Officer (Sec.10(2)(a))");
   if (!i.independentAuditor)
-    missing.push("Appoint an independent data auditor (§10(2)(b))");
+    missing.push("Appoint an independent data auditor (Sec.10(2)(b))");
   if (!i.periodicDpiaCurrent)
-    missing.push("Conduct a periodic DPIA (§10(2)(c))");
+    missing.push("Conduct a periodic DPIA (Sec.10(2)(c))");
   if (!i.periodicAuditCurrent)
-    missing.push("Complete a periodic data audit (§10(2)(c))");
+    missing.push("Complete a periodic data audit (Sec.10(2)(c))");
   return { ...i, configured: missing.length === 0, missing };
 }
 

@@ -32,14 +32,6 @@ export async function persistNoticeTranslations(input: {
     return { ok: false, error: "English notice is incomplete" };
   }
 
-  if (!aiEnabled) {
-    return {
-      ok: false,
-      error:
-        "AI provider not configured. Set ANTHROPIC_API_KEY or OPENAI_API_KEY in .env and restart the server.",
-    };
-  }
-
   const allowedCodes = input.targetLanguages?.length
     ? new Set(input.targetLanguages)
     : null;
@@ -48,18 +40,26 @@ export async function persistNoticeTranslations(input: {
     (l) => l.code !== "en" && (!allowedCodes || allowedCodes.has(l.code)),
   ).map((l) => l.code);
 
-  // Drop previous auto-translations so republish never leaves stale copy.
-  await prisma.privacyNoticeText.deleteMany({
-    where: {
-      noticeId: input.noticeId,
-      language: { not: "en" },
-    },
-  });
+  // Translations are best-effort: the English notice is the §5 requirement and
+  // must always be publishable. Without an AI provider (or if every language
+  // fails), we still succeed with English only — and we DON'T wipe any existing
+  // translations, so a failed republish never destroys good copy.
+  if (!aiEnabled) {
+    return {
+      ok: true,
+      translated: [],
+      failed: targets.map((language) => ({
+        language,
+        error: "AI provider not configured",
+      })),
+    };
+  }
 
   const translated: string[] = [];
   const failed: { language: string; error: string }[] = [];
 
-  // Sequential to avoid bursting the LLM rate limit on publish.
+  // Sequential to avoid bursting the LLM rate limit on publish. Upsert per
+  // language so a language that fails keeps its previously-saved translation.
   for (const lang of targets) {
     try {
       const parts = await translateNoticeWithAi(input.english, lang);
@@ -71,17 +71,20 @@ export async function persistNoticeTranslations(input: {
         continue;
       }
 
-      await prisma.privacyNoticeText.create({
-        data: {
-          noticeId: input.noticeId,
-          language: lang,
-          purposesData: encodeNoticeField(
-            parts.labels.purposesData,
-            parts.purposesData,
-          ),
-          rights: encodeNoticeField(parts.labels.rights, parts.rights),
-          grievance: encodeNoticeField(parts.labels.grievance, parts.grievance),
+      const data = {
+        purposesData: encodeNoticeField(
+          parts.labels.purposesData,
+          parts.purposesData,
+        ),
+        rights: encodeNoticeField(parts.labels.rights, parts.rights),
+        grievance: encodeNoticeField(parts.labels.grievance, parts.grievance),
+      };
+      await prisma.privacyNoticeText.upsert({
+        where: {
+          noticeId_language: { noticeId: input.noticeId, language: lang },
         },
+        create: { noticeId: input.noticeId, language: lang, ...data },
+        update: data,
       });
       translated.push(lang);
     } catch (e) {
@@ -90,13 +93,6 @@ export async function persistNoticeTranslations(input: {
         error: e instanceof Error ? e.message : "Translation failed",
       });
     }
-  }
-
-  if (translated.length === 0 && failed.length > 0) {
-    return {
-      ok: false,
-      error: `Could not translate notice into any language. First error (${failed[0]?.language}): ${failed[0]?.error}`,
-    };
   }
 
   return { ok: true, translated, failed };

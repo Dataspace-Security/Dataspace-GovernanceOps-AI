@@ -38,14 +38,23 @@ export async function GET(
   if (!(await owned(id, g.orgId)))
     return NextResponse.json({ error: "Not found" }, { status: 404 });
 
+  // Stable ordering: sources/storage drive node colors and positions in the
+  // flow diagram, so a fixed order keeps them from reshuffling between fetches.
   const [sources, storage, links] = await Promise.all([
-    prisma.dataFlowSource.findMany({ where: { assessmentId: id } }),
-    prisma.dataFlowStorage.findMany({ where: { assessmentId: id } }),
+    prisma.dataFlowSource.findMany({
+      where: { assessmentId: id },
+      orderBy: { id: "asc" },
+    }),
+    prisma.dataFlowStorage.findMany({
+      where: { assessmentId: id },
+      orderBy: { id: "asc" },
+    }),
     prisma.dataFlowLink.findMany({
       where: {
         source: { assessmentId: id },
       },
       include: { source: true, storage: true },
+      orderBy: { id: "asc" },
     }),
   ]);
 
@@ -67,6 +76,9 @@ export async function POST(
     const p = sourceSchema.safeParse(body);
     if (!p.success)
       return NextResponse.json({ error: "Invalid" }, { status: 422 });
+    // A new source starts UNLINKED. Each link is a factual data-flow claim
+    // for the RoPA, so the user maps real flows deliberately — the tool never
+    // fabricates connections.
     const source = await prisma.dataFlowSource.create({
       data: {
         assessmentId: id,
@@ -81,6 +93,7 @@ export async function POST(
     const p = storageSchema.safeParse(body);
     if (!p.success)
       return NextResponse.json({ error: "Invalid" }, { status: 422 });
+    // A new storage starts UNLINKED — see the source handler above.
     const storage = await prisma.dataFlowStorage.create({
       data: {
         assessmentId: id,

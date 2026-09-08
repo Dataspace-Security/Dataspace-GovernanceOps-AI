@@ -3,20 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { validateOrgName } from "@/lib/validation";
 import { recordInitialConsent } from "@/lib/consent";
+import { normalizeCustomerPhone } from "@/lib/payments/customer-phone";
 
 export async function POST(req: Request) {
   // Authenticate — the session cookie is set by the Google OAuth callback.
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  // Only users without an orgId (Google OAuth signups) need onboarding.
-  if (session.user.orgId) {
-    return NextResponse.json(
-      { error: "Onboarding already completed" },
-      { status: 409 },
-    );
   }
 
   let body: unknown;
@@ -26,7 +19,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
 
-  const { orgName, name } = body as { orgName?: string; name?: string };
+  const { orgName, name, phone } = body as {
+    orgName?: string;
+    name?: string;
+    phone?: string;
+  };
 
   if (!orgName || typeof orgName !== "string" || !orgName.trim()) {
     return NextResponse.json(
@@ -40,11 +37,51 @@ export async function POST(req: Request) {
   if (orgError) {
     return NextResponse.json({ error: orgError }, { status: 422 });
   }
+  const billingPhone = normalizeCustomerPhone(phone);
+  if (!billingPhone) {
+    return NextResponse.json(
+      { error: "A valid mobile number is required" },
+      { status: 422 },
+    );
+  }
+
+  // The modal can race with session refresh after a database reset. Treat an
+  // existing admin organization as an idempotent profile completion instead
+  // of returning a misleading conflict.
+  const currentUser = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { orgId: true, role: true },
+  });
+  const existingOrgId = session.user.orgId ?? currentUser?.orgId;
+  if (existingOrgId) {
+    if (currentUser?.role !== "ADMIN" && currentUser?.role !== "SUPER_ADMIN") {
+      return NextResponse.json(
+        { error: "Only an admin can complete onboarding" },
+        { status: 403 },
+      );
+    }
+
+    await prisma.organization.update({
+      where: { id: existingOrgId },
+      data: { name: orgName.trim(), billingPhone },
+    });
+    if (name?.trim()) {
+      await prisma.user.update({
+        where: { id: session.user.id },
+        data: { name: name.trim() },
+      });
+    }
+    return NextResponse.json({ ok: true, orgId: existingOrgId, updated: true });
+  }
 
   // Create org + Free subscription + link user in one transaction.
   const result = await prisma.$transaction(async (tx) => {
     const org = await tx.organization.create({
-      data: { name: orgName.trim(), billingEmail: session.user.email! },
+      data: {
+        name: orgName.trim(),
+        billingEmail: session.user.email!,
+        billingPhone,
+      },
     });
 
     const freePlan = await tx.plan.findUnique({ where: { key: "free" } });

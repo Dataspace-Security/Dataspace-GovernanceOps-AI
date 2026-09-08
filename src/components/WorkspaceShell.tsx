@@ -537,12 +537,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
         <Link
           href={homePathForRole(user?.role)}
-          className="flex shrink-0 items-center gap-2 font-extrabold"
+          className="flex shrink-0 items-center font-extrabold"
+          aria-label="Dataspace GovernanceOps AI — home"
         >
-          <span className="bg-primary text-primary-foreground grid h-8 w-8 shrink-0 place-items-center rounded-lg">
-            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <span className="hidden text-sm sm:inline">GovernanceOps AI</span>
+          <BrandLogo onDark width={168} height={34} />
         </Link>
 
         <span

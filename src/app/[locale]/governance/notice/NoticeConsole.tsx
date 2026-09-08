@@ -3,24 +3,21 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import {
-  Globe,
-  Send,
-  Link2,
-  Languages,
-  Check,
-  Code2,
-  Copy,
-} from "lucide-react";
+import { Globe, Send, Link2, Languages, Check } from "lucide-react";
 import { Card, Button, StatusChip } from "@/components/ui";
+import { EmbedCodeSection } from "@/components/governance/EmbedCodeSection";
 import { csrfHeaders } from "@/lib/csrf";
 import type {
   PrivacyNoticeRow,
   NoticeTextRow,
 } from "@/lib/governance/privacy-notice-queries";
 import type { PrivacyNoticeReadiness } from "@/lib/governance/privacy-notice";
-import { NOTICE_LANGUAGES } from "@/lib/governance/privacy-notice";
+import {
+  NOTICE_LANGUAGES,
+  NOTICE_SECTION_LABELS,
+} from "@/lib/governance/privacy-notice";
 import { isNoticeLanguageCode } from "@/lib/governance/notice-translate";
+import { decodeNoticeTextRow } from "@/lib/governance/notice-field-codec";
 
 const cls =
   "border-border focus:ring-primary/30 w-full rounded-md border px-2 py-1.5 text-sm focus:ring-2 focus:outline-none";
@@ -35,12 +32,14 @@ const emptyEnglish = (): NoticeTextRow => ({
 export function NoticeConsole({
   summary,
   locale,
+  baseUrl,
 }: {
   summary: {
     notice: PrivacyNoticeRow | null;
     readiness: PrivacyNoticeReadiness;
   };
   locale: string;
+  baseUrl: string;
 }) {
   return (
     <div className="mt-6 flex flex-col gap-4">
@@ -48,6 +47,7 @@ export function NoticeConsole({
         notice={summary.notice}
         readiness={summary.readiness}
         locale={locale}
+        baseUrl={baseUrl}
       />
       <Editor key={summary.notice?.version ?? "new"} notice={summary.notice} />
     </div>
@@ -58,10 +58,12 @@ function PublishBar({
   notice,
   readiness,
   locale,
+  baseUrl,
 }: {
   notice: PrivacyNoticeRow | null;
   readiness: PrivacyNoticeReadiness;
   locale: string;
+  baseUrl: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -100,7 +102,7 @@ function PublishBar({
 
   const publicUrl =
     notice?.publicToken && notice?.publicEnabled
-      ? `${typeof window !== "undefined" ? window.location.origin : ""}/${locale}/notice/${notice.publicToken}`
+      ? `${baseUrl}/${locale}/notice/${notice.publicToken}`
       : null;
 
   return (
@@ -137,10 +139,10 @@ function PublishBar({
           ) : (
             <Button
               size="sm"
-              disabled={busy || !readiness.configured}
+              disabled={busy || !readiness.completeLanguages.includes("en")}
               onClick={() => act("publish")}
               title={
-                readiness.configured
+                readiness.completeLanguages.includes("en")
                   ? "Publish the notice"
                   : "Complete the English notice and save first"
               }
@@ -190,84 +192,13 @@ function PublishBar({
         label="§5 Privacy Notice — embed on your website"
         embedUrl={
           notice?.publicToken
-            ? `${typeof window !== "undefined" ? window.location.origin : ""}/embed/notice/${notice.publicToken}`
+            ? `${baseUrl}/embed/notice/${notice.publicToken}`
             : null
         }
         title="Privacy Notice"
         notReadyMessage="Enable the public link above to generate your embed code."
       />
     </Card>
-  );
-}
-
-function EmbedCodeSection({
-  label,
-  embedUrl,
-  title,
-  notReadyMessage,
-}: {
-  label: string;
-  embedUrl: string | null;
-  title: string;
-  notReadyMessage?: string;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  if (!embedUrl) {
-    if (!notReadyMessage) return null;
-    return (
-      <div className="border-border text-muted-foreground mt-3 rounded-md border border-dashed p-3 text-xs">
-        <Code2 className="text-text-tertiary mr-1.5 inline h-3.5 w-3.5" />
-        {notReadyMessage}
-      </div>
-    );
-  }
-
-  const iframeCode = `<iframe
-  src="${embedUrl}"
-  title="${title}"
-  width="100%"
-  height="600"
-  frameborder="0"
-  style="border: 1px solid #e5e7eb; border-radius: 8px;"
-></iframe>`;
-
-  async function copyToClipboard(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      toast.success("Embed code copied to clipboard");
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error("Failed to copy");
-    }
-  }
-
-  return (
-    <div className="border-border mt-3 rounded-md border p-3">
-      <p className="text-text-secondary mb-2 flex items-center gap-1.5 text-xs font-semibold">
-        <Code2 className="h-3.5 w-3.5" />
-        {label}
-      </p>
-      <pre className="border-border bg-muted/50 max-h-48 overflow-x-auto rounded border p-2 text-[11px] leading-relaxed">
-        {iframeCode}
-      </pre>
-      <button
-        type="button"
-        onClick={() => copyToClipboard(iframeCode)}
-        className="bg-primary text-primary-foreground mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
-      >
-        {copied ? (
-          <>
-            <Check className="h-3.5 w-3.5" /> Copied
-          </>
-        ) : (
-          <>
-            <Copy className="h-3.5 w-3.5" /> Copy embed code
-          </>
-        )}
-      </button>
-    </div>
   );
 }
 
@@ -350,6 +281,13 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
 
   const langLabel = (code: string) =>
     NOTICE_LANGUAGES.find((l) => l.code === code)?.label ?? code;
+
+  // Saved (non-English) translations, decoded for a read-only preview so admins
+  // can see exactly what public visitors read in each language.
+  const savedTranslations = (notice?.texts ?? [])
+    .filter((t) => t.language !== "en")
+    .map((t) => decodeNoticeTextRow(t))
+    .sort((a, b) => langLabel(a.language).localeCompare(langLabel(b.language)));
 
   return (
     <Card>
@@ -457,6 +395,43 @@ function Editor({ notice }: { notice: PrivacyNoticeRow | null }) {
                 </ul>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Saved translations — read-only view of what public visitors read */}
+        {savedTranslations.length > 0 && (
+          <div className="border-border overflow-hidden rounded-md border">
+            <p className="text-text-secondary border-border flex items-center gap-1.5 border-b px-3 py-2 text-xs font-semibold">
+              <Languages className="h-3.5 w-3.5" />
+              Saved translations ({savedTranslations.length}) — what public
+              visitors read
+            </p>
+            <div className="divide-border divide-y">
+              {savedTranslations.map((t) => (
+                <details key={t.language} className="group px-3 py-2">
+                  <summary className="flex cursor-pointer items-center justify-between text-sm font-semibold">
+                    {langLabel(t.language)}
+                    <span className="text-text-tertiary text-xs font-normal group-open:hidden">
+                      Show
+                    </span>
+                  </summary>
+                  <div className="mt-2 space-y-2.5">
+                    {(["purposesData", "rights", "grievance"] as const).map(
+                      (k) => (
+                        <div key={k}>
+                          <p className="text-text-tertiary text-xs font-semibold">
+                            {t.labels?.[k] ?? NOTICE_SECTION_LABELS[k]}
+                          </p>
+                          <p className="text-muted-foreground text-sm whitespace-pre-wrap">
+                            {t[k]}
+                          </p>
+                        </div>
+                      ),
+                    )}
+                  </div>
+                </details>
+              ))}
+            </div>
           </div>
         )}
       </div>

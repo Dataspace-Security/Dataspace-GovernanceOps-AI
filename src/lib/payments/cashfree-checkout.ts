@@ -9,6 +9,10 @@ declare global {
         paymentSessionId: string;
         redirectTarget?: "_self" | "_modal" | "_blank";
       }) => Promise<{ error?: unknown; redirect?: boolean }>;
+      subscriptionsCheckout: (opts: {
+        subsSessionId: string;
+        redirectTarget?: "_self" | "_blank";
+      }) => Promise<{ error?: unknown; redirect?: boolean }>;
     };
   }
 }
@@ -109,4 +113,26 @@ export async function triggerCashfreeCheckout(opts: {
     paymentSessionId: opts.paymentSessionId,
     redirectTarget: opts.redirectTarget ?? "_self",
   });
+}
+
+export async function triggerCashfreeSubscriptionCheckout(opts: {
+  subscriptionSessionId: string;
+  redirectTarget?: "_self" | "_blank";
+}): Promise<void> {
+  const mode = resolveCheckoutMode();
+  let sdkLoaded = false;
+  for (const url of SDK_URLS) {
+    sdkLoaded = await loadWithRetry("cashfree-js-sdk", url);
+    if (sdkLoaded) break;
+  }
+  if (!sdkLoaded || !window.Cashfree) {
+    throw new Error("Cashfree subscription checkout could not be loaded.");
+  }
+  const result = await window.Cashfree({ mode }).subscriptionsCheckout({
+    subsSessionId: opts.subscriptionSessionId,
+    redirectTarget: opts.redirectTarget ?? "_self",
+  });
+  if (result.error) {
+    throw new Error("Cashfree subscription authorization failed to start.");
+  }
 }

@@ -119,6 +119,7 @@ export function Navbar() {
           : []),
       ]
     : [
+        { href: "/docs", label: "Docs" },
         { href: "/#dpdp", label: "DPDP Act 2023" },
         { href: "/#sebi", label: "SEBI CSCRF" },
       ];

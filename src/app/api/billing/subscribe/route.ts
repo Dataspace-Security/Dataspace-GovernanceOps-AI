@@ -4,17 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { requireRole, ForbiddenError } from "@/lib/session";
 import {
   activateSubscription,
-  getOrgPlan,
   planChangeBlockedReason,
   resolveOrgBillingPhone,
   planTierRank,
 } from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
-import {
-  getActiveProvider,
-  getAvailableProviders,
-  getProvider,
-} from "@/lib/payments";
+import { getActiveProvider, getAvailableProviders } from "@/lib/payments";
+import { createCashfreeSubscription } from "@/lib/payments/cashfree-subscription";
 
 const schema = z.object({
   planKey: z.enum(["free", "starter", "professional", "enterprise"]),
@@ -48,8 +44,6 @@ function computeProratedPrice(args: {
   if (!Number.isFinite(end) || end <= now.getTime()) {
     return { amount: fullPricePaise, explanation: "Period ended" };
   }
-  const periodLengthMs =
-    cycle === "annual" ? 365 * 24 * 60 * 60 * 1000 : 30 * 24 * 60 * 60 * 1000;
   const remainingMs = end - now.getTime();
   // floor at 1 day so we never charge nothing or a token amount
   const daysRemaining = Math.max(
@@ -141,20 +135,18 @@ export async function POST(req: Request) {
 
   // Apply proration for mid-cycle upgrades.
   let price = fullPrice;
-  let prorationNote: string | null = null;
   if (
     existingSub?.status === "active" &&
     existingSub.currentPeriodEnd &&
     fromRank > 0 &&
     toRank > fromRank
   ) {
-    const { amount, explanation } = computeProratedPrice({
+    const { amount } = computeProratedPrice({
       fullPricePaise: fullPrice,
       cycle: billingCycle,
       currentPeriodEnd: existingSub.currentPeriodEnd,
     });
     price = amount;
-    prorationNote = explanation;
   }
 
   // Decide which provider to use: request override > active provider.
@@ -163,25 +155,9 @@ export async function POST(req: Request) {
   const available = getAvailableProviders().find((p) => p.key === providerKey);
   const isAvailable = available?.enabled ?? false;
 
-  // When provider is configured and the plan is paid, create an order.
+  // When Cashfree is configured and the plan is paid, create a native recurring
+  // subscription. Framework/product purchases continue using the order adapter.
   if (isAvailable && price > 0) {
-    // Cashfree order_id must be unique per request (max 50 chars).
-    const uniqueId = Date.now().toString(36).slice(-4);
-    const { buildSubscriptionOrderId } =
-      await import("@/lib/payments/subscription-order");
-    let receipt = buildSubscriptionOrderId({
-      planKey,
-      billingCycle,
-      orgId: user.orgId,
-      uniqueId,
-    });
-    if (receipt.length > 50) {
-      // Fallback for unexpectedly long ids — last 8 of org (legacy).
-      const shortCycle = billingCycle === "annual" ? "yr" : "mo";
-      receipt = `sub_${planKey}_${shortCycle}_${user.orgId.slice(-8)}_${uniqueId}`;
-    }
-    const adapter = await getProvider(providerKey);
-
     // Look up billing contact for the order's customer details.
     const org = await prisma.organization.findUnique({
       where: { id: user.orgId },
@@ -200,21 +176,18 @@ export async function POST(req: Request) {
       );
     }
 
-    let order;
+    let subscription;
     try {
-      order = await adapter.createOrder({
-        amount: price,
-        receipt,
-        notes: {
-          orgId: user.orgId,
-          planKey,
-          billingCycle,
-        },
+      subscription = await createCashfreeSubscription({
+        orgId: user.orgId,
+        planKey,
+        planName: plan.name,
+        billingCycle,
+        amountPaise: price,
         customer: {
-          id: user.orgId,
           name: userRow?.name ?? org?.name ?? "Customer",
           email: org?.billingEmail ?? userRow?.email ?? "",
-          phone: phone ?? undefined,
+          phone: phone ?? "",
         },
       });
     } catch (err) {
@@ -223,19 +196,32 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: message }, { status: 502 });
     }
 
-    await writeAudit(user.id, "billing.order_created", user.orgId, {
+    await prisma.subscription.updateMany({
+      where: { orgId: user.orgId },
+      data: {
+        provider: "cashfree",
+        cashfreeSubscriptionId: subscription.subscriptionId,
+        cashfreeCfSubscriptionId: subscription.cfSubscriptionId,
+        // Keep the current plan active until Cashfree authorizes the mandate;
+        // confirmation/webhooks promote this pending target atomically.
+        pendingPlanKey: planKey,
+        billingCycle,
+      },
+    });
+
+    await writeAudit(user.id, "billing.subscription_created", user.orgId, {
       planKey,
       billingCycle,
       provider: providerKey,
-      orderId: order.orderId,
+      subscriptionId: subscription.subscriptionId,
     });
 
     return NextResponse.json({
-      orderId: order.orderId,
-      amount: order.amount,
-      currency: order.currency,
       provider: providerKey,
-      checkoutData: order.checkoutData,
+      subscriptionId: subscription.subscriptionId,
+      cfSubscriptionId: subscription.cfSubscriptionId,
+      subscriptionSessionId: subscription.sessionId,
+      subscriptionStatus: subscription.status,
       planKey,
       billingCycle,
       devActivated: false,

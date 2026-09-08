@@ -154,6 +154,7 @@ export const signupSchema = z.object({
   email: z.string().email(),
   password: passwordRule,
   orgName: z.string().trim().min(1, "Organisation name is required"),
+  phone: z.string().trim().min(7, "Mobile number is required").max(20),
   consent: z.literal(true, {
     message: "You must accept the privacy notice to continue",
   }),

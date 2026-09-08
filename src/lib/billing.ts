@@ -272,13 +272,14 @@ export async function finalizeExpiredTrial(orgId: string) {
  * Priority: explicit override → governance contacts (DPO, grievance) → sandbox env fallback.
  */
 export async function resolveOrgBillingPhone(
-  _orgId: string,
+  orgId: string,
   override?: string | null,
 ): Promise<string | null> {
-  // Always require the user to provide their phone number at checkout.
-  // Do NOT fall back to DB contacts or env defaults — the phone dialog
-  // is shown to collect the number from the user directly.
   const fromOverride = normalizeCustomerPhone(override);
   if (fromOverride) return fromOverride;
-  return null;
+  const org = await prisma.organization.findUnique({
+    where: { id: orgId },
+    select: { billingPhone: true },
+  });
+  return normalizeCustomerPhone(org?.billingPhone);
 }

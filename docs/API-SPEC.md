@@ -24,9 +24,10 @@ Legend — Roles: `SA`=Super Admin · `CON`=Consultant · `OA`=Org Admin · `M`=
 | Method | Path | Role | Body / Notes |
 |---|---|---|---|
 | GET | `/api/billing/plan` | OA | current plan + features + seats |
-| POST | `/api/billing/subscribe` | OA | `{ planKey, billingCycle }` → Razorpay subscription; returns `{ subscriptionId, shortUrl }` |
+| POST | `/api/billing/subscribe` | OA | `{ planKey, billingCycle }` → native Cashfree recurring subscription; returns `{ subscriptionId, subscriptionSessionId }` |
+| POST | `/api/billing/confirm-subscription` | OA | `{ subscriptionId }` → server-side mandate status confirmation and plan activation |
 | POST | `/api/billing/change` | OA | `{ planKey }` upgrade/downgrade |
-| POST | `/api/billing/webhook` | — | Razorpay signature-verified; updates `Subscription.status` |
+| POST | `/api/payments/webhook/cashfree` | — | Cashfree signature-verified; updates `Subscription.status` / invoices |
 | GET | `/api/billing/invoices` | OA | list invoices |
 
 ---

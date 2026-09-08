@@ -85,6 +85,49 @@ const STORAGE_LABEL: Record<string, string> = {
   on_prem: "On-Prem",
 };
 
+// Distinct per-source colors so each source (and the edges leaving it) is
+// visually traceable through the flow diagram. Cycles if there are more
+// sources than colors.
+const SOURCE_COLORS = [
+  "#6366f1", // indigo
+  "#ec4899", // pink
+  "#f59e0b", // amber
+  "#10b981", // emerald
+  "#0ea5e9", // sky
+  "#ef4444", // red
+  "#8b5cf6", // violet
+  "#14b8a6", // teal
+  "#f97316", // orange
+  "#84cc16", // lime
+];
+const sourceColor = (i: number) => SOURCE_COLORS[i % SOURCE_COLORS.length];
+
+// Rough India-region detection for a DPDP §16 cross-border flag. Domestic when
+// the declared location names India or a known Indian cloud region; otherwise
+// the data leaves India. Empty location = unknown (never flagged).
+const INDIA_TOKENS = [
+  "india",
+  "ap-south",
+  "asia-south",
+  "mumbai",
+  "hyderabad",
+  "delhi",
+  "chennai",
+  "bengaluru",
+  "bangalore",
+  "pune",
+  "kolkata",
+  "central india",
+  "south india",
+  "west india",
+];
+function isCrossBorder(location: string | null | undefined): boolean {
+  if (!location) return false;
+  const l = location.trim().toLowerCase();
+  if (!l || l === "in") return false;
+  return !INDIA_TOKENS.some((t) => l.includes(t));
+}
+
 type Tab = "ropa" | "dataflow" | "domains" | "maturity" | "risk";
 
 export type GovernanceTab = Tab;
@@ -171,6 +214,7 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
   const [legalBasis, setLegalBasis] = useState("");
   const [retention, setRetention] = useState("");
   const titleId = useId();
+  const tableTitleId = useId();
 
   useEffect(() => {
     fetch(`/api/compliance/${assessmentId}/ropa`)
@@ -324,10 +368,23 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-muted-foreground text-sm">
-          Record of Processing Activities. Export via the assessment reports.
-        </p>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2
+              id={tableTitleId}
+              className="text-base font-bold tracking-tight"
+            >
+              Record of Processing Activities
+            </h2>
+            <Badge variant="neutral" className="px-2 py-0.5 tabular-nums">
+              {rows.length} {rows.length === 1 ? "record" : "records"}
+            </Badge>
+          </div>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Maintain processing purposes, legal bases and retention periods.
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
@@ -343,70 +400,126 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
         </div>
       </div>
 
-      <Card padded={false} className="overflow-x-auto">
-        <table className="w-full table-fixed text-sm">
-          <thead className="text-muted-foreground bg-surface-muted text-left text-xs uppercase">
-            <tr>
-              <th className="w-[18%] px-2 py-2">Categories</th>
-              <th className="w-[22%] px-4 py-2">Department</th>
-              <th className="w-[22%] px-2 py-2">Purpose</th>
-              <th className="w-[18%] px-2 py-2">Legal basis</th>
-              <th className="w-[14%] px-2 py-2">Retention</th>
-              <th className="w-[6%] px-4 py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-border border-t align-top">
-                <td className="text-muted-foreground px-2 py-2.5 break-words">
-                  {r.dataCategories.join(", ") || "—"}
-                </td>
-                <td className="px-4 py-2.5 font-medium break-words">
-                  {r.department}
-                </td>
-                <td className="text-muted-foreground px-2 py-2.5 break-words">
-                  {r.purpose}
-                </td>
-                <td className="text-muted-foreground px-2 py-2.5 break-words">
-                  {r.legalBasis ?? "—"}
-                </td>
-                <td className="text-muted-foreground px-2 py-2.5 break-words">
-                  {r.retention ?? "—"}
-                </td>
-                <td className="px-4 py-2.5 text-right">
-                  <div className="flex items-center justify-end gap-1">
-                    <button
-                      type="button"
-                      onClick={() => startEdit(r)}
-                      className="text-muted-foreground hover:text-primary"
-                      aria-label="Edit row"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => del(r.id)}
-                      className="text-muted-foreground hover:text-danger"
-                      aria-label="Delete row"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </td>
+      <Card padded={false} className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table
+            aria-labelledby={tableTitleId}
+            className="w-full min-w-[960px] table-fixed text-[13px]"
+          >
+            <colgroup>
+              <col className="w-[18%]" />
+              <col className="w-[19%]" />
+              <col className="w-[24%]" />
+              <col className="w-[18%]" />
+              <col className="w-[13%]" />
+              <col className="w-20" />
+            </colgroup>
+            <thead className="text-muted-foreground bg-surface-muted text-left text-[11px] tracking-wide uppercase [&_th:not(:last-child)]:border-r [&_th:not(:last-child)]:border-border/70">
+              <tr className="border-border border-b">
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Categories
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Department
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Purpose
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Legal basis
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Retention
+                </th>
+                <th scope="col" className="px-3 py-3 text-right font-semibold">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td
-                  colSpan={6}
-                  className="text-muted-foreground px-4 py-8 text-center text-sm"
+            </thead>
+            <tbody className="[&_td:not(:last-child)]:border-r [&_td:not(:last-child)]:border-border/60">
+              {rows.map((r) => (
+                <tr
+                  key={r.id}
+                  className="border-border/80 hover:bg-surface-muted/60 border-b align-top transition-colors last:border-b-0"
                 >
-                  No RoPA rows. Generate from scope or add one.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+                  <td className="px-4 py-3.5 leading-5 break-words">
+                    {r.dataCategories.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {r.dataCategories.map((category, index) => (
+                          <span
+                            key={`${category}-${index}`}
+                            className="border-border bg-surface-muted text-muted-foreground inline-flex max-w-full rounded-md border px-2 py-0.5 text-[11px] font-medium break-all"
+                          >
+                            {category}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-text-tertiary">Not specified</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3.5 leading-5 font-semibold break-words">
+                    {r.department}
+                  </td>
+                  <td className="text-muted-foreground px-4 py-3.5 leading-5 break-words">
+                    {r.purpose && r.purpose !== "—" ? (
+                      r.purpose
+                    ) : (
+                      <span className="text-text-tertiary">Not specified</span>
+                    )}
+                  </td>
+                  <td className="text-muted-foreground px-4 py-3.5 leading-5 break-words">
+                    {r.legalBasis ? (
+                      r.legalBasis
+                    ) : (
+                      <span className="text-text-tertiary">Not specified</span>
+                    )}
+                  </td>
+                  <td className="text-muted-foreground px-4 py-3.5 leading-5 break-words">
+                    {r.retention ? (
+                      r.retention
+                    ) : (
+                      <span className="text-text-tertiary">Not specified</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(r)}
+                        className="text-muted-foreground hover:bg-primary/10 hover:text-primary focus-visible:outline-ring grid h-8 w-8 place-items-center rounded-md transition focus-visible:outline-2"
+                        aria-label={`Edit ${r.department} processing activity`}
+                        title="Edit"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => del(r.id)}
+                        className="text-muted-foreground hover:bg-danger/10 hover:text-danger focus-visible:outline-ring grid h-8 w-8 place-items-center rounded-md transition focus-visible:outline-2"
+                        aria-label={`Delete ${r.department} processing activity`}
+                        title="Delete"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {rows.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="text-muted-foreground px-6 py-14 text-center text-sm"
+                  >
+                    No processing activities yet. Generate from scope or add
+                    your first record.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </Card>
 
       {open && (
@@ -522,8 +635,10 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
   const [links, setLinks] = useState<Link[]>([]);
   const [srcName, setSrcName] = useState("");
   const [srcType, setSrcType] = useState("website");
+  const [srcCats, setSrcCats] = useState("");
   const [stName, setStName] = useState("");
   const [stType, setStType] = useState("aws");
+  const [stLocation, setStLocation] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function reload() {
@@ -562,10 +677,14 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
           kind: "source",
           type: srcType,
           name: srcName,
-          dataCategories: [],
+          dataCategories: srcCats
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
         }),
       });
       setSrcName("");
+      setSrcCats("");
       await reload();
     } finally {
       setBusy(false);
@@ -582,9 +701,15 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
           "content-type": "application/json",
           ...csrfHeaders(),
         },
-        body: JSON.stringify({ kind: "storage", type: stType, name: stName }),
+        body: JSON.stringify({
+          kind: "storage",
+          type: stType,
+          name: stName,
+          location: stLocation.trim() || undefined,
+        }),
       });
       setStName("");
+      setStLocation("");
       await reload();
     } finally {
       setBusy(false);
@@ -671,11 +796,11 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
           </span>
         </div>
         {sources.length === 0 && storage.length === 0 ? (
-          <p className="text-muted-foreground mt-3 text-sm">
+          <p className="text-muted-foreground mt-2 text-xs">
             Add sources and storage, then link them to see the flow.
           </p>
         ) : (
-          <div className="mt-3 overflow-x-auto py-2">
+          <div className="mt-2 overflow-x-auto py-1">
             <FlowDiagram sources={sources} storage={storage} links={links} />
           </div>
         )}
@@ -693,16 +818,26 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
             </p>
           ) : (
             <ul className="divide-border divide-y">
-              {sources.map((s) => {
+              {sources.map((s, i) => {
                 const linked = linkedStorageIds(s.id);
                 return (
                   <li key={s.id} className="px-4 py-2.5 text-sm">
                     <div className="flex items-center justify-between">
-                      <span>
+                      <span className="flex items-center gap-2">
+                        <span
+                          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: sourceColor(i) }}
+                          aria-hidden="true"
+                        />
                         {s.name}{" "}
                         <span className="text-muted-foreground">
                           · {s.type}
                         </span>
+                        {storage.length > 0 && linked.size === 0 && (
+                          <span className="bg-warning/15 text-warning rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
+                            Unmapped
+                          </span>
+                        )}
                       </span>
                       <button
                         onClick={() => del("source", s.id)}
@@ -713,6 +848,11 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
+                    {s.dataCategories.length > 0 && (
+                      <p className="text-muted-foreground mt-0.5 text-xs">
+                        {s.dataCategories.join(", ")}
+                      </p>
+                    )}
                     {storage.length > 0 && (
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         {storage.map((st) => (
@@ -742,7 +882,7 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
               })}
             </ul>
           )}
-          <div className="border-border flex items-end gap-2 border-t p-3">
+          <div className="border-border flex flex-wrap items-end gap-2 border-t p-3">
             <select
               value={srcType}
               onChange={(e) => setSrcType(e.target.value)}
@@ -768,6 +908,15 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
               onKeyDown={(e) => e.key === "Enter" && addSource()}
               disabled={busy}
               className="w-36"
+            />
+            <Input
+              placeholder="Data categories (optional)"
+              value={srcCats}
+              onChange={(e) => setSrcCats(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && addSource()}
+              disabled={busy}
+              className="w-44"
+              title="Comma-separated personal-data categories, e.g. Name, Email, PAN"
             />
             <Button
               size="sm"
@@ -795,12 +944,24 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
                 return (
                   <li key={s.id} className="px-4 py-2.5 text-sm">
                     <div className="flex items-center justify-between">
-                      <span>
-                        {s.name}{" "}
-                        <span className="text-muted-foreground">
-                          · {s.type}
-                          {s.location ? ` · ${s.location}` : ""}
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span>
+                          {s.name}{" "}
+                          <span className="text-muted-foreground">
+                            · {s.type}
+                            {s.location ? ` · ${s.location}` : ""}
+                          </span>
                         </span>
+                        {isCrossBorder(s.location) && (
+                          <span className="bg-danger/15 text-danger rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
+                            Cross-border
+                          </span>
+                        )}
+                        {sources.length > 0 && linked.size === 0 && (
+                          <span className="bg-warning/15 text-warning rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
+                            Unmapped
+                          </span>
+                        )}
                       </span>
                       <button
                         onClick={() => del("storage", s.id)}
@@ -833,7 +994,7 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
               })}
             </ul>
           )}
-          <div className="border-border flex items-end gap-2 border-t p-3">
+          <div className="border-border flex flex-wrap items-end gap-2 border-t p-3">
             <select
               value={stType}
               onChange={(e) => setStType(e.target.value)}
@@ -851,6 +1012,15 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
               onKeyDown={(e) => e.key === "Enter" && addStorage()}
               disabled={busy}
               className="w-36"
+            />
+            <Input
+              placeholder="Location (e.g. Mumbai, us-east-1)"
+              value={stLocation}
+              onChange={(e) => setStLocation(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && addStorage()}
+              disabled={busy}
+              className="w-44"
+              title="Region/country where data is stored — flags cross-border if outside India"
             />
             <Button
               size="sm"
@@ -877,11 +1047,11 @@ function FlowDiagram({
   storage: Storage[];
   links: Link[];
 }) {
-  const NODE_W = 170;
-  const NODE_H = 40;
-  const GAP = 18;
-  const PAD = 8;
-  const W = 560;
+  const NODE_W = 95;
+  const NODE_H = 24;
+  const GAP = 10;
+  const PAD = 4;
+  const W = 300;
 
   // Build adjacency: sourceId -> storage indices
   const srcIdx = (id: string) => sources.findIndex((s) => s.id === id);
@@ -913,17 +1083,17 @@ function FlowDiagram({
   return (
     <div>
       {/* Legend */}
-      <div className="mb-2 flex items-center gap-4 text-xs">
-        <span className="flex items-center gap-1.5">
-          <span className="bg-primary/20 inline-block h-3 w-3 rounded-sm" />
+      <div className="mb-1 flex items-center gap-2 text-[9px]">
+        <span className="flex items-center gap-1">
+          <span className="bg-primary/20 inline-block h-1.5 w-1.5 rounded-sm" />
           Source
         </span>
-        <span className="flex items-center gap-1.5">
-          <span className="bg-accent/20 inline-block h-3 w-3 rounded-sm" />
+        <span className="flex items-center gap-1">
+          <span className="bg-accent/20 inline-block h-1.5 w-1.5 rounded-sm" />
           Storage
         </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-0 w-4 border-t-2 border-current" />
+        <span className="flex items-center gap-1">
+          <span className="inline-block h-0 w-2.5 border-t-[1px] border-current" />
           Link
         </span>
       </div>
@@ -935,7 +1105,7 @@ function FlowDiagram({
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="w-full"
-        style={{ minWidth: 480, aspectRatio: `${W}/${H}` }}
+        style={{ minWidth: 240, aspectRatio: `${W}/${H}` }}
         role="img"
         aria-label="Data flow diagram"
       >
@@ -948,16 +1118,19 @@ function FlowDiagram({
             <stop offset="0%" stopColor="var(--primary)" />
             <stop offset="100%" stopColor="var(--primary-foreground)" />
           </linearGradient>
-          <marker
-            id="arrow"
-            markerWidth="6"
-            markerHeight="6"
-            refX="5"
-            refY="3"
-            orient="auto"
-          >
-            <path d="M0,0 L6,3 L0,6 Z" fill="var(--color-border)" />
-          </marker>
+          {sources.map((s, i) => (
+            <marker
+              key={`arrow-${s.id}`}
+              id={`arrow-${i}`}
+              markerWidth="4"
+              markerHeight="4"
+              refX="3"
+              refY="2"
+              orient="auto"
+            >
+              <path d="M0,0 L4,2 L0,4 Z" fill={sourceColor(i)} />
+            </marker>
+          ))}
         </defs>
         {/* edges */}
         {Array.from(adj.entries()).map(([si, targets]) =>
@@ -972,9 +1145,10 @@ function FlowDiagram({
                 key={`e-${si}-${ti}`}
                 d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`}
                 fill="none"
-                stroke="var(--color-border)"
-                strokeWidth={1.5}
-                markerEnd="url(#arrow)"
+                stroke={sourceColor(si)}
+                strokeWidth={1}
+                strokeOpacity={0.85}
+                markerEnd={`url(#arrow-${si})`}
               />
             );
           }),
@@ -1002,30 +1176,30 @@ function FlowDiagram({
               <rect
                 x={x}
                 y={y}
-                width={4}
+                width={2}
                 height={NODE_H}
-                rx={2}
-                fill="url(#srcGrad)"
+                rx={1}
+                fill={sourceColor(i)}
               />
               <text
-                x={x + 12}
+                x={x + 6}
                 y={y + NODE_H / 2}
-                fontSize={10}
+                fontSize={6}
                 fontWeight={700}
-                fill="var(--accent)"
+                fill={sourceColor(i)}
                 textAnchor="start"
               >
                 {(SOURCE_LABEL[s.type] ?? s.type).toUpperCase()}
               </text>
               <text
-                x={x + 12}
-                y={y + NODE_H / 2 + 12}
-                fontSize={10}
+                x={x + 6}
+                y={y + NODE_H / 2 + 7}
+                fontSize={6}
                 fontWeight={500}
                 fill="var(--muted-foreground)"
                 textAnchor="start"
               >
-                {truncate(s.name, 18)}
+                {truncate(s.name, 16)}
               </text>
             </g>
           );
@@ -1053,15 +1227,15 @@ function FlowDiagram({
               <rect
                 x={x}
                 y={y}
-                width={4}
+                width={2}
                 height={NODE_H}
-                rx={2}
+                rx={1}
                 fill="url(#stGrad)"
               />
               <text
-                x={x + 12}
+                x={x + 6}
                 y={y + NODE_H / 2}
-                fontSize={10}
+                fontSize={6}
                 fontWeight={700}
                 fill="var(--primary)"
                 textAnchor="start"
@@ -1069,15 +1243,27 @@ function FlowDiagram({
                 {(STORAGE_LABEL[s.type] ?? s.type).toUpperCase()}
               </text>
               <text
-                x={x + 12}
-                y={y + NODE_H / 2 + 12}
-                fontSize={10}
+                x={x + 6}
+                y={y + NODE_H / 2 + 7}
+                fontSize={6}
                 fontWeight={500}
                 fill="var(--muted-foreground)"
                 textAnchor="start"
               >
-                {truncate(s.name, 18)}
+                {truncate(s.name, 16)}
               </text>
+              {isCrossBorder(s.location) && (
+                <circle
+                  cx={x + NODE_W - 6}
+                  cy={y + 6}
+                  r={3}
+                  fill="var(--danger)"
+                  stroke="var(--card)"
+                  strokeWidth={1.5}
+                >
+                  <title>Cross-border transfer — stored outside India</title>
+                </circle>
+              )}
             </g>
           );
         })}

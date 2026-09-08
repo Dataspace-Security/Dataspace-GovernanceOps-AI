@@ -175,7 +175,7 @@ export function dataStoreRiskInputs(
     const im: RiskRating = s.risk >= 67 ? "high" : s.risk >= 34 ? "med" : "low";
 
     const tags: string[] = [s.name];
-    if (s.crossBorder) tags.push("§16 cross-border");
+    if (s.crossBorder) tags.push("Sec.16 cross-border");
     if (!s.encryptionAtRest) tags.push("no encryption");
     if (s.sensitive) tags.push("sensitive");
     if (s.childrensData) tags.push("children's data");

@@ -18,4 +18,15 @@ test.describe("marketing home", () => {
     expect((await request.get("/robots.txt")).status()).toBe(200);
     expect((await request.get("/sitemap.xml")).status()).toBe(200);
   });
+
+  test("documentation is publicly accessible without authentication", async ({
+    page,
+  }) => {
+    await page.goto("/en/docs");
+    await expect(
+      page.getByRole("heading", { name: "Governance work, made operational." }),
+    ).toBeVisible();
+    await expect(page.getByText("Sign in", { exact: true })).toBeVisible();
+    await expect(page).not.toHaveURL(/login|signup/);
+  });
 });

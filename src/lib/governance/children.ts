@@ -78,12 +78,12 @@ export function childrenReadiness(
 
   const missing: string[] = [];
   if (!consentFlowReady)
-    missing.push("Verifiable parental-consent flow (§9(1))");
-  if (!detrimentAssessed) missing.push("Detriment assessment (§9(2))");
+    missing.push("Verifiable parental-consent flow (Sec.9(1))");
+  if (!detrimentAssessed) missing.push("Detriment assessment (Sec.9(2))");
   if (!trackingRestricted)
-    missing.push("Restrict behavioural tracking of children (§9(3))");
+    missing.push("Restrict behavioural tracking of children (Sec.9(3))");
   if (!targetedAdsRestricted)
-    missing.push("Restrict targeted advertising to children (§9(3))");
+    missing.push("Restrict targeted advertising to children (Sec.9(3))");
 
   return {
     configured: missing.length === 0,

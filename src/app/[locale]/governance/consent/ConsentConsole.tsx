@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { Plus, Copy, Share2, Code2, Check } from "lucide-react";
+import { Plus, Copy, Share2 } from "lucide-react";
 import { Card, Button, Input, StatusChip, Progress } from "@/components/ui";
+import { EmbedCodeSection } from "@/components/governance/EmbedCodeSection";
 import { csrfHeaders } from "@/lib/csrf";
 import type { ConsentOverview, PurposeOverview } from "@/lib/consent/queries";
 
@@ -25,6 +26,9 @@ export function ConsentConsole({
   const [token, setToken] = useState(share.token);
 
   const link = token ? `${baseUrl}/en/consent/${token}` : null;
+  // Embeds point at the chrome-less /embed/consent widget (frameable anywhere),
+  // NOT the full public page which is locked to frame-ancestors 'none'.
+  const embedLink = token ? `${baseUrl}/embed/consent/${token}` : null;
 
   async function createPurpose(e: React.FormEvent) {
     e.preventDefault();
@@ -127,7 +131,7 @@ export function ConsentConsole({
       </Card>
 
       <EmbedCodeSection
-        embedUrl={link}
+        embedUrl={embedLink}
         title="Consent"
         notReadyMessage="Enable the public consent page above to generate your embed code."
       />
@@ -331,75 +335,6 @@ function NoticeEditor({ purpose }: { purpose: PurposeOverview }) {
           Close
         </button>
       </div>
-    </div>
-  );
-}
-
-function EmbedCodeSection({
-  embedUrl,
-  title,
-  notReadyMessage,
-}: {
-  embedUrl: string | null;
-  title: string;
-  notReadyMessage?: string;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  if (!embedUrl) {
-    if (!notReadyMessage) return null;
-    return (
-      <div className="border-border text-muted-foreground mt-3 rounded-md border border-dashed p-3 text-xs">
-        <Code2 className="text-text-tertiary mr-1.5 inline h-3.5 w-3.5" />
-        {notReadyMessage}
-      </div>
-    );
-  }
-
-  const iframeCode = `<iframe
-  src="${embedUrl}"
-  title="${title}"
-  width="100%"
-  height="600"
-  frameborder="0"
-  style="border: 1px solid #e5e7eb; border-radius: 8px;"
-></iframe>`;
-
-  async function copyToClipboard(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      toast.success("Embed code copied to clipboard");
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error("Failed to copy");
-    }
-  }
-
-  return (
-    <div className="border-border rounded-md border p-3">
-      <p className="text-text-secondary mb-2 flex items-center gap-1.5 text-xs font-semibold">
-        <Code2 className="h-3.5 w-3.5" />
-        {title} — embed on your website
-      </p>
-      <pre className="border-border bg-muted/50 max-h-48 overflow-x-auto rounded border p-2 text-[11px] leading-relaxed">
-        {iframeCode}
-      </pre>
-      <button
-        type="button"
-        onClick={() => copyToClipboard(iframeCode)}
-        className="bg-primary text-primary-foreground mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
-      >
-        {copied ? (
-          <>
-            <Check className="h-3.5 w-3.5" /> Copied
-          </>
-        ) : (
-          <>
-            <Copy className="h-3.5 w-3.5" /> Copy embed code
-          </>
-        )}
-      </button>
     </div>
   );
 }

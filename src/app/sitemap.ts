@@ -7,6 +7,7 @@ const BASE = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 const PUBLIC_PATHS = [
   "",
   "/features",
+  "/docs",
   "/pricing",
   "/about",
   "/privacy",

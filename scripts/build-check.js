@@ -114,16 +114,19 @@ function main() {
   try {
     stepTimes = runQualityChecks(mode === "full");
 
-    // CI build job also runs: prisma generate, db:push, next build
+    // CI build job also runs: prisma generate, db:push, db:migrate deploy, next build
     if (mode === "prepush" || mode === "deploy") {
       const prismaGen = runCommand("npx prisma generate", "Prisma generate");
       stepTimes["Prisma"] = prismaGen.time;
 
-      const dbPush = runCommand(
-        "npm run db:push -- --skip-generate",
-        "Prisma db push",
+      // Use migrate deploy only — db push bypasses the migration ledger
+      // and leaves the schema unmanaged, which then breaks migrate deploy
+      // with P3005 on a populated DB.
+      const migrateDeploy = runCommand(
+        "npx prisma migrate deploy",
+        "Prisma migrate deploy (apply pending migrations)",
       );
-      stepTimes["DB Push"] = dbPush.time;
+      stepTimes["Migrate Deploy"] = migrateDeploy.time;
     }
 
     if (mode === "prepush" || mode === "full" || mode === "deploy") {

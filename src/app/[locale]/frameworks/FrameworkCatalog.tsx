@@ -1,15 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import toast from "react-hot-toast";
 import {
   ArrowRight,
   ShieldCheck,
-  Lock,
-  LineChart,
-  Info,
+  LockKeyhole,
+  ChartNoAxesCombined,
   Phone,
+  Layers3,
+  Cog,
+  UsersRound,
+  BarChart3,
   type LucideIcon,
 } from "lucide-react";
 
@@ -18,6 +21,7 @@ import {
   formatPriceInr,
   frameworkWorkspacePath,
 } from "@/lib/framework-catalog";
+import { cn } from "@/lib/utils";
 import { csrfHeaders } from "@/lib/csrf";
 import { triggerCashfreeCheckout } from "@/lib/payments/cashfree-checkout";
 
@@ -34,26 +38,50 @@ type Product = {
   planGranted?: boolean;
 };
 
-/** Per-framework branding: a distinct icon + accent tint for the badge. */
-const META: Record<string, { Icon: LucideIcon; badge: string }> = {
+/** Per-framework visual identity. All values are static class names for Tailwind. */
+const META: Record<
+  string,
+  {
+    Icon: LucideIcon;
+    badge: string;
+    button: string;
+  }
+> = {
   dpdp: {
-    Icon: Lock,
-    badge: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
+    Icon: LockKeyhole,
+    badge:
+      "bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300",
+    button:
+      "bg-gradient-to-r from-violet-600 to-indigo-500 hover:from-violet-700 hover:to-indigo-600",
   },
   sebi_cscrf: {
-    Icon: LineChart,
-    badge: "bg-amber-500/12 text-amber-600 dark:text-amber-400",
+    Icon: ChartNoAxesCombined,
+    badge:
+      "bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300",
+    button:
+      "bg-gradient-to-r from-amber-500 to-orange-400 hover:from-amber-600 hover:to-orange-500",
+  },
+  iso_27001: {
+    Icon: ShieldCheck,
+    badge:
+      "bg-indigo-100 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300",
+    button:
+      "bg-gradient-to-r from-indigo-600 to-violet-500 hover:from-indigo-700 hover:to-violet-600",
   },
 };
-const FALLBACK = { Icon: ShieldCheck, badge: "bg-accent text-primary" };
+const FALLBACK = {
+  Icon: ShieldCheck,
+  badge: "bg-accent text-primary",
+  button: "bg-primary hover:bg-primary-hover",
+};
 
 function IconBadge({ frameworkKey }: { frameworkKey: string }) {
   const { Icon, badge } = META[frameworkKey] ?? FALLBACK;
   return (
     <span
-      className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${badge}`}
+      className={`grid h-14 w-14 shrink-0 place-items-center rounded-xl ${badge}`}
     >
-      <Icon className="h-[18px] w-[18px]" />
+      <Icon className="h-7 w-7" aria-hidden />
     </span>
   );
 }
@@ -75,14 +103,31 @@ export function FrameworkCatalog({
     frameworkKey: string;
     mode: "buy" | "trial";
   } | null>(null);
+  const dialogTitleId = useId();
+  const phoneInputId = useId();
 
   const ownedSet = new Set(entitled);
 
   const isOpen = (p: Product) => ownedSet.has(p.key) || Boolean(p.planGranted);
-  // Owned (open) frameworks first, then the marketplace ones — catalog order within.
-  const rows = [...products].sort(
-    (a, b) => Number(isOpen(b)) - Number(isOpen(a)),
-  );
+  const rows = products;
+  const activeCount = rows.filter(isOpen).length;
+  const controlsLive = rows
+    .filter(isOpen)
+    .reduce((sum, product) => sum + product.controls, 0);
+  const ownedPercent =
+    rows.length > 0 ? Math.round((activeCount / rows.length) * 100) : 0;
+
+  useEffect(() => {
+    if (!showPhoneDialog) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) {
+        setShowPhoneDialog(false);
+        setPendingCheckout(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showPhoneDialog, busy]);
 
   async function checkout(
     frameworkKey: string,
@@ -139,140 +184,184 @@ export function FrameworkCatalog({
   }
 
   return (
-    <div className="mt-6">
-      <div className="rounded-card border-border bg-card overflow-hidden border shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-muted/60 border-border text-text-tertiary border-b text-left text-[11px] tracking-wide uppercase">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Framework</th>
-                <th className="px-4 py-3 text-center font-semibold">
-                  Controls
-                </th>
-                <th className="px-4 py-3 text-center font-semibold">
-                  Readiness
-                </th>
-                <th className="px-4 py-3 font-semibold">Price / yr</th>
-                <th className="px-4 py-3 text-right font-semibold">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-border divide-y">
-              {rows.map((p) => {
-                const entitledHere = ownedSet.has(p.key);
-                const open = isOpen(p);
-                return (
-                  <tr
-                    key={p.key}
-                    className={`transition ${open ? "hover:bg-surface-muted/50" : "bg-surface-muted/40"}`}
-                  >
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center gap-3">
-                        <IconBadge frameworkKey={p.key} />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold">{p.name}</span>
-                            <StatusTag
-                              entitled={entitledHere}
-                              planGranted={Boolean(p.planGranted)}
-                            />
-                          </div>
-                          <p className="text-text-tertiary mt-0.5 max-w-[24rem] truncate text-xs">
-                            {p.whoMustComply.join(" · ")}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="text-muted-foreground px-4 py-3.5 text-center tabular-nums">
-                      {p.controls}
-                    </td>
-                    <td className="text-muted-foreground px-4 py-3.5 text-center whitespace-nowrap">
-                      ~{p.readinessDays} d
-                    </td>
-                    <td className="px-4 py-3.5 whitespace-nowrap">
-                      {entitledHere ? (
-                        <span className="text-success font-medium">Owned</span>
-                      ) : p.planGranted ? (
-                        <span className="text-success font-medium">
-                          Included
-                        </span>
-                      ) : (
-                        <span className="font-semibold">
-                          {formatPriceInr(p.priceInr)}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3.5 text-right">
-                      {open ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() =>
-                            router.push(frameworkWorkspacePath(p.key))
-                          }
-                        >
-                          Open <ArrowRight className="ml-1 h-3.5 w-3.5" />
-                        </Button>
-                      ) : !canBuy ? (
-                        <span className="text-text-tertiary text-xs">
-                          Ask an admin
-                        </span>
-                      ) : (
-                        <div className="flex items-center justify-end gap-2">
-                          {p.trialDays > 0 && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => {
-                                setPendingCheckout({
-                                  frameworkKey: p.key,
-                                  mode: "trial",
-                                });
-                                setShowPhoneDialog(true);
-                              }}
-                              disabled={busy !== null}
-                            >
-                              Trial
-                            </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            onClick={() => {
-                              setPendingCheckout({
-                                frameworkKey: p.key,
-                                mode: "buy",
-                              });
-                              setShowPhoneDialog(true);
-                            }}
-                            disabled={busy !== null}
-                          >
-                            Buy
-                          </Button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+    <div className="mt-7 space-y-5">
+      {/* Portfolio summary */}
+      <section
+        aria-label="Framework portfolio summary"
+        className="border-border bg-card shadow-card grid overflow-hidden rounded-2xl border sm:grid-cols-3"
+      >
+        <SummaryMetric
+          icon={Layers3}
+          value={activeCount}
+          label="Active frameworks"
+          tone="violet"
+        />
+        <SummaryMetric
+          icon={Cog}
+          value={controlsLive}
+          label="Live controls"
+          tone="blue"
+        />
+        <SummaryMetric
+          icon={ShieldCheck}
+          value={`${ownedPercent}%`}
+          label="Owned by your organisation"
+          tone="green"
+        />
+      </section>
 
-      <p className="text-text-tertiary mt-3 flex items-center gap-1.5 text-xs">
-        <Info className="h-3.5 w-3.5 shrink-0" />
-        Owned frameworks open their workspace; available ones can be bought or
-        trialed by an admin.
-      </p>
+      {/* Framework workspace cards */}
+      <section
+        aria-label="Framework workspaces"
+        className="grid gap-5 md:grid-cols-2 xl:grid-cols-3"
+      >
+        {rows.map((p) => {
+          const open = isOpen(p);
+          const meta = META[p.key] ?? FALLBACK;
+          return (
+            <article
+              key={p.key}
+              className="border-border bg-card shadow-card hover:shadow-lift flex min-h-[330px] flex-col rounded-2xl border p-5 transition duration-200 sm:p-6"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <IconBadge frameworkKey={p.key} />
+                <StatusTag active={open} />
+              </div>
+
+              <div className="mt-5">
+                <h2 className="text-xl font-extrabold tracking-tight">
+                  {p.name}
+                </h2>
+                <p className="text-muted-foreground mt-2 line-clamp-3 min-h-[3.75rem] text-sm leading-5">
+                  {p.whoMustComply.join(" · ")}
+                </p>
+              </div>
+
+              <dl className="border-border mt-4 grid grid-cols-3 border-y py-4">
+                <FrameworkMetric value={String(p.controls)} label="Controls" />
+                <FrameworkMetric
+                  value={`~${p.readinessDays} days`}
+                  label="Readiness"
+                  bordered
+                />
+                <FrameworkMetric
+                  value={open ? "Owned" : formatPriceInr(p.priceInr)}
+                  label="Status"
+                  success={open}
+                  bordered
+                />
+              </dl>
+
+              <div className="mt-auto pt-5">
+                {open ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.push(frameworkWorkspacePath(p.key))
+                    }
+                    className={cn(
+                      "text-white focus-visible:outline-ring flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold shadow-sm transition focus-visible:outline-2 focus-visible:outline-offset-2",
+                      meta.button,
+                    )}
+                    aria-label={`Open ${p.name} workspace`}
+                  >
+                    Open workspace
+                    <ArrowRight className="h-4 w-4" aria-hidden />
+                  </button>
+                ) : !canBuy ? (
+                  <div className="border-border text-muted-foreground flex h-11 items-center justify-center rounded-lg border text-sm">
+                    Ask an administrator to add
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    {p.trialDays > 0 && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setPendingCheckout({
+                            frameworkKey: p.key,
+                            mode: "trial",
+                          });
+                          setShowPhoneDialog(true);
+                        }}
+                        disabled={busy !== null}
+                      >
+                        Start trial
+                      </Button>
+                    )}
+                    <Button
+                      className={p.trialDays <= 0 ? "col-span-2" : undefined}
+                      onClick={() => {
+                        setPendingCheckout({
+                          frameworkKey: p.key,
+                          mode: "buy",
+                        });
+                        setShowPhoneDialog(true);
+                      }}
+                      disabled={busy !== null}
+                    >
+                      Add framework
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </section>
+
+      {/* Why it matters */}
+      <section className="border-border bg-card shadow-card grid overflow-hidden rounded-2xl border lg:grid-cols-[1.15fr_1fr_1fr_1fr]">
+        <div className="px-5 py-6 sm:px-6">
+          <p className="text-primary text-[11px] font-bold tracking-wider uppercase">
+            Why it matters
+          </p>
+          <h2 className="mt-2 max-w-xs text-xl font-extrabold leading-tight tracking-tight">
+            Build a stronger,
+            <br />
+            more compliant organisation.
+          </h2>
+        </div>
+        <Benefit
+          icon={ShieldCheck}
+          title="Reduce risk"
+          description="Identify and address compliance gaps early."
+        />
+        <Benefit
+          icon={UsersRound}
+          title="Build trust"
+          description="Show your commitment to security and privacy."
+        />
+        <Benefit
+          icon={BarChart3}
+          title="Drive growth"
+          description="Turn compliance into a competitive advantage."
+        />
+      </section>
 
       {showPhoneDialog && (
-        <div className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm duration-200">
+        <div
+          className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm duration-200"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={dialogTitleId}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !busy) {
+              setShowPhoneDialog(false);
+              setPendingCheckout(null);
+            }
+          }}
+        >
           <div className="bg-card border-border w-full max-w-md space-y-4 rounded-xl border p-6 shadow-2xl">
             <div className="flex items-start gap-3">
               <div className="bg-primary/10 text-primary shrink-0 rounded-lg p-2.5">
-                <Phone className="h-5 w-5" />
+                <Phone className="h-5 w-5" aria-hidden />
               </div>
               <div className="space-y-1">
-                <h3 className="text-foreground text-base font-bold">
+                <h3
+                  id={dialogTitleId}
+                  className="text-foreground text-base font-bold"
+                >
                   Phone Number Required
                 </h3>
                 <p className="text-muted-foreground text-xs leading-relaxed">
@@ -283,10 +372,14 @@ export function FrameworkCatalog({
             </div>
 
             <div className="space-y-2 pt-2">
-              <label className="text-foreground text-xs font-semibold">
+              <label
+                htmlFor={phoneInputId}
+                className="text-foreground text-xs font-semibold"
+              >
                 Mobile Phone Number
               </label>
               <input
+                id={phoneInputId}
                 type="tel"
                 placeholder="+91 98765 43210"
                 value={phoneInput}
@@ -346,29 +439,110 @@ export function FrameworkCatalog({
   );
 }
 
-function StatusTag({
-  entitled,
-  planGranted,
+function FrameworkMetric({
+  value,
+  label,
+  success = false,
+  bordered = false,
 }: {
-  entitled: boolean;
-  planGranted: boolean;
+  value: string;
+  label: string;
+  success?: boolean;
+  bordered?: boolean;
 }) {
-  if (entitled)
-    return (
-      <span className="bg-success-bg text-success inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium">
-        <span className="bg-success h-1.5 w-1.5 rounded-full" />
-        Active
-      </span>
-    );
-  if (planGranted)
-    return (
-      <span className="bg-surface-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10.5px] font-medium">
-        In plan
-      </span>
-    );
   return (
-    <span className="border-border text-muted-foreground rounded-full border px-2 py-0.5 text-[10.5px] font-medium">
+    <div
+      className={cn(
+        "min-w-0 px-2 first:pl-0 last:pr-0",
+        bordered && "border-border border-l pl-4",
+      )}
+    >
+      <dt
+        className={cn(
+          "truncate text-sm font-bold tabular-nums",
+          success && "text-success",
+        )}
+        title={value}
+      >
+        {value}
+      </dt>
+      <dd className="text-text-tertiary mt-0.5 text-[11px]">{label}</dd>
+    </div>
+  );
+}
+
+function StatusTag({ active }: { active: boolean }) {
+  return active ? (
+    <span className="bg-success-bg text-success inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold">
+      <span className="bg-success h-1.5 w-1.5 rounded-full" aria-hidden />
+      Active
+    </span>
+  ) : (
+    <span className="border-border text-muted-foreground rounded-full border px-2.5 py-1 text-[11px] font-semibold">
       Available
     </span>
+  );
+}
+
+const SUMMARY_TONE = {
+  violet:
+    "bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300",
+  blue: "bg-blue-100 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300",
+  green:
+    "bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300",
+} as const;
+
+function SummaryMetric({
+  icon: Icon,
+  value,
+  label,
+  tone,
+}: {
+  icon: LucideIcon;
+  value: string | number;
+  label: string;
+  tone: keyof typeof SUMMARY_TONE;
+}) {
+  return (
+    <div className="border-border flex min-h-24 items-center gap-4 border-b px-5 py-4 last:border-b-0 sm:border-r sm:border-b-0 sm:last:border-r-0 sm:px-6">
+      <span
+        className={cn(
+          "grid h-12 w-12 shrink-0 place-items-center rounded-xl",
+          SUMMARY_TONE[tone],
+        )}
+      >
+        <Icon className="h-6 w-6" aria-hidden />
+      </span>
+      <div>
+        <p className="text-2xl font-extrabold tracking-tight tabular-nums">
+          {value}
+        </p>
+        <p className="text-muted-foreground mt-0.5 text-xs">{label}</p>
+      </div>
+    </div>
+  );
+}
+
+function Benefit({
+  icon: Icon,
+  title,
+  description,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="border-border flex gap-3 border-t px-5 py-6 lg:border-t-0 lg:border-l lg:px-6">
+      <span className="bg-primary/8 text-primary grid h-10 w-10 shrink-0 place-items-center rounded-full">
+        <Icon className="h-5 w-5" aria-hidden />
+      </span>
+      <div>
+        <h3 className="text-sm font-bold">{title}</h3>
+        <p className="text-muted-foreground mt-1 text-xs leading-5">
+          {description}
+        </p>
+      </div>
+    </div>
   );
 }

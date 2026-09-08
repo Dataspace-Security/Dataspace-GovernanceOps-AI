@@ -1,66 +1,61 @@
-# Razorpay Go-Live Runbook
+# Cashfree Go-Live Runbook
 
-How to take **Dataspace GovernanceOps AI** billing from test mode to production.
-The admin **Payments** page (`/admin/payments`, Super Admin) shows the current
-mode badge (LIVE / TEST / DISABLED) and a live go-live checklist derived from
-`goLiveChecklist()` in `src/lib/razorpay.ts`.
+How to take **Dataspace GovernanceOps AI** billing from dev mode to production
+with Cashfree. The billing UI uses `src/lib/payments/cashfree-checkout.ts` and
+the server creates Cashfree-backed subscription orders in
+`src/app/api/billing/subscribe/route.ts`.
 
 ## 1. Environment
 
-Set these in the production environment (never commit real secrets — `.env*` is
-git-ignored):
+Set these in production (never commit real secrets — `.env*` is git-ignored):
 
 | Var | Value |
 | --- | --- |
-| `RAZORPAY_KEY_ID` | `rzp_live_…` (Dashboard → Settings → API Keys) |
-| `RAZORPAY_KEY_SECRET` | paired live secret |
-| `RAZORPAY_WEBHOOK_SECRET` | Dashboard → Settings → Webhooks → secret |
-| `NEXT_PUBLIC_RAZORPAY_KEY_ID` | same as `RAZORPAY_KEY_ID` (used client-side by checkout) |
+| `CASHFREE_APP_ID` | Cashfree App ID / client id |
+| `CASHFREE_SECRET_KEY` | Cashfree secret key |
+| `NEXT_PUBLIC_APP_URL` | Public app origin, used for return/webhook URLs |
+| `CASHFREE_BASE_URL` | Optional override, e.g. sandbox endpoint |
+| `CASHFREE_WEBHOOK_URL` | Optional explicit webhook URL override |
+| `CASHFREE_SUBSCRIPTION_API_VERSION` | Optional subscription API version, defaults to `2025-01-01` |
+| `CASHFREE_AUTHORIZATION_AMOUNT` | Optional mandate authorization amount in INR, defaults to `1` |
+| `PAYMENT_PROVIDER` | `cashfree` |
 
-`razorpayMode()` reports **live** only when the key id starts with `rzp_live_`.
-With no keys, payments are **disabled** and the app falls back to the dev
-`activateSubscription()` path.
+With no Cashfree keys, the app falls back to the dev `activateSubscription()`
+path and activates plans immediately without taking payment.
 
 ## 2. Webhooks
 
-Configure **two** webhook endpoints in the Razorpay dashboard, both using
-`RAZORPAY_WEBHOOK_SECRET`:
+Configure Cashfree to call:
 
-| Endpoint | Events |
+| Endpoint | Purpose |
 | --- | --- |
-| `https://<host>/api/payments/webhook` | `payment.captured`, `order.paid` (course orders → `fulfillOrder`) |
-| `https://<host>/api/billing/webhook` | `subscription.activated`, `subscription.charged`, `subscription.authenticated`, `subscription.pending`, `subscription.halted`, `subscription.cancelled`, `subscription.completed` |
+| `https://<host>/api/payments/webhook/cashfree` | Signature-verified Cashfree order and native subscription lifecycle webhook |
 
-Both handlers verify the `x-razorpay-signature` HMAC (`verifyWebhookSignature`)
-and **reject** unsigned/invalid events with 400. They are **idempotent**: the
-billing handler only writes when the mapped status actually changes, so retries
-and duplicate deliveries are safe.
+The handler verifies the Cashfree HMAC signature and rejects unsigned or
+invalid payloads with `400`. It is idempotent, so retries and duplicate
+deliveries are safe.
 
 ## 3. Subscription lifecycle → plan gating
 
-Event → status mapping lives in `src/lib/billing-status.ts`
-(`statusFromEvent`). Plan entitlement is derived in `getOrgPlan()` via
-`grantsPaidPlan(status)`:
+Plan entitlement is derived in `getOrgPlan()` via `grantsPaidPlan(status)`:
 
-- `active` / `trialing` → the paid plan's features are granted.
-- `past_due` / `canceled` (halted, cancelled, completed) → the org **automatically
-  re-gates to Free** on the next request — no manual intervention. `hasPlanFeature`
-  then blocks AI / governance / approvals / monitoring / board etc. as configured
-  in `FEATURE_MIN_PLAN`.
+- `active` / `trialing` → paid plan features are granted.
+- `past_due` / `canceled` → the org re-gates to Free on the next request.
 
 This logic is unit-tested in `src/lib/billing-status.test.ts`.
 
 ## 4. Pre-launch checklist
 
-- [ ] Live keys + webhook secret set; `/admin/payments` shows **LIVE** with an empty checklist.
-- [ ] Both webhook endpoints registered and a Razorpay **test event** delivers 200.
-- [ ] A real ₹1 transaction captures, fulfils, and produces an invoice; then refund it.
-- [ ] Cancel a subscription in the dashboard → confirm the org loses paid features on next load.
+- [ ] Cashfree keys set; `/admin/payments` shows payment provider as enabled.
+- [ ] `NEXT_PUBLIC_APP_URL` points to the public production origin.
+- [ ] Cashfree webhook registered and a test event delivers `200`.
+- [ ] A live subscription authorization activates the org after server-side status confirmation.
+- [ ] A recurring payment webhook creates one invoice per Cashfree payment.
+- [ ] Cancel / resume calls Cashfree manage-subscription and updates the access gate correctly.
 - [ ] CI green (unit + Playwright e2e) on the release commit.
-- [ ] PCI: card data never touches our servers (Razorpay-hosted checkout only).
 
 ## 5. Rollback (billing)
 
-Revert `RAZORPAY_KEY_ID`/secret to `rzp_test_…` (or unset) to immediately stop
-accepting live payments; existing subscriptions keep their last-known status until
-the next webhook.
+Unset `CASHFREE_APP_ID` / `CASHFREE_SECRET_KEY` to stop accepting live
+payments. Existing subscriptions keep their last-known status until the next
+webhook or billing refresh.

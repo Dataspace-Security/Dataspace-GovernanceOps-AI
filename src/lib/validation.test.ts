@@ -19,6 +19,7 @@ describe("signupSchema (organisation-only)", () => {
   const valid = {
     name: "Ravi",
     orgName: "Acme",
+    phone: "+919876543210",
     email: "ravi@acme.com",
     password: "longenough",
     consent: true,
