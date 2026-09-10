@@ -18,6 +18,7 @@ const PLAN_ORDER = ["starter", "professional", "enterprise"] as const;
 
 export default async function BillingPage() {
   const user = await requireRoleOrNull("ADMIN");
+  const now = Date.now(); // eslint-disable-line react-hooks/purity -- Server Component, safe
   if (!user) {
     return (
       <Section>
@@ -98,7 +99,7 @@ export default async function BillingPage() {
       if (
         staleTrial?.status === "trialing" &&
         staleTrial.trialEndsAt &&
-        staleTrial.trialEndsAt.getTime() <= Date.now()
+        staleTrial.trialEndsAt.getTime() <= now
       ) {
         await finalizeExpiredTrial(orgId);
         await writeAudit(
