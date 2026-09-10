@@ -414,7 +414,7 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
               <col className="w-[13%]" />
               <col className="w-20" />
             </colgroup>
-            <thead className="text-muted-foreground bg-surface-muted text-left text-[11px] tracking-wide uppercase [&_th:not(:last-child)]:border-r [&_th:not(:last-child)]:border-border/70">
+            <thead className="text-muted-foreground bg-surface-muted [&_th:not(:last-child)]:border-border/70 text-left text-[11px] tracking-wide uppercase [&_th:not(:last-child)]:border-r">
               <tr className="border-border border-b">
                 <th scope="col" className="px-4 py-3 font-semibold">
                   Categories
@@ -436,7 +436,7 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
                 </th>
               </tr>
             </thead>
-            <tbody className="[&_td:not(:last-child)]:border-r [&_td:not(:last-child)]:border-border/60">
+            <tbody className="[&_td:not(:last-child)]:border-border/60 [&_td:not(:last-child)]:border-r">
               {rows.map((r) => (
                 <tr
                   key={r.id}

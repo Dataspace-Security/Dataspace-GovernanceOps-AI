@@ -256,11 +256,9 @@ export function FrameworkCatalog({
                 {open ? (
                   <button
                     type="button"
-                    onClick={() =>
-                      router.push(frameworkWorkspacePath(p.key))
-                    }
+                    onClick={() => router.push(frameworkWorkspacePath(p.key))}
                     className={cn(
-                      "text-white focus-visible:outline-ring flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold shadow-sm transition focus-visible:outline-2 focus-visible:outline-offset-2",
+                      "focus-visible:outline-ring flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold text-white shadow-sm transition focus-visible:outline-2 focus-visible:outline-offset-2",
                       meta.button,
                     )}
                     aria-label={`Open ${p.name} workspace`}
@@ -316,7 +314,7 @@ export function FrameworkCatalog({
           <p className="text-primary text-[11px] font-bold tracking-wider uppercase">
             Why it matters
           </p>
-          <h2 className="mt-2 max-w-xs text-xl font-extrabold leading-tight tracking-tight">
+          <h2 className="mt-2 max-w-xs text-xl leading-tight font-extrabold tracking-tight">
             Build a stronger,
             <br />
             more compliant organisation.
@@ -504,7 +502,7 @@ function SummaryMetric({
   tone: keyof typeof SUMMARY_TONE;
 }) {
   return (
-    <div className="border-border flex min-h-24 items-center gap-4 border-b px-5 py-4 last:border-b-0 sm:border-r sm:border-b-0 sm:last:border-r-0 sm:px-6">
+    <div className="border-border flex min-h-24 items-center gap-4 border-b px-5 py-4 last:border-b-0 sm:border-r sm:border-b-0 sm:px-6 sm:last:border-r-0">
       <span
         className={cn(
           "grid h-12 w-12 shrink-0 place-items-center rounded-xl",

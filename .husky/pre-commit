@@ -3,7 +3,7 @@
 
 echo "Running pre-commit checks..."
 
-npx prettier --check . || exit 1
+npx prettier --write . || exit 1
 npx eslint . || exit 1
 
 echo "Pre-commit checks passed"

@@ -623,9 +623,7 @@ export function BillingPortal({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {current.pendingPlanName && (
-                <Badge variant="neutral">
-                  Next: {current.pendingPlanName}
-                </Badge>
+                <Badge variant="neutral">Next: {current.pendingPlanName}</Badge>
               )}
               <Badge
                 variant={
