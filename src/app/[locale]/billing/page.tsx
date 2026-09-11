@@ -78,6 +78,8 @@ export default async function BillingPage() {
     features: Record<string, unknown>;
     pendingPlanKey: string | null;
     pendingPlanName: string | null;
+    provider: string | null;
+    cashfreeAutopay: boolean;
   } | null = null;
 
   if (orgId) {
@@ -98,7 +100,7 @@ export default async function BillingPage() {
       if (
         staleTrial?.status === "trialing" &&
         staleTrial.trialEndsAt &&
-        staleTrial.trialEndsAt.getTime() <= Date.now()
+        staleTrial.trialEndsAt.getTime() <= new Date().getTime()
       ) {
         await finalizeExpiredTrial(orgId);
         await writeAudit(
@@ -118,7 +120,12 @@ export default async function BillingPage() {
       const plan = await getOrgPlan(orgId);
       const rawSub = await prisma.subscription.findUnique({
         where: { orgId },
-        select: { pendingPlanKey: true as const },
+        select: {
+          pendingPlanKey: true as const,
+          provider: true,
+          cashfreeSubscriptionId: true,
+          cashfreeCfSubscriptionId: true,
+        },
       });
       const pendingPlanKey = rawSub?.pendingPlanKey ?? null;
       current = {
@@ -136,6 +143,11 @@ export default async function BillingPage() {
         pendingPlanName: pendingPlanKey
           ? (planKeyToName[pendingPlanKey] ?? null)
           : null,
+        provider: rawSub?.provider ?? (plan.status === "free" ? null : "cashfree"),
+        cashfreeAutopay: Boolean(
+          rawSub?.cashfreeSubscriptionId || rawSub?.cashfreeCfSubscriptionId,
+        ),
+        cashfreeSubscriptionId: rawSub?.cashfreeSubscriptionId ?? null,
       };
     } catch {
       // No subscription yet

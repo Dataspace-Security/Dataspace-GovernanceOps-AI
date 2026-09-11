@@ -67,12 +67,25 @@ export async function POST(req: Request) {
     return NextResponse.json({
       ok: false,
       pending: true,
+      awaitingBankApproval: remote.status === "BANK_APPROVAL_PENDING",
       subscriptionStatus: remote.status,
       authorizationStatus: remote.authorizationStatus,
+      nextScheduleDate: remote.nextScheduleDate,
     });
   }
 
   const targetPlanKey = sub.pendingPlanKey ?? sub.planKey;
+  // Don't activate free/empty targets.
+  if (!targetPlanKey || targetPlanKey === "free") {
+    return NextResponse.json({
+      ok: false,
+      pending: true,
+      subscriptionStatus: remote.status,
+      authorizationStatus: remote.authorizationStatus,
+      error: "No pending paid plan to activate",
+    });
+  }
+
   const activated = await activateSubscription(
     user.orgId,
     targetPlanKey,
@@ -89,5 +102,7 @@ export async function POST(req: Request) {
     ok: true,
     status: activated.status,
     planKey: activated.planKey,
+    deferred: activated.status === "trialing",
+    startsAt: activated.trialEndsAt?.toISOString() ?? null,
   });
 }

@@ -35,9 +35,54 @@ function headers() {
   };
 }
 
-function firstChargeTime() {
-  const date = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  return date.toISOString();
+function subscriptionReturnUrl() {
+  const explicit = process.env.CASHFREE_RETURN_URL?.trim();
+  if (explicit) {
+    if (!/^https:\/\//i.test(explicit)) {
+      throw new Error(
+        "CASHFREE_RETURN_URL must be an https:// URL (Cashfree rejects http return URLs).",
+      );
+    }
+    return explicit.replace(/\/+$/, "");
+  }
+
+  const base = (
+    process.env.CASHFREE_RETURN_BASE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    ""
+  ).replace(/\/+$/, "");
+
+  const url = `${base || "http://localhost:3000"}/api/billing/cashfree-return`;
+  if (!/^https:\/\//i.test(url)) {
+    throw new Error(
+      "Cashfree Autopay requires an HTTPS return URL. For local testing, start an HTTPS tunnel (ngrok/cloudflared) to port 3000 and set CASHFREE_RETURN_BASE_URL=https://your-tunnel-host (or NEXT_PUBLIC_APP_URL).",
+    );
+  }
+  return url;
+}
+
+/** Cashfree needs a future first-charge timestamp for e-mandate / UPI autopay. */
+function firstChargeTime(preferred?: Date | null) {
+  const minDelayMs = 2 * 60 * 1000;
+  const fallbackMs = 24 * 60 * 60 * 1000;
+  const preferredMs = preferred ? preferred.getTime() : NaN;
+  const earliest = Date.now() + minDelayMs;
+  const when = Number.isFinite(preferredMs)
+    ? Math.max(preferredMs, earliest)
+    : Date.now() + fallbackMs;
+  return new Date(when).toISOString();
+}
+
+/**
+ * Cashfree plan_name rejects parentheses and most punctuation.
+ * Keep letters, numbers, spaces, underscore, hyphen, and dot only (max 40).
+ */
+function sanitizePlanName(name: string, billingCycle: "monthly" | "annual") {
+  const raw = `${name} ${billingCycle}`
+    .replace(/[^a-zA-Z0-9 ._-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return (raw || `Plan ${billingCycle}`).slice(0, 40);
 }
 
 export async function createCashfreeSubscription(input: {
@@ -45,8 +90,11 @@ export async function createCashfreeSubscription(input: {
   planKey: string;
   planName: string;
   billingCycle: "monthly" | "annual";
+  /** Full recurring cycle amount in paise — never a one-off prorated figure. */
   amountPaise: number;
   customer: { name?: string; email?: string; phone?: string };
+  /** When the first autopay debit should run (e.g. trial end). */
+  firstChargeAt?: Date | null;
 }) {
   const phone = normalizeCustomerPhone(input.customer.phone);
   if (!phone)
@@ -64,7 +112,7 @@ export async function createCashfreeSubscription(input: {
   // Cashfree posts the authorization result to the return URL. Terminate at a
   // server route that converts that form post into the billing page query
   // consumed by the client-side reconciliation flow.
-  const returnUrl = `${(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "")}/api/billing/cashfree-return`;
+  const returnUrl = subscriptionReturnUrl();
   const payload = {
     subscription_id: merchantId,
     customer_details: {
@@ -73,7 +121,8 @@ export async function createCashfreeSubscription(input: {
       customer_phone: phone,
     },
     plan_details: {
-      plan_name: `${input.planName} (${input.billingCycle})`,
+      plan_name: sanitizePlanName(input.planName, input.billingCycle),
+      // PERIODIC + unlimited cycles = Cashfree Autopay renewals.
       plan_type: "PERIODIC",
       plan_amount: amount,
       plan_max_amount: amount,
@@ -81,13 +130,14 @@ export async function createCashfreeSubscription(input: {
       plan_intervals: 1,
       plan_currency: "INR",
       plan_interval_type: intervalType,
-      plan_note: `GovernanceOps ${input.planKey} ${input.billingCycle} plan`,
+      plan_note: `GovernanceOps ${input.planKey} ${input.billingCycle} autopay`,
     },
     authorization_details: {
       authorization_amount: Number(
         process.env.CASHFREE_AUTHORIZATION_AMOUNT ?? "1",
       ),
       authorization_amount_refund: true,
+      // UPI Autopay, cards, and eNACH/pNACH for recurring debit mandates.
       payment_methods: ["upi", "card", "enach", "pnach"],
     },
     subscription_meta: {
@@ -98,11 +148,12 @@ export async function createCashfreeSubscription(input: {
     subscription_expiry_time: new Date(
       Date.now() + 10 * 365 * 24 * 60 * 60 * 1000,
     ).toISOString(),
-    subscription_first_charge_time: firstChargeTime(),
+    subscription_first_charge_time: firstChargeTime(input.firstChargeAt),
     subscription_tags: {
       org_id: input.orgId,
       plan_key: input.planKey,
       billing_cycle: input.billingCycle,
+      autopay: "true",
     },
   };
 

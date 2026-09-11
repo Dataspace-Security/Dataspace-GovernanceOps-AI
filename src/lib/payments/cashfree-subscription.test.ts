@@ -7,7 +7,7 @@ describe("Cashfree native subscriptions", () => {
   it("creates a periodic subscription with a server return endpoint", async () => {
     vi.stubEnv("CASHFREE_APP_ID", APP_ID);
     vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
-    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com");
     vi.resetModules();
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -41,10 +41,19 @@ describe("Cashfree native subscriptions", () => {
     expect(url).toBe("https://sandbox.cashfree.com/pg/subscriptions");
     expect(options.headers["x-api-version"]).toBe("2025-01-01");
     expect(options.headers["x-idempotency-key"]).toBeTruthy();
+    expect(body.plan_details.plan_name).toBe("Starter monthly");
+    expect(body.plan_details.plan_type).toBe("PERIODIC");
     expect(body.plan_details.plan_amount).toBe(40);
     expect(body.plan_details.plan_interval_type).toBe("MONTH");
+    expect(body.authorization_details.payment_methods).toEqual([
+      "upi",
+      "card",
+      "enach",
+      "pnach",
+    ]);
+    expect(body.subscription_tags.autopay).toBe("true");
     expect(body.subscription_meta.return_url).toBe(
-      "http://localhost:3000/api/billing/cashfree-return",
+      "https://app.example.com/api/billing/cashfree-return",
     );
     expect(result).toEqual({
       subscriptionId: "sub_starter_org_123",
@@ -52,6 +61,37 @@ describe("Cashfree native subscriptions", () => {
       sessionId: "subs_session_123",
       status: "INITIALIZED",
     });
+
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("rejects http return URLs required by Cashfree Autopay", async () => {
+    vi.stubEnv("CASHFREE_APP_ID", APP_ID);
+    vi.stubEnv("CASHFREE_SECRET_KEY", SECRET_KEY);
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
+    vi.stubEnv("CASHFREE_RETURN_BASE_URL", "");
+    vi.stubEnv("CASHFREE_RETURN_URL", "");
+    vi.resetModules();
+    const mockFetch = vi.fn();
+    vi.stubGlobal("fetch", mockFetch);
+    const { createCashfreeSubscription } =
+      await import("./cashfree-subscription");
+
+    await expect(
+      createCashfreeSubscription({
+        orgId: "org_12345678",
+        planKey: "starter",
+        planName: "Starter",
+        billingCycle: "monthly",
+        amountPaise: 4000,
+        customer: {
+          email: "billing@acme.test",
+          phone: "+919876543210",
+        },
+      }),
+    ).rejects.toThrow(/HTTPS return URL/i);
+    expect(mockFetch).not.toHaveBeenCalled();
 
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
