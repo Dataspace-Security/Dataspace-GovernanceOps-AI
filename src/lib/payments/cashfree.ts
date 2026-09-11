@@ -18,10 +18,11 @@ import type {
   CreateOrderResult,
 } from "./types";
 import { normalizeCustomerPhone } from "./customer-phone";
+import { resolveCashfreeApiBaseUrl } from "./cashfree-mode";
 
 const appId = process.env.CASHFREE_APP_ID;
 const secretKey = process.env.CASHFREE_SECRET_KEY;
-const CASHFREE_BASE = resolveCashfreeBaseUrl();
+const CASHFREE_BASE = resolveCashfreeApiBaseUrl();
 const DEFAULT_WEBHOOK_URL =
   "http://localhost:3000/api/payments/webhook/cashfree";
 
@@ -262,22 +263,6 @@ function timingSafeEqual(a: string, b: string): boolean {
 function nonEmptyEnv(key: string): string | undefined {
   const value = process.env[key];
   return value && value.trim() ? value.trim() : undefined;
-}
-
-function resolveCashfreeBaseUrl(): string {
-  const explicit = nonEmptyEnv("CASHFREE_BASE_URL");
-  if (explicit) {
-    const normalized = explicit.replace(/\/+$/, "");
-    return normalized.endsWith("/pg") ? normalized.slice(0, -3) : normalized;
-  }
-
-  const isSandbox =
-    appId?.startsWith("TEST") ||
-    secretKey?.startsWith("cfsk_ma_test_") ||
-    secretKey?.startsWith("cfsk_test_");
-  return isSandbox
-    ? "https://sandbox.cashfree.com"
-    : "https://api.cashfree.com";
 }
 
 function resolveCashfreeWebhookUrl(): string {

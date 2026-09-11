@@ -61,6 +61,9 @@ type CurrentVM = {
   features: PlanFeatures;
   pendingPlanKey?: string | null;
   pendingPlanName?: string | null;
+  provider?: string | null;
+  cashfreeAutopay?: boolean;
+  cashfreeSubscriptionId?: string | null;
 };
 
 type TrialInfoVM = {
@@ -165,6 +168,10 @@ export function BillingPortal({
         ) {
           let activated = false;
           let deferredStart: string | null = null;
+          let lastPending: {
+            awaitingBankApproval?: boolean;
+            subscriptionStatus?: string;
+          } | null = null;
           for (let attempt = 0; attempt < 5; attempt += 1) {
             if (cancelled) return;
             const res = await fetch("/api/billing/confirm-subscription", {
@@ -185,6 +192,7 @@ export function BillingPortal({
               break;
             }
             if (res.ok && data.pending) {
+              lastPending = data;
               await new Promise((r) => setTimeout(r, 1200));
               continue;
             }
@@ -204,6 +212,11 @@ export function BillingPortal({
             } else {
               toast.success("Payment successful — plan purchased.");
             }
+          } else if (lastPending?.awaitingBankApproval) {
+            toast(
+              "Autopay mandate submitted. Waiting for bank approval — plan activates automatically once Cashfree confirms.",
+              { icon: "⏳", duration: 6000 },
+            );
           } else {
             toast.error(
               "Payment received but plan activation is still pending. Refresh in a moment.",
@@ -229,6 +242,53 @@ export function BillingPortal({
       cancelled = true;
     };
   }, [searchParams, router]);
+
+  // If a Cashfree Autopay mandate is pending bank approval, keep checking until
+  // Cashfree reports ACTIVE and then activate the pending plan.
+  useEffect(() => {
+    const subscriptionId = current?.cashfreeSubscriptionId;
+    const pendingPaid =
+      !!current?.pendingPlanKey && current.pendingPlanKey !== "free";
+    if (!subscriptionId || !pendingPaid || current.key !== "free") return;
+
+    let cancelled = false;
+    let tries = 0;
+    const tick = async () => {
+      if (cancelled || tries >= 20) return;
+      tries += 1;
+      try {
+        const res = await fetch("/api/billing/confirm-subscription", {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "content-type": "application/json",
+            ...csrfHeaders(),
+          },
+          body: JSON.stringify({ subscriptionId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (res.ok && data.ok) {
+          toast.success("Autopay approved — plan activated.");
+          router.refresh();
+          return;
+        }
+      } catch {
+        // ignore transient errors while polling
+      }
+      if (!cancelled) window.setTimeout(tick, 8000);
+    };
+    const timer = window.setTimeout(tick, 2500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    current?.cashfreeSubscriptionId,
+    current?.pendingPlanKey,
+    current?.key,
+    router,
+  ]);
 
   async function choose(planKey: string, providedPhone?: string) {
     setBusy(planKey);
@@ -571,13 +631,6 @@ export function BillingPortal({
     );
   }
 
-  function renderConsultantCard() {
-    // Kept as a no-op so internal callers that referenced it don't break;
-    // the dedicated Consultant / Partner plan was removed — Enterprise
-    // is now the single custom / contact-sales plan.
-    return null;
-  }
-
   return (
     <div className="space-y-8">
       {/* Header */}
@@ -585,7 +638,8 @@ export function BillingPortal({
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight">Billing</h1>
           <p className="text-muted-foreground mt-2">
-            Manage your subscription, plan and seats.
+            Manage your subscription, plan and seats. Paid plans use Cashfree
+            Autopay for automatic renewals.
           </p>
         </div>
       </div>
@@ -626,6 +680,9 @@ export function BillingPortal({
                 <Badge variant="neutral">
                   Next: {current.pendingPlanName}
                 </Badge>
+              )}
+              {current.cashfreeAutopay && current.key !== "free" && (
+                <Badge variant="success">Cashfree Autopay On</Badge>
               )}
               <Badge
                 variant={
@@ -745,6 +802,58 @@ export function BillingPortal({
           </p>
         </div>
       )}
+
+      {!isOnTrial &&
+        current?.pendingPlanKey &&
+        current.pendingPlanKey !== "free" &&
+        current.key === "free" &&
+        current.cashfreeSubscriptionId && (
+          <div className="rounded-card border-amber-500/30 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950/20 dark:text-amber-100">
+            <strong>Autopay mandate pending bank approval</strong>
+            <p className="mt-0.5 opacity-90">
+              Cashfree has your {current.pendingPlanName ?? "paid"} mandate, but
+              the bank has not approved it yet. This page will activate the plan
+              automatically once Cashfree status becomes ACTIVE.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-3"
+              disabled={busy === "confirm-autopay"}
+              onClick={async () => {
+                setBusy("confirm-autopay");
+                try {
+                  const res = await fetch("/api/billing/confirm-subscription", {
+                    method: "POST",
+                    credentials: "include",
+                    headers: {
+                      "content-type": "application/json",
+                      ...csrfHeaders(),
+                    },
+                    body: JSON.stringify({
+                      subscriptionId: current.cashfreeSubscriptionId,
+                    }),
+                  });
+                  const data = await res.json().catch(() => ({}));
+                  if (res.ok && data.ok) {
+                    toast.success("Plan activated.");
+                    router.refresh();
+                  } else if (data.awaitingBankApproval) {
+                    toast("Still waiting for bank approval.", { icon: "⏳" });
+                  } else {
+                    toast.error(data.error ?? "Still pending — try again soon.");
+                  }
+                } catch {
+                  toast.error("Could not check Autopay status.");
+                } finally {
+                  setBusy(null);
+                }
+              }}
+            >
+              {busy === "confirm-autopay" ? "Checking…" : "Check Autopay status"}
+            </Button>
+          </div>
+        )}
 
       {trialInfo?.expired && (
         <div className="rounded-card border-destructive/30 bg-destructive/10 text-destructive border p-4 text-sm">
@@ -867,7 +976,7 @@ export function BillingPortal({
 
       {/* Billing cycle toggle */}
       {plans.length > 0 && (
-        <div className="flex justify-center">
+        <div className="flex flex-col items-center gap-2">
           <div className="border-border bg-card inline-flex rounded-full border p-1 text-sm font-semibold shadow-sm">
             {(["monthly", "annual"] as const).map((c) => (
               <button
@@ -890,6 +999,10 @@ export function BillingPortal({
               </button>
             ))}
           </div>
+          <p className="text-muted-foreground text-center text-xs">
+            Cashfree Autopay · Mandate set once, then renews automatically each
+            cycle
+          </p>
         </div>
       )}
 
@@ -1063,8 +1176,8 @@ export function BillingPortal({
                   Phone Number Required
                 </h3>
                 <p className="text-muted-foreground text-xs leading-relaxed">
-                  Cashfree Payment Gateway requires a valid contact number to
-                  send SMS payment receipts and transaction updates.
+                  Cashfree Autopay needs a valid mobile number to authorize the
+                  recurring mandate and send payment SMS updates.
                 </p>
               </div>
             </div>
@@ -1115,7 +1228,7 @@ export function BillingPortal({
                   }
                 }}
               >
-                Proceed to Checkout
+                Proceed to Autopay Checkout
               </Button>
             </div>
           </div>

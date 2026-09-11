@@ -568,8 +568,9 @@ async function handleNativeSubscriptionEvent(
     "LINK_EXPIRED",
     "CARD_EXPIRED",
   ].includes(status);
+  // BANK_APPROVAL_PENDING is normal right after mandate setup — do not mark past_due.
   const pastDue =
-    ["ON_HOLD", "BANK_APPROVAL_PENDING"].includes(status) ||
+    status === "ON_HOLD" ||
     ["SUBSCRIPTION_PAYMENT_FAILED", "SUBSCRIPTION_PAYMENT_CANCELLED"].includes(
       eventType,
     );

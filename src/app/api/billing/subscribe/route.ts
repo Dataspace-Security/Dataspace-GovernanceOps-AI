@@ -24,39 +24,11 @@ const schema = z.object({
  *
  * Flow:
  * - Downgrades must use /api/billing/change (no payment, scheduled).
- * - Upgrades / new plans charge immediately. For upgrades mid-cycle, we
- *   compute proration: only charge for days remaining in the current cycle.
- * - If Cashfree is enabled and effective price > 0 → create an order.
+ * - Upgrades / new plans open a Cashfree PERIODIC subscription (Autopay).
+ * - Recurring amount is always the full cycle price (never a prorated figure).
+ * - If Cashfree is enabled and price > 0 → create native subscription checkout.
  * - Otherwise (no keys, or plan is free) → dev-activate immediately.
  */
-
-function computeProratedPrice(args: {
-  fullPricePaise: number;
-  cycle: "monthly" | "annual";
-  currentPeriodEnd: Date | null;
-  now?: Date;
-}): { amount: number; explanation: string } {
-  const { fullPricePaise, cycle, currentPeriodEnd } = args;
-  const now = args.now ?? new Date();
-  if (!currentPeriodEnd)
-    return { amount: fullPricePaise, explanation: "Full cycle" };
-  const end = new Date(currentPeriodEnd).getTime();
-  if (!Number.isFinite(end) || end <= now.getTime()) {
-    return { amount: fullPricePaise, explanation: "Period ended" };
-  }
-  const remainingMs = end - now.getTime();
-  // floor at 1 day so we never charge nothing or a token amount
-  const daysRemaining = Math.max(
-    1,
-    Math.ceil(remainingMs / (24 * 60 * 60 * 1000)),
-  );
-  const cycleDays = cycle === "annual" ? 365 : 30;
-  const amount = Math.round((fullPricePaise * daysRemaining) / cycleDays);
-  return {
-    amount: Math.max(1, amount),
-    explanation: `Prorated for ${daysRemaining} day${daysRemaining === 1 ? "" : "s"} remaining of ${cycle} cycle`,
-  };
-}
 
 export async function POST(req: Request) {
   let user;
@@ -133,21 +105,10 @@ export async function POST(req: Request) {
   const fullPrice =
     billingCycle === "annual" ? plan.priceAnnual : plan.priceMonthly;
 
-  // Apply proration for mid-cycle upgrades.
-  let price = fullPrice;
-  if (
-    existingSub?.status === "active" &&
-    existingSub.currentPeriodEnd &&
-    fromRank > 0 &&
-    toRank > fromRank
-  ) {
-    const { amount } = computeProratedPrice({
-      fullPricePaise: fullPrice,
-      cycle: billingCycle,
-      currentPeriodEnd: existingSub.currentPeriodEnd,
-    });
-    price = amount;
-  }
+  // Mid-cycle upgrades used to bake proration into the Cashfree plan_amount,
+  // which permanently under-charged renewals. Autopay always uses fullPrice.
+  // (One-time proration can be added later as a separate order if needed.)
+  const price = fullPrice;
 
   // Decide which provider to use: request override > active provider.
   const active = getActiveProvider();
@@ -156,9 +117,9 @@ export async function POST(req: Request) {
   const isAvailable = available?.enabled ?? false;
 
   // When Cashfree is configured and the plan is paid, create a native recurring
-  // subscription. Framework/product purchases continue using the order adapter.
+  // Autopay subscription. Framework/product purchases continue using orders.
   if (isAvailable && price > 0) {
-    // Look up billing contact for the order's customer details.
+    // Look up billing contact for the subscription customer details.
     const org = await prisma.organization.findUnique({
       where: { id: user.orgId },
       select: { billingEmail: true, name: true },
@@ -176,6 +137,34 @@ export async function POST(req: Request) {
       );
     }
 
+    // Persist phone for future renewals / receipts.
+    if (phone) {
+      await prisma.organization.update({
+        where: { id: user.orgId },
+        data: { billingPhone: phone },
+      });
+    }
+
+    // Ensure a subscription row exists so Cashfree Autopay IDs always persist.
+    if (!existingSub) {
+      await prisma.subscription.create({
+        data: {
+          orgId: user.orgId,
+          planKey: "free",
+          status: "active",
+          billingCycle,
+          provider: "cashfree",
+        },
+      });
+    }
+
+    // During an active trial, schedule the first Autopay debit for trial end
+    // so Cashfree does not charge while free trial access is still running.
+    const firstChargeAt =
+      isTrialing && existingSub?.trialEndsAt
+        ? existingSub.trialEndsAt
+        : null;
+
     let subscription;
     try {
       subscription = await createCashfreeSubscription({
@@ -183,7 +172,8 @@ export async function POST(req: Request) {
         planKey,
         planName: plan.name,
         billingCycle,
-        amountPaise: price,
+        amountPaise: fullPrice,
+        firstChargeAt,
         customer: {
           name: userRow?.name ?? org?.name ?? "Customer",
           email: org?.billingEmail ?? userRow?.email ?? "",
@@ -192,11 +182,11 @@ export async function POST(req: Request) {
       });
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Payment order creation failed";
+        err instanceof Error ? err.message : "Payment subscription creation failed";
       return NextResponse.json({ error: message }, { status: 502 });
     }
 
-    await prisma.subscription.updateMany({
+    await prisma.subscription.update({
       where: { orgId: user.orgId },
       data: {
         provider: "cashfree",
@@ -214,6 +204,8 @@ export async function POST(req: Request) {
       billingCycle,
       provider: providerKey,
       subscriptionId: subscription.subscriptionId,
+      autopay: true,
+      amountPaise: fullPrice,
     });
 
     return NextResponse.json({
@@ -224,6 +216,9 @@ export async function POST(req: Request) {
       subscriptionStatus: subscription.status,
       planKey,
       billingCycle,
+      autopay: true,
+      amountPaise: fullPrice,
+      firstChargeAt: firstChargeAt?.toISOString() ?? null,
       devActivated: false,
     });
   }

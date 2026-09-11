@@ -66,6 +66,8 @@ const CSRF_EXEMPT_API_PREFIXES = [
   "/api/auth/",
   "/api/payments/webhook",
   "/api/payments/webhook/cashfree",
+  // Cashfree hosted checkout POSTs here after mandate auth (no browser CSRF header).
+  "/api/billing/cashfree-return",
   "/api/cron/",
   "/api/consent-manager/",
 ];
