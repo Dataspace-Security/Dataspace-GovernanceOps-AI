@@ -161,9 +161,7 @@ export async function POST(req: Request) {
     // During an active trial, schedule the first Autopay debit for trial end
     // so Cashfree does not charge while free trial access is still running.
     const firstChargeAt =
-      isTrialing && existingSub?.trialEndsAt
-        ? existingSub.trialEndsAt
-        : null;
+      isTrialing && existingSub?.trialEndsAt ? existingSub.trialEndsAt : null;
 
     let subscription;
     try {
@@ -182,7 +180,9 @@ export async function POST(req: Request) {
       });
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Payment subscription creation failed";
+        err instanceof Error
+          ? err.message
+          : "Payment subscription creation failed";
       return NextResponse.json({ error: message }, { status: 502 });
     }
 

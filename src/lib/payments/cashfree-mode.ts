@@ -32,16 +32,16 @@ export function resolveCashfreeApiBaseUrl(): string {
 
 export function resolveCheckoutMode(): "sandbox" | "production" {
   const explicit = process.env.NEXT_PUBLIC_CASHFREE_MODE as
-    | "sandbox"
-    | "production"
-    | undefined;
+    "sandbox" | "production" | undefined;
 
   if (explicit === "sandbox" || explicit === "production") {
     return explicit;
   }
 
   const appId =
-    process.env.CASHFREE_APP_ID ?? process.env.NEXT_PUBLIC_CASHFREE_APP_ID ?? "";
+    process.env.CASHFREE_APP_ID ??
+    process.env.NEXT_PUBLIC_CASHFREE_APP_ID ??
+    "";
   const secretKey = process.env.CASHFREE_SECRET_KEY ?? "";
   if (appId || secretKey) {
     return isCashfreeTestCredentials(appId, secretKey)

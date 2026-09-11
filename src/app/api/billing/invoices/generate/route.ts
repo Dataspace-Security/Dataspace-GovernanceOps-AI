@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { requireRole, ForbiddenError } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { writeAudit } from "@/lib/audit";
+import {
+  periodFromSubscriptionEnd,
+  recordSubscriptionInvoice,
+} from "@/lib/invoices/record";
 
 /** POST /api/billing/invoices/generate — create invoices for paid subs missing them */
 export async function POST() {
@@ -22,6 +26,7 @@ export async function POST() {
     where: {
       orgId: user.orgId,
       status: { in: ["active", "trialing"] },
+      planKey: { not: "free" },
     },
     include: { plan: true },
   });
@@ -29,53 +34,66 @@ export async function POST() {
   let generated = 0;
 
   for (const sub of subscriptions) {
-    if (!sub.currentPeriodEnd) continue;
+    if (!sub.currentPeriodEnd && sub.status !== "trialing") continue;
 
-    const periodEnd = sub.currentPeriodEnd;
-    const periodStart = new Date(periodEnd);
-    // Start of the current period = periodEnd minus one billing cycle.
-    if (sub.billingCycle === "annual") {
-      periodStart.setFullYear(periodStart.getFullYear() - 1);
-    } else {
-      periodStart.setMonth(periodStart.getMonth() - 1);
-    }
+    const cycle = sub.billingCycle === "annual" ? "annual" : "monthly";
+    const deferred =
+      sub.status === "trialing" &&
+      !!sub.pendingPlanKey &&
+      sub.pendingPlanKey !== "free";
+    const planKey = deferred
+      ? (sub.pendingPlanKey as typeof sub.planKey)
+      : sub.planKey;
+    if (!planKey || planKey === "free") continue;
+
+    const period =
+      !deferred && sub.currentPeriodEnd
+        ? periodFromSubscriptionEnd(sub.currentPeriodEnd, cycle)
+        : undefined;
+
+    const paymentRef =
+      sub.cashfreeSubscriptionId != null
+        ? `autopay_${sub.cashfreeSubscriptionId}`
+        : `backfill_${sub.id}`;
 
     // Skip if an invoice already covers this period for this subscription.
-    const existing = await prisma.invoice.findFirst({
-      where: {
-        subscriptionId: sub.id,
-        periodStart: { lte: periodStart },
-        periodEnd: { gte: periodEnd },
-      },
-    });
-    if (existing) continue;
+    if (period) {
+      const existing = await prisma.invoice.findFirst({
+        where: {
+          subscriptionId: sub.id,
+          periodStart: period.periodStart,
+          periodEnd: period.periodEnd,
+        },
+      });
+      if (existing) continue;
+    } else {
+      const existing = await prisma.invoice.findFirst({
+        where: {
+          orgId: user.orgId,
+          subscriptionId: sub.id,
+          planKey,
+        },
+      });
+      if (existing) continue;
+    }
 
-    // Find the latest payment event for this org as a payment reference.
-    const latestPayment = await prisma.paymentEvent.findFirst({
-      where: { notes: { path: ["orgId"], equals: user.orgId } },
-      orderBy: { createdAt: "desc" },
+    const created = await recordSubscriptionInvoice({
+      orgId: user.orgId,
+      subscriptionId: sub.id,
+      planKey,
+      billingCycle: cycle,
+      amountPaise:
+        cycle === "annual"
+          ? (sub.plan?.priceAnnual ?? 0)
+          : (sub.plan?.priceMonthly ?? 0),
+      paymentId: paymentRef,
+      deferred,
+      trialEndsAt: sub.trialEndsAt,
+      periodStart: period?.periodStart,
+      periodEnd: period?.periodEnd,
+      event: "billing.invoices_generated",
     });
-
-    await prisma.invoice.create({
-      data: {
-        orgId: user.orgId,
-        subscriptionId: sub.id,
-        planKey: sub.planKey,
-        billingCycle: sub.billingCycle,
-        status: "paid",
-        amountPaise:
-          sub.billingCycle === "annual"
-            ? (sub.plan?.priceAnnual ?? 0)
-            : (sub.plan?.priceMonthly ?? 0),
-        currency: "INR",
-        periodStart,
-        periodEnd,
-        paidAt: new Date(),
-        cashfreePaymentId: latestPayment?.payment_id ?? undefined,
-      },
-    });
-
-    generated++;
+    if (created) generated++;
   }
 
   await writeAudit(user.id, "billing.invoices_generated", user.orgId, {

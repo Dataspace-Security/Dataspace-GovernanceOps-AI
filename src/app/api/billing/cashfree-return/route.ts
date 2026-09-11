@@ -10,7 +10,10 @@ import { NextResponse } from "next/server";
  * origin (which breaks Next.js HMR websockets).
  */
 function billingAppOrigin(req: Request) {
-  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(
+    /\/+$/,
+    "",
+  );
   if (configured) return configured;
   return new URL(req.url).origin;
 }

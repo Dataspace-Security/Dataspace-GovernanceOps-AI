@@ -12,6 +12,10 @@ import { writeAudit } from "@/lib/audit";
 import { FRAMEWORK_PRODUCTS } from "@/lib/framework-catalog";
 import { buildPaymentEventNotes } from "@/lib/payments/payment-history";
 import { parseSubscriptionOrderId } from "@/lib/payments/subscription-order";
+import {
+  periodFromSubscriptionEnd,
+  recordSubscriptionInvoice,
+} from "@/lib/invoices/record";
 
 type CashfreeWebhookPayment = {
   cf_payment_id?: string | number;
@@ -582,12 +586,37 @@ async function handleNativeSubscriptionEvent(
     });
   }
   if (active) {
-    await activateSubscription(
+    const planKey = sub.pendingPlanKey ?? sub.planKey;
+    const cycle = sub.billingCycle === "annual" ? "annual" : "monthly";
+    const activated = await activateSubscription(
       sub.orgId,
-      sub.pendingPlanKey ?? sub.planKey,
-      sub.billingCycle,
+      planKey,
+      cycle,
       "cashfree",
     );
+    // Mandate / auth success can activate the plan before the first debit.
+    // Ensure an invoice exists so Billing is not empty until the charge webhook.
+    if (planKey !== "free") {
+      const deferred = activated.status === "trialing";
+      const period =
+        !deferred && activated.currentPeriodEnd
+          ? periodFromSubscriptionEnd(activated.currentPeriodEnd, cycle)
+          : undefined;
+      const merchantSubId =
+        merchantId || sub.cashfreeSubscriptionId || activated.id;
+      await recordSubscriptionInvoice({
+        orgId: sub.orgId,
+        subscriptionId: activated.id,
+        planKey,
+        billingCycle: cycle,
+        paymentId: `autopay_${merchantSubId}`,
+        deferred,
+        trialEndsAt: activated.trialEndsAt,
+        periodStart: period?.periodStart,
+        periodEnd: period?.periodEnd,
+        event: "billing.subscription.webhook_activated",
+      });
+    }
   } else if (terminal) {
     await prisma.subscription.update({
       where: { id: sub.id },
@@ -609,26 +638,25 @@ async function handleNativeSubscriptionEvent(
     paymentId &&
     amount > 0
   ) {
-    const start = new Date();
-    const end = new Date(start);
-    if (sub.billingCycle === "annual") end.setFullYear(end.getFullYear() + 1);
-    else end.setMonth(end.getMonth() + 1);
-    await prisma.invoice.upsert({
-      where: { cashfreePaymentId: String(paymentId) },
-      create: {
-        orgId: sub.orgId,
-        subscriptionId: sub.id,
-        planKey: sub.pendingPlanKey ?? sub.planKey,
-        billingCycle: sub.billingCycle,
-        status: "paid",
-        amountPaise: Math.round(amount * 100),
-        currency: "INR",
-        periodStart: start,
-        periodEnd: end,
-        paidAt: new Date(),
-        cashfreePaymentId: String(paymentId),
-      },
-      update: { status: "paid", paidAt: new Date() },
+    const cycle = sub.billingCycle === "annual" ? "annual" : "monthly";
+    const planKey = sub.pendingPlanKey ?? sub.planKey;
+    const refreshed = await prisma.subscription.findUnique({
+      where: { id: sub.id },
+    });
+    const period =
+      refreshed?.currentPeriodEnd != null
+        ? periodFromSubscriptionEnd(refreshed.currentPeriodEnd, cycle)
+        : undefined;
+    await recordSubscriptionInvoice({
+      orgId: sub.orgId,
+      subscriptionId: sub.id,
+      planKey,
+      billingCycle: cycle,
+      amountPaise: Math.round(amount * 100),
+      paymentId: String(paymentId),
+      periodStart: period?.periodStart,
+      periodEnd: period?.periodEnd,
+      event: String(event.type ?? "SUBSCRIPTION_PAYMENT_SUCCESS"),
     });
   }
   await writeAudit(null, "billing.subscription.webhook", sub.orgId, {

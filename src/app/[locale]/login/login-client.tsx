@@ -129,15 +129,17 @@ function LoginInner() {
               </span>
             </h2>
             <p className="mt-5 max-w-lg text-sm leading-6 text-white/70 xl:text-base">
-              Continue managing frameworks, closing control gaps and building
-              an audit-ready compliance programme.
+              Continue managing frameworks, closing control gaps and building an
+              audit-ready compliance programme.
             </p>
 
             <div className="mt-7 rounded-2xl border border-white/12 bg-white/[0.07] p-4 shadow-2xl backdrop-blur-md xl:p-5">
               <div className="flex items-center justify-between border-b border-white/10 pb-3">
                 <div>
                   <p className="text-xs text-white/55">Governance Workspace</p>
-                  <p className="mt-1 text-lg font-bold">Everything in One Place</p>
+                  <p className="mt-1 text-lg font-bold">
+                    Everything in One Place
+                  </p>
                 </div>
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-400/15 text-emerald-300">
                   <ShieldCheck className="h-5 w-5" aria-hidden />
@@ -224,7 +226,7 @@ function LoginInner() {
                 placeholder="you@company.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="focus-visible:border-primary focus-visible:ring-primary/20 bg-background border-border/80 h-12 w-full rounded-lg border px-3.5 text-sm transition-all outline-none placeholder:text-muted-foreground/60 focus-visible:ring-4"
+                className="focus-visible:border-primary focus-visible:ring-primary/20 bg-background border-border/80 placeholder:text-muted-foreground/60 h-12 w-full rounded-lg border px-3.5 text-sm transition-all outline-none focus-visible:ring-4"
               />
             </div>
             <div>
@@ -243,7 +245,7 @@ function LoginInner() {
                 placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="focus-visible:border-primary focus-visible:ring-primary/20 bg-background border-border/80 h-12 w-full rounded-lg border px-3.5 text-sm transition-all outline-none placeholder:text-muted-foreground/60 focus-visible:ring-4"
+                className="focus-visible:border-primary focus-visible:ring-primary/20 bg-background border-border/80 placeholder:text-muted-foreground/60 h-12 w-full rounded-lg border px-3.5 text-sm transition-all outline-none focus-visible:ring-4"
               />
             </div>
             <Button

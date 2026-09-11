@@ -35,33 +35,53 @@ export async function getOrgPaymentHistory(
   orgId: string,
 ): Promise<PaymentHistoryRow[]> {
   const events = await prisma.paymentEvent.findMany({
+    where: { orgId },
     orderBy: { createdAt: "desc" },
     take: 500,
   });
 
-  return events
-    .filter((event) => parseNotes(event.notes).orgId === orgId)
-    .map((event) => {
-      const meta = parseNotes(event.notes);
-      return {
-        id: event.id,
-        date: event.createdAt.toISOString().slice(0, 10),
-        event: event.event,
-        amount: event.amount,
-        provider: meta.provider ?? "unknown",
-        method: meta.method ?? null,
-        planKey: meta.planKey ?? null,
-        planName: meta.planKey ?? "—",
-        billingCycle: meta.billingCycle ?? null,
-        periodStart: meta.periodStart?.slice(0, 10) ?? null,
-        periodEnd: meta.periodEnd?.slice(0, 10) ?? null,
-      };
-    });
+  // Resolve plan display names in one query.
+  const planKeys = [
+    ...new Set(
+      events
+        .map((event) => parseNotes(event.notes).planKey)
+        .filter((key): key is string => !!key),
+    ),
+  ];
+  const plans =
+    planKeys.length > 0
+      ? await prisma.plan.findMany({
+          where: { key: { in: planKeys as never[] } },
+          select: { key: true, name: true },
+        })
+      : [];
+  const planNames = Object.fromEntries(plans.map((p) => [p.key, p.name]));
+
+  return events.map((event) => {
+    const meta = parseNotes(event.notes);
+    return {
+      id: event.id,
+      date: event.createdAt.toISOString().slice(0, 10),
+      event: event.event,
+      amount: event.amount,
+      provider: meta.provider ?? "unknown",
+      method: meta.method ?? null,
+      planKey: meta.planKey ?? null,
+      planName: meta.planKey ? (planNames[meta.planKey] ?? meta.planKey) : "—",
+      billingCycle: meta.billingCycle ?? null,
+      periodStart: meta.periodStart?.slice(0, 10) ?? null,
+      periodEnd: meta.periodEnd?.slice(0, 10) ?? null,
+    };
+  });
 }
 
 /** Build notes payload compatible with the current PaymentEvent table. */
 export function buildPaymentEventNotes(
   input: PaymentEventNotes & Record<string, unknown>,
 ): Prisma.InputJsonValue {
-  return input as Prisma.InputJsonValue;
+  return {
+    ...input,
+    // Keep orgId in notes for legacy readers; column is the source of truth.
+    ...(input.orgId ? { orgId: input.orgId } : {}),
+  } as Prisma.InputJsonValue;
 }
