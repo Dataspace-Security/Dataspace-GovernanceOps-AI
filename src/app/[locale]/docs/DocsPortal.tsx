@@ -285,6 +285,14 @@ function scrollToSection(id: string, after?: () => void) {
 export default function DocsPortal() {
   const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const scrollToSection = (id: string, onDone?: () => void) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    onDone?.();
+  };
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return sections;
