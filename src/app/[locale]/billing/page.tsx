@@ -3,10 +3,6 @@ import type { SubscriptionStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { finalizeExpiredTrial, getOrgPlan } from "@/lib/billing";
 import { getTrialInfo } from "@/lib/trial";
-import {
-  getOrgPaymentHistory,
-  type PaymentHistoryRow,
-} from "@/lib/payments/payment-history";
 import { buildInvoiceNumber } from "@/lib/invoices";
 import { writeAudit } from "@/lib/audit";
 import { Section } from "@/components/ui";
@@ -80,6 +76,7 @@ export default async function BillingPage() {
     pendingPlanName: string | null;
     provider: string | null;
     cashfreeAutopay: boolean;
+    cashfreeSubscriptionId: string | null;
   } | null = null;
 
   if (orgId) {
@@ -143,7 +140,8 @@ export default async function BillingPage() {
         pendingPlanName: pendingPlanKey
           ? (planKeyToName[pendingPlanKey] ?? null)
           : null,
-        provider: rawSub?.provider ?? (plan.status === "free" ? null : "cashfree"),
+        provider:
+          rawSub?.provider ?? (plan.status === "free" ? null : "cashfree"),
         cashfreeAutopay: Boolean(
           rawSub?.cashfreeSubscriptionId || rawSub?.cashfreeCfSubscriptionId,
         ),
@@ -183,24 +181,6 @@ export default async function BillingPage() {
       // Non-critical
     }
   }
-
-  // ── Payment history ─────────────────────────────────────────────────────────
-  let paymentHistory: PaymentHistoryRow[] = [];
-  let planNames: Record<string, string> = {};
-
-  if (orgId) {
-    try {
-      paymentHistory = await getOrgPaymentHistory(orgId);
-      const plansForNames = await prisma.plan.findMany({
-        select: { key: true, name: true },
-      });
-      planNames = Object.fromEntries(plansForNames.map((p) => [p.key, p.name]));
-    } catch {
-      paymentHistory = [];
-    }
-  }
-
-  const paymentHistoryWithNames = paymentHistory;
 
   // ── Invoices ────────────────────────────────────────────────────────────────
   let invoices: {
@@ -243,7 +223,6 @@ export default async function BillingPage() {
         current={current}
         plans={plans}
         trialInfo={trialInfo}
-        paymentHistory={paymentHistoryWithNames}
         invoices={invoices}
       />
     </Section>

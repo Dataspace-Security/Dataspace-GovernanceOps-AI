@@ -10,13 +10,9 @@ import {
   ExternalLink,
   FileCheck2,
   Layers3,
-  Menu,
-  Search,
   ShieldCheck,
   Sparkles,
-  X,
 } from "lucide-react";
-import { BrandLogo } from "@/components/BrandLogo";
 import { Badge, Button, Card } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
 
@@ -275,6 +271,16 @@ const sections: DocSection[] = [
       "Organization Admins manage connectors, plans, and billing; Members use connected evidence; platform admins manage catalog and integrations.",
   },
 ];
+
+function scrollToSection(id: string, after?: () => void) {
+  after?.();
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (typeof window !== "undefined") {
+    window.history.replaceState(null, "", `#${id}`);
+  }
+}
 
 export default function DocsPortal() {
   const [query, setQuery] = useState("");
@@ -592,8 +598,8 @@ export default function DocsPortal() {
               Every feature, explained
             </h2>
             <p className="text-muted-foreground mt-2 max-w-2xl text-sm leading-6">
-              Expand each section for the full purpose, workflow, outputs, roles,
-              and screens involved.
+              Expand each section for the full purpose, workflow, outputs,
+              roles, and screens involved.
             </p>
             <div className="mt-6 space-y-3">
               {sections.map((section) => {
@@ -609,7 +615,7 @@ export default function DocsPortal() {
                           <Icon className="h-4 w-4" />
                         </span>
                         <div>
-                          <p className="font-semibold text-sm">
+                          <p className="text-sm font-semibold">
                             {section.label}
                           </p>
                           <p className="text-muted-foreground mt-0.5 text-xs">
@@ -663,10 +669,7 @@ export default function DocsPortal() {
                           </p>
                           <ul className="mt-2 space-y-1.5">
                             {section.outputs.map((output) => (
-                              <li
-                                key={output}
-                                className="flex gap-2 text-sm"
-                              >
+                              <li key={output} className="flex gap-2 text-sm">
                                 <CheckCircle2 className="text-success mt-0.5 h-4 w-4 shrink-0" />
                                 <span>{output}</span>
                               </li>

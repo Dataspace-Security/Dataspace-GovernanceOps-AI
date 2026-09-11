@@ -4,8 +4,6 @@ import { useState, useEffect, useRef } from "react";
 import toast from "react-hot-toast";
 import {
   Check,
-  Calendar,
-  Receipt,
   Shield,
   Headphones,
   CircleCheck,
@@ -26,20 +24,6 @@ import {
 import { formatTrialEndDate } from "@/lib/trial";
 import { csrfHeaders } from "@/lib/csrf";
 import { triggerCashfreeSubscriptionCheckout } from "@/lib/payments/cashfree-checkout";
-
-type PaymentRow = {
-  id: string;
-  date: string;
-  event: string;
-  amount: number;
-  provider: string;
-  method: string | null;
-  planKey: string | null;
-  planName: string;
-  billingCycle: string | null;
-  periodStart: string | null;
-  periodEnd: string | null;
-};
 
 type PlanVM = {
   key: string;
@@ -120,13 +104,11 @@ export function BillingPortal({
   current,
   plans,
   trialInfo,
-  paymentHistory = [],
   invoices = [],
 }: {
   current: CurrentVM | null;
   plans: PlanVM[];
   trialInfo?: TrialInfoVM;
-  paymentHistory?: PaymentRow[];
   invoices?: InvoiceRow[];
 }) {
   const router = useRouter();
@@ -670,16 +652,14 @@ export function BillingPortal({
                     : current.key === "free"
                       ? "Your organization is currently on the Free plan"
                       : current.status === "canceled"
-                        ? `Access continues until ${current.currentPeriodEnd ? new Date(current.currentPeriodEnd).toLocaleDateString() : "the billing period ends"}`
-                        : `${current.billingCycle ? `${current.billingCycle[0].toUpperCase()}${current.billingCycle.slice(1)} billing` : "Paid subscription"}${current.currentPeriodEnd ? ` · Renews ${new Date(current.currentPeriodEnd).toLocaleDateString()}` : ""}`}
+                        ? `Access continues until ${current.currentPeriodEnd ?? "the billing period ends"}`
+                        : `${current.billingCycle ? `${current.billingCycle[0].toUpperCase()}${current.billingCycle.slice(1)} billing` : "Paid subscription"}${current.currentPeriodEnd ? ` · Renews ${current.currentPeriodEnd}` : ""}`}
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {current.pendingPlanName && (
-                <Badge variant="neutral">
-                  Next: {current.pendingPlanName}
-                </Badge>
+                <Badge variant="neutral">Next: {current.pendingPlanName}</Badge>
               )}
               {current.cashfreeAutopay && current.key !== "free" && (
                 <Badge variant="success">Cashfree Autopay On</Badge>
@@ -841,7 +821,9 @@ export function BillingPortal({
                   } else if (data.awaitingBankApproval) {
                     toast("Still waiting for bank approval.", { icon: "⏳" });
                   } else {
-                    toast.error(data.error ?? "Still pending — try again soon.");
+                    toast.error(
+                      data.error ?? "Still pending — try again soon.",
+                    );
                   }
                 } catch {
                   toast.error("Could not check Autopay status.");
@@ -850,7 +832,9 @@ export function BillingPortal({
                 }
               }}
             >
-              {busy === "confirm-autopay" ? "Checking…" : "Check Autopay status"}
+              {busy === "confirm-autopay"
+                ? "Checking…"
+                : "Check Autopay status"}
             </Button>
           </div>
         )}
@@ -923,7 +907,7 @@ export function BillingPortal({
               </span>
               <p className="text-muted-foreground mt-0.5">
                 {current.status === "canceled"
-                  ? `Your ${current.name} plan will end on ${current.currentPeriodEnd ? new Date(current.currentPeriodEnd).toLocaleDateString() : "your billing period end"}. Access continues until then.`
+                  ? `Your ${current.name} plan will end on ${current.currentPeriodEnd ?? "your billing period end"}. Access continues until then.`
                   : `Cancel your ${current.name} plan at any time. Access continues until your current billing period ends.`}
               </p>
             </div>
@@ -1027,65 +1011,7 @@ export function BillingPortal({
         </span>
       </div>
 
-      {/* Payment history */}
-      {paymentHistory.length > 0 && (
-        <Card>
-          <div className="mb-4 flex items-center gap-2">
-            <Receipt className="text-muted-foreground h-5 w-5" />
-            <h2 className="text-lg font-bold">Payment history</h2>
-          </div>
-          <div className="border-border rounded-card overflow-x-auto border">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-border border-b">
-                  <th className="p-3 text-left font-semibold">Date</th>
-                  <th className="p-3 text-left font-semibold">Provider</th>
-                  <th className="p-3 text-left font-semibold">Plan</th>
-                  <th className="p-3 text-left font-semibold">Cycle</th>
-                  <th className="p-3 text-left font-semibold">Period</th>
-                  <th className="p-3 text-left font-semibold">Method</th>
-                  <th className="p-3 text-right font-semibold">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paymentHistory.map((p) => {
-                  const providerLabel =
-                    p.provider === "cashfree" ? "Cashfree" : p.provider;
-                  return (
-                    <tr
-                      key={p.id}
-                      className="border-border border-b last:border-0"
-                    >
-                      <td className="p-3 whitespace-nowrap">
-                        <span className="flex items-center gap-1.5">
-                          <Calendar className="text-muted-foreground h-3.5 w-3.5" />
-                          {p.date}
-                        </span>
-                      </td>
-                      <td className="p-3 capitalize">{providerLabel}</td>
-                      <td className="p-3 font-medium">{p.planName}</td>
-                      <td className="p-3 capitalize">
-                        {p.billingCycle ?? "—"}
-                      </td>
-                      <td className="p-3 text-xs whitespace-nowrap">
-                        {p.periodStart && p.periodEnd
-                          ? `${p.periodStart} → ${p.periodEnd}`
-                          : "—"}
-                      </td>
-                      <td className="p-3 capitalize">{p.method ?? "—"}</td>
-                      <td className="p-3 text-right font-mono">
-                        {formatPrice(p.amount)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-
-      {/* Invoices */}
+      {/* Invoices — bottom of page, with PDF download */}
       <Card>
         <div className="mb-4 flex items-center gap-2">
           <Download className="text-muted-foreground h-5 w-5" />
@@ -1128,9 +1054,7 @@ export function BillingPortal({
                         {inv.invoiceNumber}
                       </td>
                       <td className="p-3 whitespace-nowrap">
-                        {inv.createdAt
-                          ? new Date(inv.createdAt).toLocaleDateString()
-                          : "—"}
+                        {inv.paidAt ?? inv.createdAt}
                       </td>
                       <td className="p-3 font-medium">{inv.planName}</td>
                       <td className="p-3 text-xs whitespace-nowrap">

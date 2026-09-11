@@ -5,6 +5,10 @@ import { requireRole, ForbiddenError } from "@/lib/session";
 import { activateSubscription } from "@/lib/billing";
 import { fetchCashfreeSubscription } from "@/lib/payments/cashfree-subscription";
 import { writeAudit } from "@/lib/audit";
+import {
+  periodFromSubscriptionEnd,
+  recordSubscriptionInvoice,
+} from "@/lib/invoices/record";
 
 const schema = z.object({ subscriptionId: z.string().min(3).max(80) });
 
@@ -86,23 +90,45 @@ export async function POST(req: Request) {
     });
   }
 
+  const cycle = sub.billingCycle === "annual" ? "annual" : "monthly";
   const activated = await activateSubscription(
     user.orgId,
     targetPlanKey,
-    sub.billingCycle,
+    cycle,
     "cashfree",
   );
+  const deferred = activated.status === "trialing";
+  const period =
+    !deferred && activated.currentPeriodEnd
+      ? periodFromSubscriptionEnd(activated.currentPeriodEnd, cycle)
+      : undefined;
+
+  await recordSubscriptionInvoice({
+    orgId: user.orgId,
+    subscriptionId: activated.id,
+    planKey: targetPlanKey,
+    billingCycle: cycle,
+    paymentId: `autopay_${parsed.data.subscriptionId}`,
+    deferred,
+    trialEndsAt: activated.trialEndsAt,
+    periodStart: period?.periodStart,
+    periodEnd: period?.periodEnd,
+    event: deferred
+      ? "billing.confirm_subscription_deferred"
+      : "billing.confirm_subscription",
+  });
+
   await writeAudit(user.id, "billing.subscription.authorized", user.orgId, {
     subscriptionId: parsed.data.subscriptionId,
     cfSubscriptionId: remote.cfSubscriptionId,
     planKey: targetPlanKey,
-    billingCycle: sub.billingCycle,
+    billingCycle: cycle,
   });
   return NextResponse.json({
     ok: true,
     status: activated.status,
     planKey: activated.planKey,
-    deferred: activated.status === "trialing",
-    startsAt: activated.trialEndsAt?.toISOString() ?? null,
+    deferred,
+    startsAt: deferred ? (activated.trialEndsAt?.toISOString() ?? null) : null,
   });
 }
