@@ -1,4 +1,11 @@
-import { Check, Download, Globe, Lock, ShieldCheck, UserCheck } from "lucide-react";
+import {
+  Check,
+  Download,
+  Globe,
+  Lock,
+  ShieldCheck,
+  UserCheck,
+} from "lucide-react";
 import { ShotFrame } from "./shot-frame";
 
 const TRUST_CELLS = [

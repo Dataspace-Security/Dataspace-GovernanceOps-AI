@@ -50,30 +50,50 @@ export function HomeHero() {
 
       <div className="wrap hero__in">
         <div className="hero__head">
-          <p className="brandline an" style={{ "--d": ".05s" } as React.CSSProperties}>
+          <p
+            className="brandline an"
+            style={{ "--d": ".05s" } as React.CSSProperties}
+          >
             <ShieldCheck size={22} strokeWidth={2.1} aria-hidden="true" />
             Dataspace <span>GovernanceOps AI</span>
           </p>
 
-          <span className="badge an" style={{ "--d": ".12s" } as React.CSSProperties}>
+          <span
+            className="badge an"
+            style={{ "--d": ".12s" } as React.CSSProperties}
+          >
             <Sparkles size={14} aria-hidden="true" />
             AI-Powered Multi-Framework GRC
           </span>
 
-          <h1 className="hero__h an" style={{ "--d": ".2s" } as React.CSSProperties}>
+          <h1
+            className="hero__h an"
+            style={{ "--d": ".2s" } as React.CSSProperties}
+          >
             Governance. Compliance. <em>AI.</em>
           </h1>
 
-          <p className="hero__lede an" style={{ "--d": ".32s" } as React.CSSProperties}>
-            One platform to manage DPDP, SEBI and enterprise governance — assess,
-            remediate and report from a single answer set, with an AI consultant
-            and audit-ready reports.
+          <p
+            className="hero__lede an"
+            style={{ "--d": ".32s" } as React.CSSProperties}
+          >
+            One platform to manage DPDP, SEBI and enterprise governance —
+            assess, remediate and report from a single answer set, with an AI
+            consultant and audit-ready reports.
           </p>
 
-          <div className="hero__cta an" style={{ "--d": ".44s" } as React.CSSProperties}>
+          <div
+            className="hero__cta an"
+            style={{ "--d": ".44s" } as React.CSSProperties}
+          >
             <Link className="btn btn--primary" href="/signup">
               Start Assessment
-              <ArrowRight className="arrow" size={16} strokeWidth={2.5} aria-hidden="true" />
+              <ArrowRight
+                className="arrow"
+                size={16}
+                strokeWidth={2.5}
+                aria-hidden="true"
+              />
             </Link>
             <Link className="btn btn--outline" href="/contact">
               <CirclePlay size={15} aria-hidden="true" />
@@ -81,7 +101,10 @@ export function HomeHero() {
             </Link>
           </div>
 
-          <div className="hero__proof an" style={{ "--d": ".56s" } as React.CSSProperties}>
+          <div
+            className="hero__proof an"
+            style={{ "--d": ".56s" } as React.CSSProperties}
+          >
             {PROOF_POINTS.map((point) => (
               <span className="proof" key={point}>
                 <Check size={15} strokeWidth={2.6} aria-hidden="true" />
@@ -107,13 +130,21 @@ export function HomeHero() {
           </div>
 
           <div className="arc">
-            <svg className="arc__svg" viewBox="0 0 440 200" fill="none" aria-hidden="true">
+            <svg
+              className="arc__svg"
+              viewBox="0 0 440 200"
+              fill="none"
+              aria-hidden="true"
+            >
               <path className="arc__path" d="M44 132 Q220 -44 396 132" />
             </svg>
 
             {ARC_NODES.map(({ key, title, subtitle, Icon, tone }) => (
               <div className={`arcnode arcnode--${key}`} key={key}>
-                <span className={`arcnode__ico arcnode__ico--${tone}`} aria-hidden="true">
+                <span
+                  className={`arcnode__ico arcnode__ico--${tone}`}
+                  aria-hidden="true"
+                >
                   <Icon size={26} strokeWidth={1.9} />
                 </span>
                 <b className="arcnode__t">{title}</b>

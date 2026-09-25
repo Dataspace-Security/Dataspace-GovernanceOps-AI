@@ -125,7 +125,12 @@ export function HomePreview() {
               <div className="posture">
                 <div className="posture__hd">
                   <span className="ring">
-                    <svg width="72" height="72" viewBox="0 0 72 72" aria-hidden="true">
+                    <svg
+                      width="72"
+                      height="72"
+                      viewBox="0 0 72 72"
+                      aria-hidden="true"
+                    >
                       <circle
                         cx="36"
                         cy="36"
@@ -146,7 +151,13 @@ export function HomePreview() {
                         strokeDashoffset="42.9"
                       />
                       <defs>
-                        <linearGradient id="postureRing" x1="0" y1="0" x2="1" y2="1">
+                        <linearGradient
+                          id="postureRing"
+                          x1="0"
+                          y1="0"
+                          x2="1"
+                          y2="1"
+                        >
                           <stop offset="0%" stopColor="#534ab7" />
                           <stop offset="100%" stopColor="#0f8a5f" />
                         </linearGradient>

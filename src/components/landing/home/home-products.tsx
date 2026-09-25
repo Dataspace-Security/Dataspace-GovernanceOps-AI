@@ -1,4 +1,10 @@
-import { ArrowRight, Calendar, Check, FileCheck, LayoutGrid } from "lucide-react";
+import {
+  ArrowRight,
+  Calendar,
+  Check,
+  FileCheck,
+  LayoutGrid,
+} from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { FRAMEWORK_PRODUCTS, formatPriceInr } from "@/lib/framework-catalog";
 import { PLAN_PRODUCTS, formatPlanPrice } from "@/lib/plan-catalog";
@@ -248,7 +254,10 @@ export function HomeProducts() {
             const copy = SUITE_COPY[product.key];
             if (!copy) return null;
             return (
-              <article className={`product rv${index ? ` d${index}` : ""}`} key={product.key}>
+              <article
+                className={`product rv${index ? ` d${index}` : ""}`}
+                key={product.key}
+              >
                 <figure className="pshot" style={{ margin: 0 }}>
                   <div
                     className="appshot appshot--mini"
@@ -270,7 +279,9 @@ export function HomeProducts() {
                 </figure>
 
                 <div className="product__body">
-                  <p className="product__no">Framework {String(index + 1).padStart(2, "0")}</p>
+                  <p className="product__no">
+                    Framework {String(index + 1).padStart(2, "0")}
+                  </p>
                   <h3>{copy.title}</h3>
                   <p>{copy.blurb}</p>
 
@@ -302,11 +313,21 @@ export function HomeProducts() {
                       href="/signup"
                     >
                       Get Started
-                      <ArrowRight className="arrow" size={14} strokeWidth={2.5} aria-hidden="true" />
+                      <ArrowRight
+                        className="arrow"
+                        size={14}
+                        strokeWidth={2.5}
+                        aria-hidden="true"
+                      />
                     </Link>
                     <Link className="link-arrow" href="/frameworks">
                       {formatPriceInr(product.priceInr)}
-                      <ArrowRight className="arrow" size={13} strokeWidth={2.5} aria-hidden="true" />
+                      <ArrowRight
+                        className="arrow"
+                        size={13}
+                        strokeWidth={2.5}
+                        aria-hidden="true"
+                      />
                     </Link>
                   </div>
                 </div>
@@ -333,11 +354,13 @@ export function HomeProducts() {
           {PLAN_PRODUCTS.map((plan, index) => (
             <article
               className={`plan rv${index ? ` d${index}` : ""}${
-                plan.key === "professional" ? " plan--featured" : ""
+                plan.key === "professional" ? "plan--featured" : ""
               }`}
               key={plan.key}
             >
-              <p className="plan__no">Plan {String(index + 1).padStart(2, "0")}</p>
+              <p className="plan__no">
+                Plan {String(index + 1).padStart(2, "0")}
+              </p>
               <h3>{plan.name}</h3>
 
               <p className="plan__price">
@@ -365,7 +388,12 @@ export function HomeProducts() {
                 href={plan.priceMonthly > 0 ? "/pricing" : "/contact"}
               >
                 {plan.priceMonthly > 0 ? "Choose Plan" : "Talk to Sales"}
-                <ArrowRight className="arrow" size={14} strokeWidth={2.5} aria-hidden="true" />
+                <ArrowRight
+                  className="arrow"
+                  size={14}
+                  strokeWidth={2.5}
+                  aria-hidden="true"
+                />
               </Link>
             </article>
           ))}

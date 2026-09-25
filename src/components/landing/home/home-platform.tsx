@@ -92,7 +92,10 @@ export function HomeHowItWorks() {
 
         <div className="flow">
           {STEPS.map(({ title, body, image, alt }, index) => (
-            <article className={`step rv${index ? ` d${index}` : ""}`} key={title}>
+            <article
+              className={`step rv${index ? ` d${index}` : ""}`}
+              key={title}
+            >
               <div className="ph">
                 <span>{index + 1}</span>
                 <Image
