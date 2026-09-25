@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSession, signOut } from "next-auth/react";
+import { PoweredBy } from "@/components/PoweredBy";
 import {
   LayoutDashboard,
   ListChecks,
@@ -664,6 +665,9 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           <WorkspaceHubTabs />
           <div className="min-h-0 flex-1 overflow-y-auto [--section-pad:1.5rem] sm:[--section-pad:1.75rem]">
             {children}
+            <footer className="border-border text-muted-foreground mt-6 flex justify-center border-t px-6 py-4 text-xs">
+              <PoweredBy />
+            </footer>
           </div>
         </main>
       </div>
