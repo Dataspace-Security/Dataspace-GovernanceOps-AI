@@ -48,6 +48,14 @@
   text-decoration: none;
 }
 
+/*
+ * MOTION SAFETY.
+ *
+ * Entrance animations (`.an`, `.fcard`, `.arcnode`) are pure CSS, so they run
+ * whether or not the JS bundle loads. The scroll reveals (`.rv`) need JS to add
+ * `.in`, so they also carry a delayed CSS failsafe that forces them visible —
+ * no JS failure can leave a section blank.
+ */
 @keyframes lp-fadeUp {
   from {
     opacity: 0;
@@ -174,6 +182,17 @@
 .lp .rv {
   opacity: 0;
   transform: translateY(20px);
+  /* Failsafe: if the reveal script never adds `.in` — JS disabled, a hydration
+     error, a blocked bundle — this pins the element visible anyway, so a
+     section can never be left permanently blank. Harmless when JS works: the
+     transition below reveals it long before this fires. */
+  animation: lp-reveal-failsafe 0s linear 2.5s forwards;
+}
+@keyframes lp-reveal-failsafe {
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .lp .rv.in {
   opacity: 1;
@@ -1715,7 +1734,8 @@
 .lp .fwrow .bar i {
   display: block;
   height: 100%;
-  width: 0;
+  /* Real width by default, so a JS failure still shows a truthful bar. */
+  width: var(--fill, 0%);
   border-radius: 100px;
   transition: width 1.3s var(--ease);
 }
@@ -1950,7 +1970,8 @@
     transform: none;
   }
   .lp .an,
-  .lp .fcard {
+  .lp .fcard,
+  .lp .arcnode {
     opacity: 1;
     animation: none;
   }

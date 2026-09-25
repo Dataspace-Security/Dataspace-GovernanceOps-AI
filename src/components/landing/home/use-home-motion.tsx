@@ -33,10 +33,27 @@ function runCounter(el: HTMLElement) {
   requestAnimationFrame(tick);
 }
 
-/** Grows the framework progress bars to their `data-fill` percentage. */
+/**
+ * Grows the framework progress bars to their `data-fill` percentage.
+ *
+ * The CSS already renders each bar at its true width (via the `--fill` custom
+ * property) so a JS failure still shows honest numbers. To animate, collapse to
+ * zero first, then let the next frame transition out to the real value.
+ */
 function fillBars(root: HTMLElement) {
-  root.querySelectorAll<HTMLElement>("[data-fill]").forEach((bar) => {
-    bar.style.width = `${bar.dataset.fill}%`;
+  const bars = root.querySelectorAll<HTMLElement>("[data-fill]");
+  if (bars.length === 0) return;
+
+  bars.forEach((bar) => {
+    bar.style.transition = "none";
+    bar.style.width = "0%";
+  });
+
+  requestAnimationFrame(() => {
+    bars.forEach((bar) => {
+      bar.style.transition = "";
+      bar.style.width = `${bar.dataset.fill}%`;
+    });
   });
 }
 

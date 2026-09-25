@@ -184,7 +184,15 @@ export function HomePreview() {
                       </span>
                       <em>{score}%</em>
                       <span className="bar">
-                        <i data-fill={score} style={{ background: color }} />
+                        <i
+                          data-fill={score}
+                          style={
+                            {
+                              background: color,
+                              "--fill": `${score}%`,
+                            } as React.CSSProperties
+                          }
+                        />
                       </span>
                     </div>
                   ))}
