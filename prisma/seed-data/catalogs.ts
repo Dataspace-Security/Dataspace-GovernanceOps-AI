@@ -7,8 +7,8 @@ import type { PlanKey } from "@prisma/client";
 export type PlanSeed = {
   key: "free" | "starter" | "professional" | "enterprise";
   name: string;
-  priceMonthly: number; // paise
-  priceAnnual: number; // paise
+  priceMonthly: number; // whole rupees (INR)
+  priceAnnual: number; // whole rupees (INR)
   seatLimit: number;
   features: Record<string, unknown>;
 };
@@ -33,8 +33,8 @@ export const PLANS: PlanSeed[] = [
   {
     key: "starter",
     name: "Starter",
-    priceMonthly: 400,
-    priceAnnual: 4000,
+    priceMonthly: 7499,
+    priceAnnual: 74990,
     seatLimit: 10,
     features: {
       assessments: "unlimited",
@@ -48,8 +48,8 @@ export const PLANS: PlanSeed[] = [
   {
     key: "professional",
     name: "Professional",
-    priceMonthly: 1000,
-    priceAnnual: 10000,
+    priceMonthly: 14999,
+    priceAnnual: 149990,
     seatLimit: 50,
     features: {
       assessments: "unlimited",
