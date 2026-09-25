@@ -26,8 +26,8 @@ export const PLAN_PRODUCTS: readonly PlanProduct[] = [
   {
     key: "starter",
     name: "Starter",
-    priceMonthly: 400,
-    priceAnnual: 4000,
+    priceMonthly: 7499,
+    priceAnnual: 74990,
     seatLimit: 10,
     description:
       "For small teams getting their first DPDP programme off the ground.",
@@ -40,8 +40,8 @@ export const PLAN_PRODUCTS: readonly PlanProduct[] = [
   {
     key: "professional",
     name: "Professional",
-    priceMonthly: 1000,
-    priceAnnual: 10000,
+    priceMonthly: 14999,
+    priceAnnual: 149990,
     seatLimit: 50,
     description:
       "For compliance teams running a live programme with the AI consultant.",
