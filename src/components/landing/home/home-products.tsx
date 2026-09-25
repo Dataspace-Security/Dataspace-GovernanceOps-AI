@@ -58,7 +58,15 @@ const SUITE_COPY: Record<
             </span>
             <em>86%</em>
             <span className="bar">
-              <i data-fill={86} style={{ background: "#534ab7" }} />
+              <i
+                data-fill={86}
+                style={
+                  {
+                    background: "#534ab7",
+                    "--fill": "86%",
+                  } as React.CSSProperties
+                }
+              />
             </span>
           </div>
         </div>
@@ -125,7 +133,15 @@ const SUITE_COPY: Record<
               </span>
               <em>{score}</em>
               <span className="bar">
-                <i data-fill={score} style={{ background: color }} />
+                <i
+                  data-fill={score}
+                  style={
+                    {
+                      background: color,
+                      "--fill": `${score}%`,
+                    } as React.CSSProperties
+                  }
+                />
               </span>
             </div>
           ))}
@@ -169,7 +185,15 @@ const SUITE_COPY: Record<
               </span>
               <em>{score}%</em>
               <span className="bar">
-                <i data-fill={score} style={{ background: color }} />
+                <i
+                  data-fill={score}
+                  style={
+                    {
+                      background: color,
+                      "--fill": `${score}%`,
+                    } as React.CSSProperties
+                  }
+                />
               </span>
             </div>
           ))}

@@ -142,7 +142,8 @@ export function HomeImpact() {
           {IMPACT.map(({ count, suffix, label, body }) => (
             <div className="imp" key={label}>
               <b data-count={count} data-suffix={suffix}>
-                0{suffix}
+                {count}
+                {suffix}
               </b>
               <strong>{label}</strong>
               <p>{body}</p>

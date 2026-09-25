@@ -61,7 +61,8 @@ export function HomeStats() {
           {STATS.map(({ count, suffix, label }) => (
             <div className="stat" key={label}>
               <b data-count={count} data-suffix={suffix}>
-                0{suffix}
+                {count}
+                {suffix}
               </b>
               <p>{label}</p>
             </div>
