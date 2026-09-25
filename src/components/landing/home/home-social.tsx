@@ -62,7 +62,10 @@ export function HomeVoices() {
 
         <div className="voices">
           {VOICES.map(({ quote, initials, name, org }, index) => (
-            <figure className={`voice rv${index ? ` d${index}` : ""}`} key={name}>
+            <figure
+              className={`voice rv${index ? ` d${index}` : ""}`}
+              key={name}
+            >
               <Quote className="quote" size={26} aria-hidden="true" />
               <blockquote>{quote}</blockquote>
               <figcaption className="who">
@@ -92,7 +95,12 @@ export function HomePricingTeaser() {
           <p>Start free, upgrade when you need full compliance power.</p>
           <Link className="btn btn--primary" href="/pricing">
             View All Plans
-            <ArrowRight className="arrow" size={16} strokeWidth={2.5} aria-hidden="true" />
+            <ArrowRight
+              className="arrow"
+              size={16}
+              strokeWidth={2.5}
+              aria-hidden="true"
+            />
           </Link>
         </div>
       </div>
@@ -111,11 +119,15 @@ export function HomeFaq() {
           </h2>
         </div>
 
+        {/* A shared `name` makes these an exclusive accordion: opening one
+            closes the rest. Native browser behaviour — no client JS. Browsers
+            without support simply allow several open at once. */}
         <div className="faq">
           {FAQS.map(({ q, a }, index) => (
             <details
               className={`qa rv${index ? ` d${Math.min(index, 3)}` : ""}`}
               key={q}
+              name="home-faq"
               open={index === 0}
             >
               <summary>{q}</summary>
@@ -133,7 +145,10 @@ export function HomeCta() {
     <section className="band-pad" id="cta" style={{ paddingBottom: 0 }}>
       <div className="wrap">
         <div className="cta rv">
-          <p className="eyebrow" style={{ color: "#cec9f6", justifyContent: "center" }}>
+          <p
+            className="eyebrow"
+            style={{ color: "#cec9f6", justifyContent: "center" }}
+          >
             Get Started
           </p>
           <h2>Make Your Organisation DPDP-Ready</h2>
@@ -144,7 +159,12 @@ export function HomeCta() {
           <div className="cta__btns">
             <Link className="btn btn--onband" href="/signup">
               Get Started
-              <ArrowRight className="arrow" size={16} strokeWidth={2.5} aria-hidden="true" />
+              <ArrowRight
+                className="arrow"
+                size={16}
+                strokeWidth={2.5}
+                aria-hidden="true"
+              />
             </Link>
             <Link className="btn btn--onband-ghost" href="/contact">
               Book Demo

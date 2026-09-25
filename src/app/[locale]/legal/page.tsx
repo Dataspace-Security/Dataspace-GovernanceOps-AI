@@ -54,14 +54,19 @@ export default function LegalPage() {
               </address>
             </Detail>
             <Detail term="Support">
-              <a className="text-primary hover:underline" href={`mailto:${SUPPORT_EMAIL}`}>
+              <a
+                className="text-primary hover:underline"
+                href={`mailto:${SUPPORT_EMAIL}`}
+              >
                 {SUPPORT_EMAIL}
               </a>
             </Detail>
           </dl>
         </Card>
 
-        <h2 className="mt-12 text-2xl font-semibold">Products &amp; Services Sold</h2>
+        <h2 className="mt-12 text-2xl font-semibold">
+          Products &amp; Services Sold
+        </h2>
         <p className="text-muted-foreground mt-2 text-sm">
           {LEGAL_NAME} sells the following software-as-a-service products.
           Prices are exclusive of applicable taxes and are billed in Indian

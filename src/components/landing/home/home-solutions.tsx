@@ -47,7 +47,10 @@ export function HomeSolutions() {
 
         <div className="roles">
           {ROLES.map(({ Icon, title, body, tags, image, alt, url }, index) => (
-            <article className={`role rv${index ? ` d${index}` : ""}`} key={title}>
+            <article
+              className={`role rv${index ? ` d${index}` : ""}`}
+              key={title}
+            >
               <ShotFrame
                 src={image}
                 alt={alt}
