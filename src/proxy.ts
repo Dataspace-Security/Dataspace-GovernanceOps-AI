@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
 import createMiddleware from "next-intl/middleware";
-import { getToken } from "next-auth/jwt";
 import { routing } from "./i18n/routing";
 import {
   generateCsrfToken,
@@ -40,8 +39,8 @@ const AUDITOR_BLOCKED = [
   "/franchise",
 ];
 
-// NextAuth's own auth routes - exempt from our double-submit CSRF because
-// NextAuth v5 handles its own CSRF via the /api/auth/csrf endpoint.
+// Better Auth auth route prefixes - exempt from our double-submit CSRF because
+// Better Auth handles its own CSRF for those routes.
 const AUTH_ROUTE_PREFIXES = new Set([
   "signin",
   "signup",
@@ -60,10 +59,11 @@ const AUTH_ROUTE_PREFIXES = new Set([
   "change-password",
 ]);
 
-// Non-browser endpoints that are authenticated by signatures or bearer tokens
-// instead of the double-submit CSRF pattern.
+// Internal endpoints called by the proxy middleware itself — exempt from
+// CSRF because there is no browser form submitting to them.
 const CSRF_EXEMPT_API_PREFIXES = [
   "/api/auth/",
+  "/api/internal/",
   "/api/payments/webhook",
   "/api/payments/webhook/cashfree",
   // Cashfree hosted checkout POSTs here after mandate auth (no browser CSRF header).
@@ -95,6 +95,39 @@ function isProtectedApiPath(pathname: string): boolean {
 function isCsrfExemptApiPath(pathname: string): boolean {
   const apiPath = stripLocale(pathname);
   return CSRF_EXEMPT_API_PREFIXES.some((prefix) => apiPath.startsWith(prefix));
+}
+
+/**
+ * Resolve the current Better Auth session by calling its internal session
+ * endpoint. This is the only reliable way to get user role in the proxy
+ * because Better Auth stores the session token in a DB-backed cookie
+ * (session_data is an encrypted cache, not a plain JWT).
+ */
+const INTERNAL_ROUTE_PREFIX = "/api/internal/";
+
+async function getSessionRole(req: NextRequest): Promise<string | null> {
+  // Guard: if the current request IS an internal route, skip to avoid
+  // recursion (the internal route handler calls auth.api.getSession
+  // directly, it doesn't need the proxy to enrich it further).
+  const pathname = req.nextUrl.pathname;
+  if (pathname.startsWith(INTERNAL_ROUTE_PREFIX)) return null;
+
+  try {
+    const url = new URL(req.url);
+    const sessionRes = await fetch(
+      new URL(INTERNAL_ROUTE_PREFIX + "session-role", url.origin).toString(),
+      {
+        headers: { cookie: req.headers.get("cookie") ?? "" },
+        // Edge runtime: no-cache to get fresh role after org changes.
+        cache: "no-store",
+      },
+    );
+    if (!sessionRes.ok) return null;
+    const data = await sessionRes.json().catch(() => ({}));
+    return data?.role ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -142,7 +175,7 @@ export default async function proxy(req: NextRequest) {
 
   // API route CSRF protection
   // Auth endpoints (signup, signin, verify, resend, callback, providers,
-  // csrf) are exempt - NextAuth handles its own CSRF for those routes.
+  // csrf) are exempt - Better Auth handles its own CSRF for those routes.
   // Signed webhooks and cron jobs are exempt because they authenticate with
   // signatures or bearer tokens rather than browser cookies.
   // All other API routes require the double-submit X-CSRF-Token header.
@@ -158,13 +191,8 @@ export default async function proxy(req: NextRequest) {
 
   // Auditor page blocking
   if (!isApi) {
-    // Edge-safe: getToken only decodes the JWT session cookie (no DB/bcrypt).
-    const token = await getToken({
-      req,
-      secret: process.env.AUTH_SECRET,
-      secureCookie: process.env.NODE_ENV === "production",
-    });
-    if (token?.role === "EXTERNAL_AUDITOR") {
+    const role = await getSessionRole(req);
+    if (role === "EXTERNAL_AUDITOR") {
       const path = stripLocale(pathname);
       if (AUDITOR_BLOCKED.some((p) => path === p || path.startsWith(p + "/"))) {
         const url = req.nextUrl.clone();

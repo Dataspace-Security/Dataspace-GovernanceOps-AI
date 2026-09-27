@@ -66,7 +66,7 @@ export async function POST(
   if (existing) {
     await prisma.user.update({
       where: { id: existing.id },
-      data: { passwordHash, role: "ADMIN", emailVerified: new Date() },
+      data: { passwordHash, role: "ADMIN", emailVerified: true },
     });
     userId = existing.id;
     mode = "reset";
@@ -79,7 +79,7 @@ export async function POST(
         role: "ADMIN",
         orgId,
         consentAt: new Date(),
-        emailVerified: new Date(),
+        emailVerified: true,
       },
     });
     userId = user.id;

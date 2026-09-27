@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { useSession, signOut } from "next-auth/react";
-import { PoweredBy } from "@/components/PoweredBy";
+import type { BetterAuthUser } from "@/lib/session";
+import { useSessionState } from "@/components/providers/Providers";
+import { authClient } from "@/lib/auth-client";
 import {
   LayoutDashboard,
   ListChecks,
@@ -139,8 +140,7 @@ function pathInFramework(pathname: string): FwKey | null {
 export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations("Nav");
   const pathname = usePathname();
-  const { data: session } = useSession();
-  const user = session?.user;
+  const { user } = useSessionState();
   const isAdmin = user ? hasRole(user.role, "ADMIN") : false;
   const isConsultant =
     user?.role === "CONSULTANT" || user?.role === "SUPER_ADMIN";
@@ -593,7 +593,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                 </Link>
                 <button
                   type="button"
-                  onClick={() => signOut({ callbackUrl: "/login" })}
+                  onClick={async () => {
+                    await authClient.signOut();
+                    window.location.href = "/login";
+                  }}
                   className="border-border text-foreground hover:bg-surface-muted flex w-full items-center gap-2.5 border-t px-4 py-2.5 text-left text-sm transition"
                 >
                   <LogOut className="text-muted-foreground h-4 w-4" />
@@ -665,9 +668,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           <WorkspaceHubTabs />
           <div className="min-h-0 flex-1 overflow-y-auto [--section-pad:1.5rem] sm:[--section-pad:1.75rem]">
             {children}
-            <footer className="border-border text-muted-foreground mt-6 flex justify-center border-t px-6 py-4 text-xs">
-              <PoweredBy />
-            </footer>
           </div>
         </main>
       </div>

@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { signIn } from "next-auth/react";
+import { authClient } from "@/lib/auth-client";
 import { useTranslations } from "next-intl";
 import toast from "react-hot-toast";
 import { Link, useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui";
 import { BrandLogo } from "@/components/BrandLogo";
-import { csrfHeaders } from "@/lib/csrf";
 import {
   ArrowRight,
   Check,
@@ -48,49 +47,31 @@ export function SignupClient() {
       return;
     }
     setLoading(true);
-    const res = await fetch("/api/auth/signup", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify(form),
-    });
-    const data = await res.json().catch(() => ({}));
-    setLoading(false);
+    // Use Better Auth email+password signup endpoint
+    try {
+      const { data, error: signUpError } = await authClient.signUp.email({
+        name: form.name,
+        email: form.email,
+        password: form.password,
+      });
+      setLoading(false);
 
-    if (!res.ok) {
-      const fieldErrors = data.issues?.fieldErrors as
-        Record<string, string[]> | undefined;
-      const firstFieldError = fieldErrors
-        ? Object.values(fieldErrors).flat()[0]
-        : undefined;
-      toast.error(firstFieldError ?? data.error ?? t("couldNotCreate"));
-      return;
-    }
+      if (signUpError) {
+        toast.error(signUpError.message || t("couldNotCreate"));
+        return;
+      }
 
-    if (data.existing) {
-      toast(t("alreadyRegistered"));
-      router.push(`/login?email=${encodeURIComponent(form.email)}`);
-      return;
+      if (data?.user) {
+        toast.success(t("welcome"));
+        router.push("/frameworks");
+        router.refresh();
+      }
+    } catch (e) {
+      setLoading(false);
+      toast.error(
+        `${t("couldNotCreate")}${e instanceof Error ? ": " + e.message : ""}`,
+      );
     }
-
-    if (!data.verified) {
-      toast.success(t("checkEmail"));
-      router.push(`/verify-email?email=${encodeURIComponent(form.email)}`);
-      return;
-    }
-
-    const login = await signIn("credentials", {
-      email: form.email,
-      password: form.password,
-      redirect: false,
-    });
-    if (login?.error) {
-      router.push("/login");
-      return;
-    }
-    toast.success(t("welcome"));
-    router.push("/frameworks");
-    router.refresh();
   }
 
   const inputCls =

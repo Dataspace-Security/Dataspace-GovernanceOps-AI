@@ -70,9 +70,21 @@ export async function POST(req: Request) {
       role: data.role,
       orgId,
       consentAt: new Date(),
-      emailVerified: data.markVerified ? new Date() : null,
+      emailVerified: data.markVerified ?? false,
     },
     select: { id: true, email: true, name: true, orgId: true, role: true },
+  });
+
+  // Create a Better Auth credential account so the user can sign in with
+  // email + password via authClient.signIn.email().
+  await prisma.account.create({
+    data: {
+      userId: created.id,
+      type: "credential",
+      provider: "credential",
+      providerAccountId: created.id,
+      password: passwordHash,
+    },
   });
 
   // Generate a magic sign-in link (verification token) so the invitee can

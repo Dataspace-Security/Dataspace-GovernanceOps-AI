@@ -50,7 +50,7 @@ export async function GET(req: Request) {
   await prisma.$transaction([
     prisma.user.update({
       where: { email: record.identifier },
-      data: { emailVerified: new Date() },
+      data: { emailVerified: true },
     }),
     prisma.verificationToken.delete({ where: { token } }),
   ]);
@@ -109,7 +109,7 @@ export async function POST(req: Request) {
   await prisma.$transaction([
     prisma.user.update({
       where: { email: record.identifier },
-      data: { emailVerified: new Date() },
+      data: { emailVerified: true },
     }),
     prisma.verificationToken.delete({ where: { id: record.id } }),
   ]);

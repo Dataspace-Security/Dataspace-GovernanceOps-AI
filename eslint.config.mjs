@@ -13,6 +13,14 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
   ]),
+  // Core-web-vitals turns on `react/no-unescaped-entities` as an error,
+  // but the codebase has apostrophes in JSX text throughout. Downgrade to
+  // warning so existing content isn't flagged as a blocking error.
+  {
+    rules: {
+      "react/no-unescaped-entities": "warn",
+    },
+  },
 ]);
 
 export default eslintConfig;

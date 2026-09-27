@@ -4,7 +4,7 @@ import { roleRank } from "@/lib/utils";
 /**
  * Option B group-oversight RBAC — PURE (no DB/auth imports) so the isolation
  * rules are unit-testable in isolation (kept separate from scope.ts which pulls
- * in next-auth, exactly like store/scope-rules.ts). The server resolver in
+ * in better-auth, exactly like store/scope-rules.ts). The server resolver in
  * scope.ts composes these with the live engagement set + plan cap.
  */
 

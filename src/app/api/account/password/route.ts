@@ -53,10 +53,33 @@ export async function POST(req: Request) {
   }
 
   const passwordHash = await bcrypt.hash(newPassword, 12);
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { passwordHash },
-  });
+
+  // Keep our legacy User.passwordHash in sync, and update the Better Auth
+  // credential account so authClient.signIn.email() continues to work.
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash },
+    }),
+    prisma.account.upsert({
+      where: {
+        provider_providerAccountId: {
+          provider: "credential",
+          providerAccountId: user.id,
+        },
+      },
+      create: {
+        userId: user.id,
+        type: "credential",
+        provider: "credential",
+        providerAccountId: user.id,
+        password: passwordHash,
+      },
+      update: {
+        password: passwordHash,
+      },
+    }),
+  ]);
 
   return NextResponse.json({ ok: true });
 }

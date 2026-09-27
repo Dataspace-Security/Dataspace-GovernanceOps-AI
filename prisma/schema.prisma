@@ -37,9 +37,13 @@ enum Locale {
 model Organization {
   id           String   @id @default(cuid())
   name         String
+  slug         String?  @unique
+  logo         String?
+  metadata     Json?
   billingEmail String?
   billingPhone String?
   createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
   users        User[]
 
   // GovernanceOps back-relations
@@ -55,6 +59,8 @@ model Organization {
   sebiPolicyDocs    SebiPolicyDocument[]
   auditorScopes     AuditorScope[]
   auditFindings     AuditFinding[]
+  members          Member[]
+  invitations      Invitation[]
 }
 
 /// External-auditor read access (per-org invite): grants one EXTERNAL_AUDITOR
@@ -107,7 +113,7 @@ model User {
   locale               Locale        @default(en)
   themePref            String        @default("light")
   layoutPref           String        @default("cards")
-  emailVerified        DateTime?
+  emailVerified        Boolean       @default(false)
   image                String?
   consentAt            DateTime?
   termsAcceptedAt      DateTime?
@@ -120,6 +126,7 @@ model User {
   // STORE_MANAGER is scoped to. null for all other roles.
   storeLocationId      String?
   createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 
   accounts           Account[]
   sessions           Session[]
@@ -135,6 +142,12 @@ model User {
   // External-auditor (read-only) per-framework scopes + authored findings
   auditorScopes AuditorScope[]
   auditFindings AuditFinding[]
+
+  // Better Auth plugin back-relations
+  twoFactors   TwoFactor[]
+  passkeys      Passkey[]
+  members       Member[]
+  invitations   Invitation[] @relation("inviter")
 
   @@index([orgId])
 }
@@ -163,32 +176,46 @@ model ConsentRecord {
   @@index([userId, purposeKey])
 }
 
-// Auth.js (NextAuth) — OAuth account links + sessions
+// Auth.js (NextAuth) → Better Auth — OAuth account links + sessions
 model Account {
-  id                String  @id @default(cuid())
-  userId            String
-  type              String
-  provider          String
-  providerAccountId String
-  refresh_token     String? @db.Text
-  access_token      String? @db.Text
-  expires_at        Int?
-  token_type        String?
-  scope             String?
-  id_token          String? @db.Text
-  session_state     String?
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                     String        @id @default(cuid())
+  userId                 String
+  type                   String         @db.Text
+  provider               String         @db.Text
+  providerAccountId      String         @db.Text
+  accountId              String?       @unique @db.Text
+  providerId             String?       @db.Text
+  password               String?       @db.Text
+  accessToken            String?       @db.Text
+  refreshToken           String?       @db.Text
+  idToken                String?       @db.Text
+  accessTokenExpiresAt   Int?
+  refreshTokenExpiresAt  Int?
+  token_type             String?
+  scope                  String?
+  session_state          String?
+  session_token          String?       @db.Text
+  expires                DateTime?
+  expiresAt              Int?
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
 
   @@unique([provider, providerAccountId])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Session {
-  id           String   @id @default(cuid())
-  sessionToken String   @unique
-  userId       String
-  expires      DateTime
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                     String    @id @default(cuid())
+  sessionToken           String?   @unique @db.Text
+  userId                 String
+  expiresAt              DateTime  @map("expires")
+  token                  String?   @unique @db.Text
+  ipAddress              String?
+  userAgent              String?
+  activeOrganizationId   String?
+  createdAt              DateTime? @default(now())
+  updatedAt              DateTime? @updatedAt
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model RevokedToken {
@@ -203,13 +230,14 @@ model RevokedToken {
 
 model VerificationToken {
   id         String   @id @default(cuid())
-  identifier String // email
+  identifier String   // email
   token      String   @unique
   expires    DateTime
   userId     String?
   user       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([identifier, token])
+  @@map("verification")
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -242,8 +270,67 @@ model AuditLog {
   @@index([createdAt])
 }
 
-// ═════════════════════════════════════════════════════════════
-// GovernanceOps AI — GRC platform (see docs/DATABASE-SCHEMA.md)
+// ── Better Auth plugin models ─────────────────────────────────
+// See: https://better-auth.com/docs/concepts/database-integration
+// Core schema uses custom field names; Better Auth maps via its adapter options.
+
+model TwoFactor {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  secret     String
+  backupCodes String? @db.Text
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Passkey {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String?
+  publicKey      String   @db.Text
+  credentialID   String   @unique
+  counter        Int?
+  transports     String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Member {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           String   @default("member")
+  createdAt      DateTime @default(now())
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+}
+
+model Invitation {
+  id             String   @id @default(cuid())
+  email         String
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role          String   @default("member")
+  inviterId     String
+  inviter       User      @relation("inviter", fields: [inviterId], references: [id], onDelete: Cascade)
+  token         String   @unique
+  expiresAt     DateTime
+  acceptedAt    DateTime?
+  createdAt     DateTime @default(now())
+
+  @@index([email])
+  @@index([organizationId])
+  @@index([token])
+}
+
+// ── GovernanceOps AI — GRC platform (see docs/DATABASE-SCHEMA.md)
 // ═════════════════════════════════════════════════════════════
 
 // ── Enums ────────────────────────────────────────────────────

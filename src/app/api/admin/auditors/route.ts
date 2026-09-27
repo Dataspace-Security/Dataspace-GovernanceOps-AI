@@ -69,7 +69,7 @@ export async function POST(req: Request) {
           role: "EXTERNAL_AUDITOR",
           orgId,
           passwordHash: await bcrypt.hash(tempPassword, 12),
-          emailVerified: new Date(), // credentials sign-in needs a verified email
+          emailVerified: true, // credentials sign-in needs a verified email
         },
       });
       userId = created.id;
