@@ -3,12 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=24 <25"
+    "node": ">=22"
   },
   "scripts": {
     "prepare": "node -e \"if (process.env.CI) process.exit(0)\" && husky || true",
-    "postinstall": "prisma generate",
-    "postinstall": "prisma generate",
+    "postinstall": "prisma generate --schema prisma/schema.prisma",
     "prebuild": "npm run lint && npm run typecheck",
     "dev": "next dev",
     "build": "next build",
