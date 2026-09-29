@@ -2,13 +2,15 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { authClient } from "@/lib/auth-client";
-import { useSession } from "better-auth/react";
 import { error } from "@/lib/toast";
 
 // ── Types ───────────────────────────────────────────────────────
 type AuthState =
   | { status: "loading" }
-  | { status: "authenticated"; user: { id: string; email?: string; name?: string } }
+  | {
+      status: "authenticated";
+      user: { id: string; email?: string; name?: string };
+    }
   | { status: "unauthenticated" };
 
 // ── Component ──────────────────────────────────────────────────
@@ -17,8 +19,8 @@ export default function LoginClient() {
   const [loading, setLoading] = useState(false);
 
   // ── Session polling via Better Auth hook ──────────────────────
-  // useSession returns nanostores atom with { data: { user, session }, ... }
-  const sessionAtom = useSession();
+  // useSession returns a store with { data: { user, session }, ... }
+  const sessionAtom = authClient.useSession();
 
   useEffect(() => {
     if (!sessionAtom?.data) return;
@@ -54,7 +56,9 @@ export default function LoginClient() {
     };
 
     checkSession();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // ── Redirect on auth ──────────────────────────────────────────
@@ -68,50 +72,56 @@ export default function LoginClient() {
   }, [authState]);
 
   // ── Handlers ──────────────────────────────────────────────────
-  const handleOAuthSignIn = useCallback(async (provider: "google" | "microsoft") => {
-    setLoading(true);
-    try {
-      await authClient.signIn.social({
-        provider,
-        callbackURL: window.location.href,
-      });
-    } catch (e) {
-      error(
-        `${provider === "google" ? "Google" : "Microsoft"} sign-in failed`,
-        e instanceof Error ? e.message : "Unknown error",
-      );
-      setLoading(false);
-    }
-  }, []);
+  const handleOAuthSignIn = useCallback(
+    async (provider: "google" | "microsoft") => {
+      setLoading(true);
+      try {
+        await authClient.signIn.social({
+          provider,
+          callbackURL: window.location.href,
+        });
+      } catch (e) {
+        error(
+          `${provider === "google" ? "Google" : "Microsoft"} sign-in failed`,
+          e instanceof Error ? e.message : "Unknown error",
+        );
+        setLoading(false);
+      }
+    },
+    [],
+  );
 
-  const handleEmailSignIn = useCallback(async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setLoading(true);
+  const handleEmailSignIn = useCallback(
+    async (e: React.FormEvent<HTMLFormElement>) => {
+      e.preventDefault();
+      setLoading(true);
 
-    const formData = new FormData(e.currentTarget);
-    const email = (formData.get("email") as string)?.trim();
-    const password = formData.get("password") as string;
+      const formData = new FormData(e.currentTarget);
+      const email = (formData.get("email") as string)?.trim();
+      const password = formData.get("password") as string;
 
-    if (!email || !password) {
-      error("Missing fields", "Please enter both email and password.");
-      setLoading(false);
-      return;
-    }
+      if (!email || !password) {
+        error("Missing fields", "Please enter both email and password.");
+        setLoading(false);
+        return;
+      }
 
-    try {
-      await authClient.signIn.email({
-        email,
-        password,
-        callbackURL: window.location.href,
-      });
-    } catch (e) {
-      error(
-        "Sign-in failed",
-        e instanceof Error ? e.message : "Invalid credentials.",
-      );
-      setLoading(false);
-    }
-  }, []);
+      try {
+        await authClient.signIn.email({
+          email,
+          password,
+          callbackURL: window.location.href,
+        });
+      } catch (e) {
+        error(
+          "Sign-in failed",
+          e instanceof Error ? e.message : "Invalid credentials.",
+        );
+        setLoading(false);
+      }
+    },
+    [],
+  );
 
   // ── Loading state ─────────────────────────────────────────────
   if (authState.status === "loading") {
@@ -209,7 +219,7 @@ export default function LoginClient() {
               autoComplete="email"
               required
               disabled={loading}
-              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
+              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:opacity-50"
               placeholder="you@example.com"
             />
           </div>
@@ -228,7 +238,7 @@ export default function LoginClient() {
               autoComplete="current-password"
               required
               disabled={loading}
-              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
+              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:opacity-50"
               placeholder="••••••••"
             />
           </div>
