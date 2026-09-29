@@ -187,16 +187,16 @@ model Account {
   providerId             String?       @db.Text
   password               String?       @db.Text
   accessToken            String?       @db.Text
-  refreshToken           String?       @db.Text
-  idToken                String?       @db.Text
+  refreshToken           String?       @map("refreshtoken") @db.Text
+  idToken                String?       @map("id_token") @db.Text
   accessTokenExpiresAt   Int?
   refreshTokenExpiresAt  Int?
   token_type             String?
   scope                  String?
   session_state          String?
-  session_token          String?       @db.Text
+  session_token          String?       @map("session_token") @db.Text
   expires                DateTime?
-  expiresAt              Int?
+  expiresAt              Int?          @map("expires_at")
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt
 
