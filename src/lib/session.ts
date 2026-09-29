@@ -116,7 +116,11 @@ export function withApiAuth<T extends unknown[]>(
   return async (req: Request, ...rest: T) => {
     try {
       const user = await requireRole(min);
-      if (!opts.allowNoOrg && !user.orgId && !ORGLESS_ROLES.has(user.role as Role)) {
+      if (
+        !opts.allowNoOrg &&
+        !user.orgId &&
+        !ORGLESS_ROLES.has(user.role as Role)
+      ) {
         return NextResponse.json({ error: "No organisation" }, { status: 400 });
       }
       return await handler(req, ...rest);

@@ -41,8 +41,7 @@ export function OnboardingGate() {
     !sessionLoading &&
     !!user &&
     !!profile &&
-    (!profile.orgId ||
-      (user?.role === "ADMIN" && !profile.billingPhone));
+    (!profile.orgId || (user?.role === "ADMIN" && !profile.billingPhone));
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -165,9 +164,7 @@ export function OnboardingGate() {
             <input
               id="displayName"
               placeholder="e.g. Aadesh Bhujbal"
-              value={
-                nameEdited ? displayName : (user?.name ?? displayName)
-              }
+              value={nameEdited ? displayName : (user?.name ?? displayName)}
               onChange={(e) => {
                 setNameEdited(true);
                 setDisplayName(e.target.value);

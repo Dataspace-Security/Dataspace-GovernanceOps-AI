@@ -44,7 +44,8 @@ export function validateEnv(): void {
   // If the referenced var exists, use its value; otherwise clear the bad value
   // so fallback logic below can populate it correctly.
   if (isUnresolvedReference(process.env.AUTH_URL ?? "")) {
-    const resolved = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL;
+    const resolved =
+      process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL;
     if (resolved) {
       process.env.AUTH_URL = resolved;
     } else {

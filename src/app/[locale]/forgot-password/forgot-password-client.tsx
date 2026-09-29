@@ -36,9 +36,15 @@ export function ForgotPasswordClient({ initialMode }: ForgotPasswordProps) {
           newPassword,
         });
         setResetDone(true);
-        success("Password reset", "You can now sign in with your new password.");
+        success(
+          "Password reset",
+          "You can now sign in with your new password.",
+        );
       } catch (err) {
-        error("Reset failed", err instanceof Error ? err.message : "Invalid or expired code.");
+        error(
+          "Reset failed",
+          err instanceof Error ? err.message : "Invalid or expired code.",
+        );
       } finally {
         setLoading(false);
       }
@@ -55,11 +61,17 @@ export function ForgotPasswordClient({ initialMode }: ForgotPasswordProps) {
     try {
       await authClient.requestPasswordReset({ email });
       setSubmitted(true);
-      success("Check your email", "If an account exists, you'll receive a reset code.");
+      success(
+        "Check your email",
+        "If an account exists, you'll receive a reset code.",
+      );
     } catch {
       // Always show success — don't reveal whether email exists.
       setSubmitted(true);
-      success("Check your email", "If an account exists, you'll receive a reset code.");
+      success(
+        "Check your email",
+        "If an account exists, you'll receive a reset code.",
+      );
     } finally {
       setLoading(false);
     }
@@ -69,12 +81,10 @@ export function ForgotPasswordClient({ initialMode }: ForgotPasswordProps) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
         <div className="w-full max-w-md space-y-6 text-center">
-          <h1 className="text-2xl font-bold text-gray-900">
-            Check your email
-          </h1>
+          <h1 className="text-2xl font-bold text-gray-900">Check your email</h1>
           <p className="text-gray-600">
-            If an account with <strong>{email}</strong> exists, we've sent
-            a password-reset link. The link expires in 10 minutes.
+            If an account with <strong>{email}</strong> exists, we've sent a
+            password-reset link. The link expires in 10 minutes.
           </p>
           <Link
             href="/login"
@@ -103,7 +113,9 @@ export function ForgotPasswordClient({ initialMode }: ForgotPasswordProps) {
 
         {resetDone ? (
           <div className="text-center">
-            <p className="text-green-600 font-medium">Password updated successfully.</p>
+            <p className="font-medium text-green-600">
+              Password updated successfully.
+            </p>
             <Link
               href="/login"
               className="mt-4 inline-block rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
@@ -114,7 +126,8 @@ export function ForgotPasswordClient({ initialMode }: ForgotPasswordProps) {
         ) : submitted && mode === "request" ? (
           <div className="text-center">
             <p className="text-gray-600">
-              If an account with <strong>{email}</strong> exists, we've sent a reset code. It expires in 10 minutes.
+              If an account with <strong>{email}</strong> exists, we've sent a
+              reset code. It expires in 10 minutes.
             </p>
             <Link
               href={`/forgot-password?mode=reset&email=${encodeURIComponent(email)}`}
@@ -126,7 +139,10 @@ export function ForgotPasswordClient({ initialMode }: ForgotPasswordProps) {
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-700">
+              <label
+                htmlFor="email"
+                className="block text-sm font-medium text-gray-700"
+              >
                 Email address
               </label>
               <input
@@ -138,7 +154,7 @@ export function ForgotPasswordClient({ initialMode }: ForgotPasswordProps) {
                 disabled={loading}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
+                className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:opacity-50"
                 placeholder="you@example.com"
               />
             </div>
@@ -146,7 +162,10 @@ export function ForgotPasswordClient({ initialMode }: ForgotPasswordProps) {
             {mode === "reset" && (
               <>
                 <div>
-                  <label htmlFor="otp" className="block text-sm font-medium text-gray-700">
+                  <label
+                    htmlFor="otp"
+                    className="block text-sm font-medium text-gray-700"
+                  >
                     Reset code
                   </label>
                   <input
@@ -158,14 +177,17 @@ export function ForgotPasswordClient({ initialMode }: ForgotPasswordProps) {
                     disabled={loading}
                     value={otp}
                     onChange={(e) => setOtp(e.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
+                    className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:opacity-50"
                     placeholder="6-digit code"
                     maxLength={8}
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="newPassword" className="block text-sm font-medium text-gray-700">
+                  <label
+                    htmlFor="newPassword"
+                    className="block text-sm font-medium text-gray-700"
+                  >
                     New password
                   </label>
                   <input
@@ -177,7 +199,7 @@ export function ForgotPasswordClient({ initialMode }: ForgotPasswordProps) {
                     disabled={loading}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
+                    className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:opacity-50"
                     placeholder="At least 8 characters"
                   />
                 </div>
@@ -201,7 +223,10 @@ export function ForgotPasswordClient({ initialMode }: ForgotPasswordProps) {
         )}
 
         <p className="text-center text-sm text-gray-600">
-          <Link href="/login" className="font-medium text-blue-600 hover:text-blue-500">
+          <Link
+            href="/login"
+            className="font-medium text-blue-600 hover:text-blue-500"
+          >
             &larr; Back to sign in
           </Link>
         </p>
