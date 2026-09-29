@@ -1,6 +1,10 @@
 "use client";
 
-import { createAuthClient } from "better-auth/client";
+// The React entry point, NOT "better-auth/client": only this build attaches the
+// React hooks (`useSession`). The vanilla client proxies unknown properties into
+// API calls, so `authClient.useSession` looks present but is not a usable hook —
+// which crashed the login page with "useSession is not a function".
+import { createAuthClient } from "better-auth/react";
 
 /**
  * Better Auth client for browser-side operations.
@@ -29,9 +33,10 @@ import { createAuthClient } from "better-auth/client";
  */
 
 export const authClient = createAuthClient({
-  baseURL: typeof window !== "undefined"
-    ? `${window.location.origin}/api/auth`
-    : process.env.NEXT_PUBLIC_APP_URL
-      ? `${process.env.NEXT_PUBLIC_APP_URL}/api/auth`
-      : "http://localhost:3000/api/auth",
+  baseURL:
+    typeof window !== "undefined"
+      ? `${window.location.origin}/api/auth`
+      : process.env.NEXT_PUBLIC_APP_URL
+        ? `${process.env.NEXT_PUBLIC_APP_URL}/api/auth`
+        : "http://localhost:3000/api/auth",
 });

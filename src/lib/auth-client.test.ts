@@ -19,8 +19,12 @@ describe("authClient", () => {
     expect(typeof authClient.getSession).toBe("function");
   });
 
-  it("exposes useSession via better-auth/react", async () => {
-    const mod = await import("better-auth/react");
-    expect(typeof mod.useSession).toBe("function");
+  it("has useSession hook for reactive session state", () => {
+    // Must be an actual function, not merely defined: the vanilla
+    // "better-auth/client" build proxies unknown properties into API calls, so
+    // `toBeDefined()` alone passes even when the React hook is absent — which
+    // is how a broken login page shipped green. Only the "better-auth/react"
+    // entry point attaches a real `useSession`.
+    expect(typeof authClient.useSession).toBe("function");
   });
 });
