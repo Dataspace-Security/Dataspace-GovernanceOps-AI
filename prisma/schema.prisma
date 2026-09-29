@@ -114,6 +114,10 @@ model User {
   themePref            String        @default("light")
   layoutPref           String        @default("cards")
   emailVerified        Boolean       @default(false)
+  /// When the address was verified. Preserved from the NextAuth-era
+  /// `emailVerified` timestamp, which Better Auth replaced with the boolean
+  /// above; kept so the verification history is not lost.
+  emailVerifiedAt      DateTime?
   image                String?
   consentAt            DateTime?
   termsAcceptedAt      DateTime?
@@ -180,15 +184,21 @@ model ConsentRecord {
 model Account {
   id                     String        @id @default(cuid())
   userId                 String
-  type                   String         @db.Text
-  provider               String         @db.Text
-  providerAccountId      String         @db.Text
+  // Legacy NextAuth fields — nullable so Better Auth creates (providerId/accountId)
+  // still succeed; databaseHooks backfill these on create.
+  type                   String?       @db.Text
+  provider               String?       @db.Text
+  providerAccountId      String?       @db.Text
   accountId              String?       @unique @db.Text
   providerId             String?       @db.Text
   password               String?       @db.Text
-  accessToken            String?       @db.Text
-  refreshToken           String?       @db.Text
-  idToken                String?       @db.Text
+  // Better Auth uses camelCase; these three predate it as snake_case columns.
+  // `@map` keeps the existing OAuth tokens in place — without it Prisma looks
+  // for columns that do not exist and every Account query fails.
+  accessToken            String?       @map("access_token") @db.Text
+  refreshToken           String?       @map("refresh_token") @db.Text
+  idToken                String?       @map("id_token") @db.Text
+  // Stored as unix seconds; databaseHooks convert Better Auth Date → number.
   accessTokenExpiresAt   Int?
   refreshTokenExpiresAt  Int?
   token_type             String?
@@ -196,7 +206,7 @@ model Account {
   session_state          String?
   session_token          String?       @db.Text
   expires                DateTime?
-  expiresAt              Int?
+  expiresAt              Int?          @map("expires_at")
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt
 
@@ -228,15 +238,36 @@ model RevokedToken {
   @@index([expiresAt])
 }
 
+/// The app's own email-verification tokens (signup, resend-verification,
+/// member invites, admin user creation). Backed by the "VerificationToken"
+/// table — it previously carried `@@map("verification")`, which pointed it at
+/// a table that does not exist and broke every query through this model.
 model VerificationToken {
   id         String   @id @default(cuid())
-  identifier String   // email
+  identifier String // email
   token      String   @unique
   expires    DateTime
   userId     String?
   user       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([identifier, token])
+}
+
+/// Better Auth's verification store. Deliberately separate from
+/// VerificationToken: Better Auth requires this exact field set
+/// (identifier/value/expiresAt/createdAt/updatedAt) and writes arbitrary
+/// values, so sharing the app's uniquely-constrained `token` column would be
+/// fragile. The Prisma model name must be `Verification` — the adapter looks
+/// the model up as `prisma.verification`.
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
   @@map("verification")
 }
 

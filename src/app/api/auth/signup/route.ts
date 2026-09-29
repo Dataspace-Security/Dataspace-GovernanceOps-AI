@@ -138,6 +138,8 @@ export async function POST(req: Request) {
       type: "credential",
       provider: "credential",
       providerAccountId: user.id,
+      accountId: user.id,
+      providerId: "credential",
       password: passwordHash,
     },
   });
