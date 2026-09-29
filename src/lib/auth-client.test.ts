@@ -19,12 +19,8 @@ describe("authClient", () => {
     expect(typeof authClient.getSession).toBe("function");
   });
 
-  it("has useSession hook for reactive session state", () => {
-    // useSession is exported from better-auth/react; verify it's accessible
-    expect(() => {
-      // This won't run the hook (no React render context), but confirms
-      // the export exists and is callable.
-      expect(authClient.useSession).toBeDefined();
-    }).not.toThrow();
+  it("exposes useSession via better-auth/react", async () => {
+    const mod = await import("better-auth/react");
+    expect(typeof mod.useSession).toBe("function");
   });
 });

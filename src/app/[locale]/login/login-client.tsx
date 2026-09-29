@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { authClient } from "@/lib/auth-client";
+import { useSession } from "better-auth/react";
 import { error } from "@/lib/toast";
 
 // ── Types ───────────────────────────────────────────────────────
@@ -17,8 +18,7 @@ export default function LoginClient() {
 
   // ── Session polling via Better Auth hook ──────────────────────
   // useSession returns nanostores atom with { data: { user, session }, ... }
-  // @ts-expect-error - authClient.useSession() type mismatch with v1.7.3 types
-  const sessionAtom = authClient.useSession();
+  const sessionAtom = useSession();
 
   useEffect(() => {
     if (!sessionAtom?.data) return;
