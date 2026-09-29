@@ -47,25 +47,41 @@ export function SignupClient() {
       return;
     }
     setLoading(true);
-    // Use Better Auth email+password signup endpoint
+    // Use Better Auth's public signup endpoint with all required fields
     try {
-      const { data, error: signUpError } = await authClient.signUp.email({
-        name: form.name,
-        email: form.email,
-        password: form.password,
+      const res = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: form.name,
+          email: form.email,
+          password: form.password,
+          orgName: form.orgName,
+          phone: form.phone,
+          consent: form.consent,
+          termsAccepted: form.termsAccepted,
+        }),
       });
+      const result = await res.json();
       setLoading(false);
 
-      if (signUpError) {
-        toast.error(signUpError.message || t("couldNotCreate"));
+      if (!res.ok || result.error) {
+        const msg =
+          result?.issues?.fieldErrors
+            ? Object.values(result.issues.fieldErrors).flat().join(", ")
+            : result?.error || t("couldNotCreate");
+        toast.error(msg);
         return;
       }
 
-      if (data?.user) {
-        toast.success(t("welcome"));
-        router.push("/frameworks");
-        router.refresh();
+      if (result.existing) {
+        toast.error(t("emailAlreadyRegistered"));
+        return;
       }
+
+      toast.success(result.verified ? t("welcome") : t("checkYourEmail"));
+      router.push(result.verified ? "/frameworks" : "/verify-email");
+      router.refresh();
     } catch (e) {
       setLoading(false);
       toast.error(

@@ -22,7 +22,8 @@ function generateOtp(): string {
 }
 
 export async function POST(req: Request) {
-  const limit = rateLimit(`signup:${clientIp(req)}`, 5, 60_000);
+  try {
+    const limit = rateLimit(`signup:${clientIp(req)}`, 5, 60_000);
   if (!limit.ok) {
     return NextResponse.json(
       { error: "Too many attempts. Please try again shortly." },
@@ -185,4 +186,11 @@ export async function POST(req: Request) {
   });
   setCsrfCookie(csrfResponse, generateCsrfToken());
   return csrfResponse;
+  } catch (err) {
+    console.error("[SIGNUP] Unhandled error", err);
+    return NextResponse.json(
+      { error: "Server error", details: err instanceof Error ? err.message : String(err) },
+      { status: 500 },
+    );
+  }
 }

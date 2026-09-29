@@ -1,5 +1,5 @@
 import { AlertCircle, ArrowLeft } from "lucide-react";
-import { Link } from "@/i18n/navigation";
+import Link from "next/link";
 import { Button } from "@/components/ui";
 
 export default function NotFound() {
