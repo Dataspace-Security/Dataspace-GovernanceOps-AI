@@ -61,6 +61,30 @@ export default function LoginClient() {
     };
   }, []);
 
+  // ── Show OAuth callback errors (e.g. account_not_linked) ──────
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const err = params.get("error");
+    if (!err) return;
+    if (err === "account_not_linked") {
+      error(
+        "Account not linked",
+        "This email already has an account. Sign in with email/password first, or use the same Google account that matches that email.",
+      );
+    } else if (err === "unable_to_link_account") {
+      error(
+        "Could not link Google",
+        "Please try again, or sign in with email and password.",
+      );
+    } else {
+      error("Sign-in failed", err.replace(/_/g, " "));
+    }
+    params.delete("error");
+    const next = `${window.location.pathname}${params.toString() ? `?${params}` : ""}`;
+    window.history.replaceState({}, "", next);
+  }, []);
+
   // ── Redirect on auth ──────────────────────────────────────────
   useEffect(() => {
     if (authState.status !== "authenticated") return;

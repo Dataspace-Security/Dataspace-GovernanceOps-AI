@@ -95,6 +95,70 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification: false,
   },
+  account: {
+    accountLinking: {
+      enabled: true,
+      // Allow Google (and Microsoft) to auto-link when the email already
+      // exists from email/password signup — otherwise Better Auth returns
+      // account_not_linked and the Google callback fails.
+      trustedProviders: ["google", "microsoft"],
+    },
+  },
+  databaseHooks: {
+    account: {
+      create: {
+        before: async (account) => {
+          const data = { ...account } as Record<string, unknown>;
+          const providerId =
+            typeof data.providerId === "string" ? data.providerId : undefined;
+          const accountId =
+            typeof data.accountId === "string" ? data.accountId : undefined;
+          // Legacy NextAuth columns are still on Account; Better Auth only
+          // sends providerId + accountId — backfill so Prisma + unique index work.
+          const provider =
+            (typeof data.provider === "string" && data.provider) ||
+            providerId ||
+            "unknown";
+          const providerAccountId =
+            (typeof data.providerAccountId === "string" &&
+              data.providerAccountId) ||
+            accountId ||
+            (typeof data.userId === "string" ? data.userId : "");
+          const type =
+            (typeof data.type === "string" && data.type) ||
+            (provider === "credential" ? "credential" : "oidc");
+
+          // Better Auth passes Date for token expiry; DB column is Int (unix s).
+          const toUnix = (value: unknown): number | undefined => {
+            if (value instanceof Date)
+              return Math.floor(value.getTime() / 1000);
+            if (typeof value === "number" && Number.isFinite(value))
+              return value;
+            return undefined;
+          };
+          const accessTokenExpiresAt = toUnix(data.accessTokenExpiresAt);
+          const refreshTokenExpiresAt = toUnix(data.refreshTokenExpiresAt);
+
+          return {
+            // Cast: Better Auth types expect Date for expiry fields, but our
+            // Prisma Account columns are Int unix seconds.
+            data: {
+              ...account,
+              type,
+              provider,
+              providerAccountId,
+              ...(accessTokenExpiresAt !== undefined
+                ? { accessTokenExpiresAt }
+                : {}),
+              ...(refreshTokenExpiresAt !== undefined
+                ? { refreshTokenExpiresAt }
+                : {}),
+            } as typeof account,
+          };
+        },
+      },
+    },
+  },
   session: {
     updateAge: SESSION_UPDATE_AGE_S,
     expiresIn: SESSION_MAX_AGE_S,
