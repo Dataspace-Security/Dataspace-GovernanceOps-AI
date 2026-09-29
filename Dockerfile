@@ -35,13 +35,15 @@ COPY --from=deps /app/package.json ./package.json
 
 # Copy Prisma generated client
 COPY --from=deps /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=deps /app/prisma ./prisma
+COPY docker-entrypoint.sh /app/docker-entrypoint.sh
+RUN chmod +x /app/docker-entrypoint.sh
 
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nodejs && \
     rm -rf /sbin/apk /usr/bin/apk /etc/apk /var/cache/apk /lib/apk && \
     rm -rf /var/lib/apt /usr/bin/apt* /usr/bin/dpkg* 2>/dev/null || true
 
-# Ensure cache dirs are writable by the non-root user (after user exists)
 RUN mkdir -p /app/.next/cache/images && chown -R nodejs:nodejs /app/.next
 
 USER nodejs
@@ -52,4 +54,5 @@ ENV PORT 3000
 ENV NODE_ENV production
 ENV NEXT_TELEMETRY_DISABLED=1
 
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
 CMD ["npm", "start"]
