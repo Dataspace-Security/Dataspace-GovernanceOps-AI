@@ -54,7 +54,9 @@ export function Navbar() {
       }
     };
     sync();
-    const onVis = () => { if (document.visibilityState === "visible") sync(); };
+    const onVis = () => {
+      if (document.visibilityState === "visible") sync();
+    };
     window.addEventListener("visibilitychange", onVis);
     return () => {
       cancelled = true;
@@ -319,7 +321,7 @@ export function Navbar() {
                     onClick={async () => {
                       setOpen(false);
                       await authClient.signOut();
-                    window.location.replace("/");
+                      window.location.replace("/");
                     }}
                     className="rounded-btn bg-primary text-primary-foreground flex-1 px-3 py-2.5 text-sm font-semibold"
                   >
