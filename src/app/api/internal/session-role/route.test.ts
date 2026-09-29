@@ -16,7 +16,9 @@ import { NextResponse } from "next/server";
 import { GET } from "@/app/api/internal/session-role/route";
 
 function mockSession(
-  user: { id: string; email: string; role: string; orgId: string | null } | undefined,
+  user:
+    | { id: string; email: string; role: string; orgId: string | null }
+    | undefined,
 ) {
   mockGetSession.mockResolvedValue(
     user
@@ -44,7 +46,12 @@ describe("GET /api/internal/session-role", () => {
   });
 
   it("returns 200 with role when user is authenticated", async () => {
-    mockSession({ id: "u1", email: "a@test.com", role: "ADMIN", orgId: "org-1" });
+    mockSession({
+      id: "u1",
+      email: "a@test.com",
+      role: "ADMIN",
+      orgId: "org-1",
+    });
     const res = await GET(makeReq());
     expect(res.status).toBe(200);
     const data = await res.json();

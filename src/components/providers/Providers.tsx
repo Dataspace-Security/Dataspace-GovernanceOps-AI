@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState, useCallback, createContext, useContext } from "react";
+import {
+  useEffect,
+  useState,
+  useCallback,
+  createContext,
+  useContext,
+} from "react";
 import { authClient } from "@/lib/auth-client";
 import type { BetterAuthUser } from "@/lib/session";
 import { Toaster } from "react-hot-toast";
@@ -12,14 +18,20 @@ interface SessionState {
   loading: boolean;
 }
 
-const SessionContext = createContext<SessionState>({ user: null, loading: true });
+const SessionContext = createContext<SessionState>({
+  user: null,
+  loading: true,
+});
 
 export function useSessionState() {
   return useContext(SessionContext);
 }
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<SessionState>({ user: null, loading: true });
+  const [state, setState] = useState<SessionState>({
+    user: null,
+    loading: true,
+  });
 
   // Fetch session on mount and when the window regains focus.
   const refresh = useCallback(async () => {
@@ -39,7 +51,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     void refresh();
-    const onFocus = () => { if (document.visibilityState === "visible") void refresh(); };
+    const onFocus = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
     window.addEventListener("visibilitychange", onFocus);
     return () => window.removeEventListener("visibilitychange", onFocus);
   }, [refresh]);
@@ -49,7 +63,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
   // broadcast channel; no additional listener is needed here.
 
   return (
-    <SessionContext.Provider value={{ user: state.user, loading: state.loading }}>
+    <SessionContext.Provider
+      value={{ user: state.user, loading: state.loading }}
+    >
       <AppearanceProvider>
         {children}
         <Toaster
