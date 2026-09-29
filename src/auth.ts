@@ -33,7 +33,7 @@ const microsoftProvider = process.env.MICROSOFT_CLIENT_ID
   : undefined;
 
 // ── Email helpers ───────────────────────────────────────────────
-const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
 // ── Email OTP plugin options ────────────────────────────────────
 const emailOTPOpts = {
@@ -50,8 +50,8 @@ const emailOTPOpts = {
 // ── Better Auth instance ────────────────────────────────────────
 export const auth = betterAuth({
   database: databaseAdapter,
-  trustedOrigins: [process.env.APP_URL ?? "http://localhost:3000"],
-  baseURL: process.env.AUTH_URL ?? process.env.APP_URL ?? "http://localhost:3000",
+  trustedOrigins: [process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"],
+  baseURL: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
   socialProviders: {
     ...(googleProvider ? { google: googleProvider } : {}),
   },
@@ -113,3 +113,4 @@ export function toNextJsHandler(handler: (req: Request) => Promise<Response>) {
     DELETE: handler,
   };
 }
+# rebuild cache buster 2026-09-29
