@@ -10,7 +10,8 @@ export default async function ForgotPasswordPage({
   searchParams,
 }: PageProps) {
   const sp = await searchParams;
-  const mode = (sp?.mode === "reset" ? "reset" : "request") as "request" | "reset";
+  const mode = (sp?.mode === "reset" ? "reset" : "request") as
+    "request" | "reset";
 
   return <ForgotPasswordClient initialMode={mode} />;
 }

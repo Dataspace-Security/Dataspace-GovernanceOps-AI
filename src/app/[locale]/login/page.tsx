@@ -18,7 +18,10 @@ export default async function LoginPage() {
   const locale = await getLocale();
 
   if (user) {
-    redirect({ href: homePathForRole(user.role as import("@prisma/client").Role), locale });
+    redirect({
+      href: homePathForRole(user.role as import("@prisma/client").Role),
+      locale,
+    });
   }
 
   return <LoginClient />;

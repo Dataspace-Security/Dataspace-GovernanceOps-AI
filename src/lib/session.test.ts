@@ -41,7 +41,8 @@ import {
 } from "@/lib/session";
 
 function mockSession(
-  user: { id: string; email: string; role: Role; orgId: string | null } | undefined,
+  user:
+    { id: string; email: string; role: Role; orgId: string | null } | undefined,
 ) {
   mockGetSession.mockResolvedValue(
     user
@@ -65,7 +66,12 @@ describe("getCurrentUser", () => {
   });
 
   it("returns a BetterAuthUser with all fields when session has a user", async () => {
-    mockSession({ id: "u1", email: "admin@test.com", role: "ADMIN", orgId: "org-1" });
+    mockSession({
+      id: "u1",
+      email: "admin@test.com",
+      role: "ADMIN",
+      orgId: "org-1",
+    });
     const user = await getCurrentUser();
     expect(user).not.toBeNull();
     expect(user!.id).toBe("u1");
@@ -103,7 +109,12 @@ describe("requireUser", () => {
   });
 
   it("returns the user when authenticated", async () => {
-    mockSession({ id: "u1", email: "a@test.com", role: "MEMBER", orgId: "org-1" });
+    mockSession({
+      id: "u1",
+      email: "a@test.com",
+      role: "MEMBER",
+      orgId: "org-1",
+    });
     const user = await requireUser();
     expect(user.email).toBe("a@test.com");
   });
@@ -122,18 +133,33 @@ describe("requireRole", () => {
   });
 
   it("returns user when role meets the minimum", async () => {
-    mockSession({ id: "u1", email: "a@test.com", role: "ADMIN", orgId: "org-1" });
+    mockSession({
+      id: "u1",
+      email: "a@test.com",
+      role: "ADMIN",
+      orgId: "org-1",
+    });
     const user = await requireRole("MEMBER");
     expect(user.role).toBe("ADMIN");
   });
 
   it("throws ForbiddenError when role is below minimum", async () => {
-    mockSession({ id: "u1", email: "m@test.com", role: "MEMBER", orgId: "org-1" });
+    mockSession({
+      id: "u1",
+      email: "m@test.com",
+      role: "MEMBER",
+      orgId: "org-1",
+    });
     await expect(requireRole("ADMIN")).rejects.toThrow(ForbiddenError);
   });
 
   it("allows SUPER_ADMIN for any minimum role", async () => {
-    mockSession({ id: "u1", email: "sa@test.com", role: "SUPER_ADMIN", orgId: null });
+    mockSession({
+      id: "u1",
+      email: "sa@test.com",
+      role: "SUPER_ADMIN",
+      orgId: null,
+    });
     const user = await requireRole("ADMIN");
     expect(user.role).toBe("SUPER_ADMIN");
   });
@@ -147,13 +173,23 @@ describe("requireRoleOrNull", () => {
   });
 
   it("returns user when role meets minimum", async () => {
-    mockSession({ id: "u1", email: "a@test.com", role: "ADMIN", orgId: "org-1" });
+    mockSession({
+      id: "u1",
+      email: "a@test.com",
+      role: "ADMIN",
+      orgId: "org-1",
+    });
     const result = await requireRoleOrNull("MEMBER");
     expect(result!.role).toBe("ADMIN");
   });
 
   it("returns null when role is below minimum (no error thrown)", async () => {
-    mockSession({ id: "u1", email: "m@test.com", role: "MEMBER", orgId: "org-1" });
+    mockSession({
+      id: "u1",
+      email: "m@test.com",
+      role: "MEMBER",
+      orgId: "org-1",
+    });
     const result = await requireRoleOrNull("ADMIN");
     expect(result).toBeNull();
   });
