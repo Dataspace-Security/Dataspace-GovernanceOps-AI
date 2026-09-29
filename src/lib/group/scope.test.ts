@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { groupAccessAllowed, assertManaged, canAddEntity } from "./scope-rules";
 
 // Pure isolation rules only — kept off scope.ts/entitlement.ts so vitest never
-// pulls in next-auth or prisma (mirrors store/scope.test.ts).
+// pulls in better-auth or prisma (mirrors store/scope.test.ts).
 
 describe("groupAccessAllowed (capability gate)", () => {
   it("allows ADMIN and above when the cap is positive", () => {

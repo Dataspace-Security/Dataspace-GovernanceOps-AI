@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { useSession, signOut } from "next-auth/react";
+import { authClient } from "@/lib/auth-client";
 import {
   Search,
   Menu,
@@ -34,51 +34,33 @@ export function Navbar() {
   const [menu, setMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [q, setQ] = useState("");
-  const { data: session, status, update } = useSession();
-  const rawUser = session?.user;
 
-  // Always start with no user — the useEffect sync below fetches the
-  // server-fresh session. Initialising from rawUser causes the navbar to
-  // briefly flash the logged-in state after logout (NextAuth's client cache
-  // still holds the old session during a hard navigation).
+  // Better Auth session state — synced from server on mount and visibility change.
   const [user, setUser] = useState<ActiveUser>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
-    // Keep client-side session in sync with the server (handles signout).
     const sync = async () => {
       try {
-        const res = await fetch("/api/auth/session", {
-          cache: "no-store",
-          headers: { "Cache-Control": "no-cache" },
-        });
-        if (cancelled) return;
-        const data = await res.json();
-        const u = data.user ?? null;
-        setUser(
-          u
-            ? {
-                id: String(u.id ?? ""),
-                name: u.name ?? null,
-                email: String(u.email ?? ""),
-                role: (u.role as Role) ?? "MEMBER",
-                orgId: (u.orgId as string | null | undefined) ?? null,
-                locale: String(u.locale ?? "en"),
-              }
-            : null,
-        );
+        const { data } = await authClient.getSession();
+        const u = (data as { user?: ActiveUser } | null)?.user ?? null;
+        if (!cancelled) {
+          setUser(u);
+          setLoading(false);
+        }
       } catch {
-        // offline — keep last known state
+        if (!cancelled) setLoading(false);
       }
     };
     sync();
     const onVis = () => {
       if (document.visibilityState === "visible") sync();
     };
-    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("visibilitychange", onVis);
     return () => {
       cancelled = true;
-      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("visibilitychange", onVis);
     };
   }, []);
 
@@ -86,24 +68,14 @@ export function Navbar() {
   const activeUser = user;
   const isAuthed = activeUser !== null;
 
-  // Once the server confirms the user is logged out, clear NextAuth's
-  // stale client-side status so the navbar instantly reflects reality.
-  useEffect(() => {
-    if (!activeUser && status === "authenticated") {
-      // Trigger a NextAuth session refresh to reconcile the client cache.
-      // This is a no-op if NextAuth already cleared its cache, but
-      // ensures the dropdown doesn't re-appear on fast navigations.
-      void update();
-    }
-    // activeUser is intentionally the only dep — we re-sync whenever
-    // the server-fetched session changes so the UI is always correct.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeUser]);
-  const isAdmin = activeUser ? hasRole(activeUser.role, "ADMIN") : false;
+  // User state is managed by getSession / visibilitychange in the effect above.
+  // When authClient.getSession() returns null, `user` clears naturally and
+  // the navbar re-renders with the logged-out links — no full-page reload needed.
+  const isAdmin = user ? hasRole(user.role, "ADMIN") : false;
   const isConsultant =
-    activeUser?.role === "CONSULTANT" || activeUser?.role === "SUPER_ADMIN";
+    user?.role === "CONSULTANT" || user?.role === "SUPER_ADMIN";
 
-  const links: { href: string; label: string; free?: boolean }[] = activeUser
+  const links: { href: string; label: string; free?: boolean }[] = user
     ? [
         { href: "/dashboard", label: t("dashboard") },
         { href: "/compliance", label: t("compliance") },
@@ -257,11 +229,9 @@ export function Navbar() {
                       type="button"
                       onClick={async () => {
                         setMenu(false);
-                        // Use NextAuth signOut (handles CSRF + cookie clearing)
-                        // followed by a hard redirect to drop any client-cached
-                        // session state from next-auth/react.
-                        await signOut({ redirect: false });
-                        window.location.replace("/login");
+                        // Use Better Auth signOut + hard redirect.
+                        await authClient.signOut();
+                        window.location.replace("/");
                       }}
                       className="border-border text-foreground hover:bg-surface-muted flex w-full items-center gap-2.5 border-t px-4 py-2.5 text-left text-sm transition"
                     >
@@ -350,7 +320,8 @@ export function Navbar() {
                     type="button"
                     onClick={async () => {
                       setOpen(false);
-                      await signOut({ callbackUrl: "/" });
+                      await authClient.signOut();
+                      window.location.replace("/");
                     }}
                     className="rounded-btn bg-primary text-primary-foreground flex-1 px-3 py-2.5 text-sm font-semibold"
                   >

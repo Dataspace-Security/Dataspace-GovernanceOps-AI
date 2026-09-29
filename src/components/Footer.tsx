@@ -2,11 +2,12 @@ import { useTranslations } from "next-intl";
 import { BrandLogo } from "@/components/BrandLogo";
 import { Link } from "@/i18n/navigation";
 import { ShieldCheck } from "lucide-react";
+import { PoweredBy } from "@/components/PoweredBy";
+import { COPYRIGHT_LINE } from "@/lib/company";
 
 export function Footer() {
   const t = useTranslations("Footer");
   const tn = useTranslations("Nav");
-  const year = 2026;
 
   return (
     <footer className="border-border bg-surface-muted text-card-foreground mt-auto border-t">
@@ -34,6 +35,7 @@ export function Footer() {
         </FooterCol>
 
         <FooterCol title={t("product")}>
+          <FooterLink href="/frameworks">Products</FooterLink>
           <FooterLink href="/features">{tn("features")}</FooterLink>
           <FooterLink href="/docs">Documentation</FooterLink>
           <FooterLink href="/pricing">{tn("pricing")}</FooterLink>
@@ -45,15 +47,19 @@ export function Footer() {
         </FooterCol>
 
         <FooterCol title={t("legal")}>
+          <FooterLink href="/legal">Legal &amp; Company Information</FooterLink>
           <FooterLink href="/privacy">{t("privacy")}</FooterLink>
           <FooterLink href="/terms">{t("terms")}</FooterLink>
         </FooterCol>
       </div>
 
       <div className="border-border border-t py-6">
-        <p className="layout-container text-muted-foreground text-center text-xs">
-          © {year} {tn("brand")}. {t("rights")}
-        </p>
+        <div className="layout-container text-muted-foreground flex flex-col items-center justify-between gap-2 text-xs sm:flex-row">
+          <p>
+            {COPYRIGHT_LINE} {t("rights")}
+          </p>
+          <PoweredBy className="font-medium" />
+        </div>
       </div>
     </footer>
   );

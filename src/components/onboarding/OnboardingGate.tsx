@@ -1,18 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSession } from "next-auth/react";
 import { useRouter } from "@/i18n/navigation";
 import toast from "react-hot-toast";
 import { cn } from "@/lib/utils";
 import { Button, Card } from "@/components/ui";
 import { csrfHeaders } from "@/lib/csrf";
+import { useSessionState } from "@/components/providers/Providers";
 
 export function OnboardingGate() {
-  const { data: session, status, update } = useSession();
+  const { user, loading: sessionLoading } = useSessionState();
   const router = useRouter();
   const [dismissed, setDismissed] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [formLoading, setFormLoading] = useState(false);
   const [orgName, setOrgName] = useState("");
   const [phone, setPhone] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -24,7 +24,7 @@ export function OnboardingGate() {
   } | null>(null);
 
   useEffect(() => {
-    if (status !== "authenticated" || session?.user?.role !== "ADMIN") return;
+    if (sessionLoading || !user?.role || user.role !== "ADMIN") return;
     fetch("/api/account/profile", { credentials: "include" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -34,21 +34,20 @@ export function OnboardingGate() {
         setPhone(data.billingPhone ?? "");
       })
       .catch(() => {});
-  }, [session?.user?.role, status]);
+  }, [user?.role, sessionLoading]);
 
   const show =
     !dismissed &&
-    status === "authenticated" &&
-    !!session?.user &&
+    !sessionLoading &&
+    !!user &&
     !!profile &&
-    (!profile.orgId ||
-      (session.user.role === "ADMIN" && !profile.billingPhone));
+    (!profile.orgId || (user?.role === "ADMIN" && !profile.billingPhone));
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!orgName.trim() || !phone.trim()) return;
 
-    setLoading(true);
+    setFormLoading(true);
     try {
       const res = await fetch(
         profile?.orgId ? "/api/account/profile" : "/api/auth/onboarding",
@@ -64,7 +63,7 @@ export function OnboardingGate() {
                   name:
                     (nameEdited
                       ? displayName
-                      : (session?.user.name ?? displayName)
+                      : (user?.name ?? displayName)
                     ).trim() || undefined,
                 }
               : {
@@ -73,7 +72,7 @@ export function OnboardingGate() {
                   name:
                     (nameEdited
                       ? displayName
-                      : (session?.user.name ?? displayName)
+                      : (user?.name ?? displayName)
                     ).trim() || undefined,
                 },
           ),
@@ -87,15 +86,12 @@ export function OnboardingGate() {
       }
 
       toast.success("Workspace created!");
-      // Hide the modal immediately, then refresh the session JWT.
       setDismissed(true);
-      await update();
       router.push("/frameworks");
-      router.refresh();
     } catch {
       toast.error("Network error. Please try again.");
     } finally {
-      setLoading(false);
+      setFormLoading(false);
     }
   }
 
@@ -168,9 +164,7 @@ export function OnboardingGate() {
             <input
               id="displayName"
               placeholder="e.g. Aadesh Bhujbal"
-              value={
-                nameEdited ? displayName : (session?.user.name ?? displayName)
-              }
+              value={nameEdited ? displayName : (user?.name ?? displayName)}
               onChange={(e) => {
                 setNameEdited(true);
                 setDisplayName(e.target.value);
@@ -186,10 +180,10 @@ export function OnboardingGate() {
 
           <Button
             type="submit"
-            disabled={loading || !orgName.trim() || !phone.trim()}
+            disabled={formLoading || !orgName.trim() || !phone.trim()}
             className="w-full"
           >
-            {loading ? "Creating…" : "Create workspace"}
+            {formLoading ? "Creating…" : "Create workspace"}
           </Button>
         </form>
       </Card>

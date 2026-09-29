@@ -72,7 +72,7 @@ async function seedUsers() {
       name: "Platform Owner",
       passwordHash: password,
       role: "SUPER_ADMIN",
-      emailVerified: new Date(),
+      emailVerified: true,
       consentAt: new Date(),
     },
   });
@@ -96,7 +96,7 @@ async function seedUsers() {
       passwordHash: password,
       role: "ADMIN",
       orgId: org.id,
-      emailVerified: new Date(),
+      emailVerified: true,
       consentAt: new Date(),
     },
   });
@@ -126,14 +126,14 @@ async function seedConsultant() {
     update: {
       role: "CONSULTANT",
       passwordHash: password,
-      emailVerified: new Date(),
+      emailVerified: true,
     },
     create: {
       email: "consultant@dataspace.test",
       name: "Priya Consultant",
       passwordHash: password,
       role: "CONSULTANT",
-      emailVerified: new Date(),
+      emailVerified: true,
       consentAt: new Date(),
     },
   });
@@ -225,7 +225,7 @@ async function seedDemoAllAccess(clientOrgIds: string[]) {
       role: "SUPER_ADMIN",
       orgId: org.id,
       passwordHash: password,
-      emailVerified: new Date(),
+      emailVerified: true,
     },
     create: {
       email: "demo@dataspace.test",
@@ -233,7 +233,7 @@ async function seedDemoAllAccess(clientOrgIds: string[]) {
       passwordHash: password,
       role: "SUPER_ADMIN",
       orgId: org.id,
-      emailVerified: new Date(),
+      emailVerified: true,
       consentAt: new Date(),
     },
   });

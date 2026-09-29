@@ -103,7 +103,7 @@ export async function POST(req: Request) {
       passwordHash,
       role: targetRole,
       orgId: user.orgId,
-      emailVerified: new Date(), // auto-verify since they were invited
+      emailVerified: true, // auto-verify since they were invited
     },
     select: { id: true, email: true, name: true, role: true, orgId: true },
   });

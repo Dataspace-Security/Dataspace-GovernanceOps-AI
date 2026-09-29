@@ -34,7 +34,32 @@ function looksPlaceholder(value: string): boolean {
   return PLACEHOLDER_PATTERNS.some((p) => p.test(value));
 }
 
+function isUnresolvedReference(value: string): boolean {
+  return /\$\{[A-Za-z_][A-Za-z0-9_]*\}/.test(value);
+}
+
 export function validateEnv(): void {
+  // Normalize env vars that may contain unresolved Docker-style references
+  // (e.g. AUTH_URL=${NEXT_PUBLIC_APP_URL} — Docker does not resolve nested vars).
+  // If the referenced var exists, use its value; otherwise clear the bad value
+  // so fallback logic below can populate it correctly.
+  if (isUnresolvedReference(process.env.AUTH_URL ?? "")) {
+    const resolved =
+      process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL;
+    if (resolved) {
+      process.env.AUTH_URL = resolved;
+    } else {
+      delete process.env.AUTH_URL;
+    }
+  }
+  if (isUnresolvedReference(process.env.CORS_ORIGIN ?? "")) {
+    const resolved = process.env.NEXT_PUBLIC_APP_URL;
+    if (resolved) {
+      process.env.CORS_ORIGIN = resolved;
+    } else {
+      delete process.env.CORS_ORIGIN;
+    }
+  }
   // Populate sensible fallbacks from alternative environment variables if present
   if (!process.env.AUTH_URL) {
     const fallback =

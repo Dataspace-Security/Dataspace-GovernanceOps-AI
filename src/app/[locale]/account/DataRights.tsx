@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { signOut } from "next-auth/react";
+import { authClient } from "@/lib/auth-client";
 import { useTranslations } from "next-intl";
 import toast from "react-hot-toast";
 import { csrfHeaders } from "@/lib/csrf";
@@ -28,7 +28,8 @@ export function DataRights() {
       return;
     }
     toast.success(t("deleted"));
-    signOut({ callbackUrl: "/" });
+    await authClient.signOut();
+    window.location.href = "/";
   }
 
   return (

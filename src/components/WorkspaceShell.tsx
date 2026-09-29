@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { useSession, signOut } from "next-auth/react";
+import type { BetterAuthUser } from "@/lib/session";
+import { useSessionState } from "@/components/providers/Providers";
+import { authClient } from "@/lib/auth-client";
 import {
   LayoutDashboard,
   ListChecks,
@@ -138,8 +140,7 @@ function pathInFramework(pathname: string): FwKey | null {
 export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations("Nav");
   const pathname = usePathname();
-  const { data: session } = useSession();
-  const user = session?.user;
+  const { user } = useSessionState();
   const isAdmin = user ? hasRole(user.role, "ADMIN") : false;
   const isConsultant =
     user?.role === "CONSULTANT" || user?.role === "SUPER_ADMIN";
@@ -592,7 +593,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                 </Link>
                 <button
                   type="button"
-                  onClick={() => signOut({ callbackUrl: "/login" })}
+                  onClick={async () => {
+                    await authClient.signOut();
+                    window.location.href = "/login";
+                  }}
                   className="border-border text-foreground hover:bg-surface-muted flex w-full items-center gap-2.5 border-t px-4 py-2.5 text-left text-sm transition"
                 >
                   <LogOut className="text-muted-foreground h-4 w-4" />

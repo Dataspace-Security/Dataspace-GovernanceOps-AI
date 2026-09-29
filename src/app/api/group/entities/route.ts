@@ -156,7 +156,7 @@ export async function POST(req: Request) {
               role: "ADMIN",
               orgId: org.id,
               consentAt: new Date(),
-              emailVerified: new Date(),
+              emailVerified: true,
             },
           });
           adminUserId = u.id;

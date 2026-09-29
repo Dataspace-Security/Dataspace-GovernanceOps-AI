@@ -101,7 +101,7 @@ export async function POST(req: Request) {
 
     // New orgs start on Free — no automatic trial. Users can upgrade or start
     // a 7-day Pro trial from /billing when they're ready.
-    const starterPlan = await prisma.plan.findUnique({
+    const starterPlan = await tx.plan.findUnique({
       where: { key: "free" },
     });
     await tx.subscription.create({
@@ -123,9 +123,23 @@ export async function POST(req: Request) {
         orgId: org.id,
         consentAt: new Date(),
         termsAcceptedAt: new Date(),
-        emailVerified: autoVerify ? new Date() : null,
+        emailVerified: autoVerify,
       },
+      select: { id: true, name: true, email: true, role: true, orgId: true },
     });
+  });
+
+  // Also create a Better Auth credential account so authClient.signIn.email()
+  // can find the user by email + password. The credential provider uses
+  // providerId="credential" and the user ID as the account identifier.
+  await prisma.account.create({
+    data: {
+      userId: user.id,
+      type: "credential",
+      provider: "credential",
+      providerAccountId: user.id,
+      password: passwordHash,
+    },
   });
 
   // Record the initial DPDP consent (required purposes) in the consent ledger.

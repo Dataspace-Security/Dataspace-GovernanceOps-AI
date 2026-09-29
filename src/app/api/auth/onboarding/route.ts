@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { getCurrentUser } from "@/lib/session";
 import { validateOrgName } from "@/lib/validation";
 import { recordInitialConsent } from "@/lib/consent";
 import { normalizeCustomerPhone } from "@/lib/payments/customer-phone";
 
 export async function POST(req: Request) {
   // Authenticate — the session cookie is set by the Google OAuth callback.
-  const session = await auth();
-  if (!session?.user?.id) {
+  const user = await getCurrentUser();
+  if (!user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -49,10 +49,10 @@ export async function POST(req: Request) {
   // existing admin organization as an idempotent profile completion instead
   // of returning a misleading conflict.
   const currentUser = await prisma.user.findUnique({
-    where: { id: session.user.id },
+    where: { id: user.id },
     select: { orgId: true, role: true },
   });
-  const existingOrgId = session.user.orgId ?? currentUser?.orgId;
+  const existingOrgId = user.orgId ?? currentUser?.orgId;
   if (existingOrgId) {
     if (currentUser?.role !== "ADMIN" && currentUser?.role !== "SUPER_ADMIN") {
       return NextResponse.json(
@@ -67,7 +67,7 @@ export async function POST(req: Request) {
     });
     if (name?.trim()) {
       await prisma.user.update({
-        where: { id: session.user.id },
+        where: { id: user.id },
         data: { name: name.trim() },
       });
     }
@@ -75,11 +75,11 @@ export async function POST(req: Request) {
   }
 
   // Create org + Free subscription + link user in one transaction.
-  const result = await prisma.$transaction(async (tx) => {
+  const orgResult = await prisma.$transaction(async (tx) => {
     const org = await tx.organization.create({
       data: {
         name: orgName.trim(),
-        billingEmail: session.user.email!,
+        billingEmail: user.email!,
         billingPhone,
       },
     });
@@ -95,8 +95,8 @@ export async function POST(req: Request) {
       },
     });
 
-    const user = await tx.user.update({
-      where: { id: session.user.id },
+    const updatedUser = await tx.user.update({
+      where: { id: user.id },
       data: {
         orgId: org.id,
         role: "ADMIN",
@@ -105,17 +105,17 @@ export async function POST(req: Request) {
       select: { id: true, name: true, email: true, role: true, orgId: true },
     });
 
-    return { org, user };
+    return { org, user: updatedUser };
   });
 
   // Record initial DPDP consent (best-effort).
-  const consentResult = await recordInitialConsent(result.user.id);
+  const consentResult = await recordInitialConsent(orgResult.user.id);
   if (!consentResult.ok) {
     console.error("[ONBOARDING] Consent recording failed", {
-      userId: result.user.id,
+      userId: orgResult.user.id,
       reason: consentResult.reason,
     });
   }
 
-  return NextResponse.json({ ok: true, orgId: result.org.id });
+  return NextResponse.json({ ok: true, orgId: orgResult.org.id });
 }

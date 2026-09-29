@@ -10,6 +10,7 @@ import { ThemeLayoutSwitcher } from "@/components/ThemeLayoutSwitcher";
 import { RootErrorBoundary } from "@/components/RootErrorBoundary";
 import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
 import { AppChrome } from "@/components/AppChrome";
+import { LEGAL_NAME, REGISTERED_ADDRESS } from "@/lib/company";
 import "../globals.css";
 
 const THEMES = ["light", "dark", "contrast", "corporate", "calm"];
@@ -113,7 +114,16 @@ export default async function LocaleLayout({
               "@context": "https://schema.org",
               "@type": "Organization",
               name: "Dataspace GovernanceOps AI",
+              legalName: LEGAL_NAME,
               url: SITE_URL,
+              address: {
+                "@type": "PostalAddress",
+                streetAddress: `${REGISTERED_ADDRESS.line1}, ${REGISTERED_ADDRESS.line2}`,
+                addressLocality: REGISTERED_ADDRESS.city,
+                addressRegion: REGISTERED_ADDRESS.state,
+                postalCode: REGISTERED_ADDRESS.postalCode,
+                addressCountry: REGISTERED_ADDRESS.country,
+              },
               logo: {
                 "@type": "ImageObject",
                 url: "/dss-logo-white.png",

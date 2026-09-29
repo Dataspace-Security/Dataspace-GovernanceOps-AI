@@ -15,7 +15,7 @@ import {
   Trash2,
   Download,
 } from "lucide-react";
-import { requireUser } from "@/lib/session";
+import { requireRole } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { hasPlanFeature } from "@/lib/billing";
 import { getRegWatchAlert } from "@/lib/compliance/regwatch";
@@ -95,7 +95,7 @@ export default async function DashboardPage({
 }) {
   const t = await getTranslations("Dashboard");
   const framework = normalizeFramework((await searchParams).framework);
-  const user = await requireUser();
+  const user = await requireRole("SUPER_ADMIN");
 
   // Mission Control is the DPDP/core workspace home — its primary assessment
   // context is the latest DPDP assessment, never a standalone (SEBI) one.
