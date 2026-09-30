@@ -139,6 +139,11 @@ export async function POST(req: Request) {
       type: "credential",
       provider: "credential",
       providerAccountId: user.id,
+      // Better Auth 1.x sign-in looks for account.providerId === "credential"
+      // and account.accountId === user.id — these are DIFFERENT columns from
+      // provider / providerAccountId, so we must populate both pairs.
+      providerId: "credential",
+      accountId: user.id,
       password: passwordHash,
     },
   });

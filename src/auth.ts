@@ -8,6 +8,7 @@ import {
   verificationEmailOtp,
   passwordResetEmail,
 } from "@/lib/mail";
+import bcrypt from "bcryptjs";
 
 validateEnv();
 
@@ -94,6 +95,10 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
+    password: {
+      hash: async ({ password }) => bcrypt.hash(password, 12),
+      verify: async ({ hash, password }) => bcrypt.compare(password, hash),
+    },
   },
   session: {
     updateAge: SESSION_UPDATE_AGE_S,
