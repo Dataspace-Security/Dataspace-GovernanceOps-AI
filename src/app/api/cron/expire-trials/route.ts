@@ -180,4 +180,3 @@ async function resolveOrgEmails(
   return [...set];
 }
 
-export { POST as safePOST };

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
+import { writeAudit } from "@/lib/audit";
+import { AUTH_AUDIT, requestMeta } from "@/lib/auth-events";
 
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24;
 
@@ -113,6 +115,10 @@ export async function POST(req: Request) {
     }),
     prisma.verificationToken.delete({ where: { id: record.id } }),
   ]);
+  await writeAudit(user.id, AUTH_AUDIT.emailVerified, undefined, {
+    ...requestMeta(req.headers),
+    method: "otp",
+  });
 
   return NextResponse.json({ ok: true, verified: true });
 }

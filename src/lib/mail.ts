@@ -269,6 +269,17 @@ export function teamInviteReminder(
 }
 
 /** Password reset email. */
+/** One-time code for the OTP-based password reset (emailOTP plugin, type "forget-password"). */
+export function passwordResetOtpEmail(otp: string) {
+  return {
+    subject: "Your password reset code — Dataspace GovernanceOps AI",
+    html: `<p>We received a request to reset your password.</p>
+<p>Your reset code is:</p>
+<h2 style="letter-spacing:0.5em;font-family:monospace">${otp}</h2>
+<p>This code expires in 10 minutes. If you did not request a reset, you can safely ignore this email — your password will not change.</p>`,
+  };
+}
+
 export function passwordResetEmail(resetLink: string) {
   return {
     subject: "Reset your Dataspace GovernanceOps AI password",

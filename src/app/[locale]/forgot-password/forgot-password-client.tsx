@@ -1,236 +1,193 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { authClient } from "@/lib/auth-client";
-import { Link, useRouter } from "@/i18n/navigation";
-import { error, success } from "@/lib/toast";
+import { Link } from "@/i18n/navigation";
+import { Button } from "@/components/ui";
+import { error as toastError, success as toastSuccess } from "@/lib/toast";
+import { Field } from "@/components/auth/Field";
+import { EmailChip } from "@/components/auth/steps/EmailChip";
 
-export type ForgotPasswordProps = {
-  initialMode: "request" | "reset";
-};
+/**
+ * OTP-based password reset (Better Auth emailOTP plugin, type "forget-password"):
+ *   1. request — email → code is sent (always "sent" so addresses aren't probed)
+ *   2. reset   — code + new password → password replaced, lock cleared, audited
+ */
+type Step = "request" | "reset" | "done";
 
-// ── Component ───────────────────────────────────────────────────
-export function ForgotPasswordClient({ initialMode }: ForgotPasswordProps) {
-  const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [submitted, setSubmitted] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [mode] = useState(initialMode);
+const OTP_LENGTH = 6;
+const MIN_PASSWORD = 8;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function ForgotPasswordClient({ initialEmail = "" }: { initialEmail?: string }) {
+  const t = useTranslations("Auth");
+  const [step, setStep] = useState<Step>("request");
+  const [email, setEmail] = useState(initialEmail);
   const [otp, setOtp] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [resetDone, setResetDone] = useState(false);
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-
-    if (mode === "reset") {
-      // Reset mode: verify OTP + set new password
-      if (!otp || !newPassword) {
-        error("Missing fields", "Please enter the OTP and new password.");
-        return;
-      }
-      setLoading(true);
-      try {
-        await authClient.resetPassword({
-          token: otp,
-          newPassword,
-        });
-        setResetDone(true);
-        success(
-          "Password reset",
-          "You can now sign in with your new password.",
-        );
-      } catch (err) {
-        error(
-          "Reset failed",
-          err instanceof Error ? err.message : "Invalid or expired code.",
-        );
-      } finally {
-        setLoading(false);
-      }
-      return;
+  async function sendCode(): Promise<boolean> {
+    // Better Auth resolves with { data, error } instead of throwing.
+    const { error } = await authClient.emailOtp.sendVerificationOtp({
+      email,
+      type: "forget-password",
+    });
+    if (error) {
+      const message =
+        error.status === 429 ? t("tooManyAttempts") : (error.message ?? t("errorGeneric"));
+      toastError(message);
+      return false;
     }
-
-    // Request mode: send password-reset OTP
-    if (!email) {
-      error("Email required", "Please enter your email address.");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      await authClient.requestPasswordReset({ email });
-      setSubmitted(true);
-      success(
-        "Check your email",
-        "If an account exists, you'll receive a reset code.",
-      );
-    } catch {
-      // Always show success — don't reveal whether email exists.
-      setSubmitted(true);
-      success(
-        "Check your email",
-        "If an account exists, you'll receive a reset code.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (submitted) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
-        <div className="w-full max-w-md space-y-6 text-center">
-          <h1 className="text-2xl font-bold text-gray-900">Check your email</h1>
-          <p className="text-gray-600">
-            If an account with <strong>{email}</strong> exists, we've sent a
-            password-reset link. The link expires in 10 minutes.
-          </p>
-          <Link
-            href="/login"
-            className="inline-block rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
-          >
-            Back to sign in
-          </Link>
-        </div>
-      </div>
-    );
+    return true;
   }
 
+  async function handleRequest(e: React.FormEvent) {
+    e.preventDefault();
+    const value = email.trim().toLowerCase();
+    if (!EMAIL_RE.test(value)) return setErrors({ email: t("invalidEmail") });
+    setErrors({});
+    setEmail(value);
+    setLoading(true);
+    if (await sendCode()) {
+      toastSuccess(t("resetCodeSent"));
+      setStep("reset");
+    }
+    setLoading(false);
+  }
+
+  async function handleReset(e: React.FormEvent) {
+    e.preventDefault();
+    const next: Record<string, string> = {};
+    if (otp.length !== OTP_LENGTH) next.otp = t("invalidOtp");
+    if (password.length < MIN_PASSWORD) next.password = t("passwordHint");
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    setLoading(true);
+    const { error } = await authClient.emailOtp.resetPassword({ email, otp, password });
+    setLoading(false);
+    if (error) {
+      const message = error.message ?? t("couldNotVerify");
+      setErrors({ otp: message });
+      toastError(message);
+      return;
+    }
+    toastSuccess(t("passwordUpdated"));
+    setStep("done");
+  }
+
+  async function handleResend() {
+    setLoading(true);
+    if (await sendCode()) toastSuccess(t("resent"));
+    setLoading(false);
+  }
+
+  const titles: Record<Step, string> = {
+    request: t("resetTitle"),
+    reset: t("resetSetTitle"),
+    done: t("resetDoneTitle"),
+  };
+  const subtitles: Record<Step, string> = {
+    request: t("resetSubtitle"),
+    reset: t("resetSetSubtitle"),
+    done: t("resetDoneSubtitle"),
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
-      <div className="w-full max-w-md space-y-8">
-        <div className="text-center">
-          <h1 className="text-3xl font-bold tracking-tight text-gray-900">
-            {mode === "request" ? "Reset your password" : "Set a new password"}
-          </h1>
-          <p className="mt-2 text-sm text-gray-600">
-            {mode === "request"
-              ? "Enter your email and we'll send you a reset code"
-              : "Enter the code from your email and choose a new password"}
-          </p>
-        </div>
+    <div className="w-full">
+      <div className="mb-6">
+        <p className="text-primary mb-1.5 text-xs font-bold tracking-wider uppercase">
+          {t("eyebrow")}
+        </p>
+        <h1 className="text-3xl font-extrabold tracking-tight">{titles[step]}</h1>
+        <p className="text-muted-foreground mt-1.5 text-sm">{subtitles[step]}</p>
+      </div>
 
-        {resetDone ? (
-          <div className="text-center">
-            <p className="font-medium text-green-600">
-              Password updated successfully.
-            </p>
-            <Link
-              href="/login"
-              className="mt-4 inline-block rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
-            >
-              Back to sign in
-            </Link>
-          </div>
-        ) : submitted && mode === "request" ? (
-          <div className="text-center">
-            <p className="text-gray-600">
-              If an account with <strong>{email}</strong> exists, we've sent a
-              reset code. It expires in 10 minutes.
-            </p>
-            <Link
-              href={`/forgot-password?mode=reset&email=${encodeURIComponent(email)}`}
-              className="mt-4 inline-block rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
-            >
-              Enter reset code
-            </Link>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-            <div>
-              <label
-                htmlFor="email"
-                className="block text-sm font-medium text-gray-700"
-              >
-                Email address
-              </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                disabled={loading}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:opacity-50"
-                placeholder="you@example.com"
-              />
-            </div>
+      {step === "request" && (
+        <form onSubmit={handleRequest} className="space-y-4" noValidate>
+          <Field
+            id="email"
+            label={t("email")}
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            placeholder="you@company.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            disabled={loading}
+            error={errors.email}
+            autoFocus
+            required
+          />
+          <Button type="submit" disabled={loading} className="w-full">
+            {loading ? t("resending") : t("sendResetCode")}
+          </Button>
+        </form>
+      )}
 
-            {mode === "reset" && (
-              <>
-                <div>
-                  <label
-                    htmlFor="otp"
-                    className="block text-sm font-medium text-gray-700"
-                  >
-                    Reset code
-                  </label>
-                  <input
-                    id="otp"
-                    name="otp"
-                    type="text"
-                    inputMode="numeric"
-                    required
-                    disabled={loading}
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:opacity-50"
-                    placeholder="6-digit code"
-                    maxLength={8}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="newPassword"
-                    className="block text-sm font-medium text-gray-700"
-                  >
-                    New password
-                  </label>
-                  <input
-                    id="newPassword"
-                    name="newPassword"
-                    type="password"
-                    required
-                    minLength={8}
-                    disabled={loading}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:opacity-50"
-                    placeholder="At least 8 characters"
-                  />
-                </div>
-              </>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex w-full justify-center rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-50"
-            >
-              {loading
-                ? mode === "request"
-                  ? "Sending…"
-                  : "Resetting…"
-                : mode === "request"
-                  ? "Send reset code"
-                  : "Set new password"}
-            </button>
-          </form>
-        )}
-
-        <p className="text-center text-sm text-gray-600">
-          <Link
-            href="/login"
-            className="font-medium text-blue-600 hover:text-blue-500"
+      {step === "reset" && (
+        <form onSubmit={handleReset} className="space-y-4" noValidate>
+          <EmailChip email={email} disabled={loading} onChange={() => setStep("request")} />
+          <Field
+            id="otp"
+            label={t("resetCodeLabel")}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={OTP_LENGTH}
+            placeholder="000000"
+            value={otp}
+            onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH))}
+            disabled={loading}
+            error={errors.otp}
+            className="h-14 text-center font-mono text-2xl tracking-[0.5em]"
+            autoFocus
+          />
+          <Field
+            id="new-password"
+            label={t("newPassword")}
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            disabled={loading}
+            error={errors.password}
+            hint={t("passwordHint")}
+          />
+          <Button
+            type="submit"
+            disabled={loading || otp.length !== OTP_LENGTH || !password}
+            className="w-full"
           >
-            &larr; Back to sign in
+            {loading ? t("saving") : t("setNewPassword")}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={loading}
+            onClick={handleResend}
+            className="w-full"
+          >
+            {t("resendCode")}
+          </Button>
+        </form>
+      )}
+
+      {step === "done" && (
+        <Button href="/login" className="w-full">
+          {t("backToLogin")}
+        </Button>
+      )}
+
+      {step !== "done" && (
+        <p className="mt-6 text-center text-sm">
+          <Link href="/login" className="text-primary font-medium hover:underline">
+            &larr; {t("backToLogin")}
           </Link>
         </p>
-      </div>
+      )}
     </div>
   );
 }

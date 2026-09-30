@@ -7,7 +7,7 @@ import { writeAudit } from "@/lib/audit";
 import { guardWrite } from "@/lib/api-guard";
 import { canInviteToRole } from "@/lib/rbac";
 import { roleRank } from "@/lib/utils";
-import { emailEnabled, sendEmail, invitationEmail } from "@/lib/mail";
+import { sendEmail, invitationEmail } from "@/lib/mail";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
 import type { Role } from "@prisma/client";
@@ -120,24 +120,26 @@ export async function POST(req: Request) {
   });
 
   const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  const signupLink = `${base}/api/auth/verify?token=${token}`;
+  // Land the invitee in the unified /login flow, which detects the invited
+  // account and walks them through password + consent + email code.
+  const signupLink = `${base}/login?email=${encodeURIComponent(email)}`;
 
   // Send invitation email
-  if (emailEnabled) {
-    const org = await prisma.organization.findUnique({
-      where: { id: user.orgId },
-      select: { name: true },
-    });
-    const { subject, html } = invitationEmail(
-      created.name ?? "there",
-      org?.name ?? "the organisation",
-      signupLink,
-      user.name ?? "An admin",
-    );
-    await sendEmail({ to: email, subject, html }).catch((e) =>
-      console.error("[orgs/members/invite] invitation email failed", e),
-    );
-  }
+  // sendEmail logs the message to the console when no provider is configured,
+  // so the invitation link is visible in local development too.
+  const org = await prisma.organization.findUnique({
+    where: { id: user.orgId },
+    select: { name: true },
+  });
+  const { subject, html } = invitationEmail(
+    created.name ?? "there",
+    org?.name ?? "the organisation",
+    signupLink,
+    user.name ?? "An admin",
+  );
+  await sendEmail({ to: email, subject, html }).catch((e) =>
+    console.error("[orgs/members/invite] invitation email failed", e),
+  );
 
   await writeAudit(user.id, "org.member_invited", created.id, {
     invitedEmail: email,

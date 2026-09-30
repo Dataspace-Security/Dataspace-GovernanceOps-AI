@@ -1,28 +1,32 @@
-import { auth } from "@/auth";
+import { getCurrentUser } from "@/lib/session";
 import { redirect } from "@/i18n/navigation";
-import { homePathForRole } from "@/lib/utils";
-import type { BetterAuthUser } from "@/lib/session";
-import { cookies } from "next/headers";
+import { resolveLanding } from "@/lib/auth-landing";
 import { getLocale } from "next-intl/server";
-import LoginClient from "./login-client";
+import { AuthFlow } from "@/components/auth/AuthFlow";
+import { AuthShell } from "@/components/auth/AuthShell";
 
+/**
+ * Single entry point for sign-in, sign-up, invitation acceptance and first-login
+ * onboarding. A signed-in user who can already enter a workspace is sent
+ * straight to it (hierarchy-aware); anyone else continues in the flow.
+ */
 export default async function LoginPage() {
-  const cookieStore = await cookies();
-  const result = await auth.api.getSession({
-    headers: new Headers({ cookie: cookieStore.toString() }),
-  });
-  const rawUser = result?.user;
-  // Better Auth v1.7.3 types don't include our custom DB columns
-  // (role, orgId, locale). Cast via BetterAuthUser interface.
-  const user = rawUser as BetterAuthUser | null;
+  const user = await getCurrentUser();
   const locale = await getLocale();
 
-  if (user) {
-    redirect({
-      href: homePathForRole(user.role as import("@prisma/client").Role),
-      locale,
-    });
+  const landing = user ? await resolveLanding(user.id) : null;
+  if (landing?.kind === "go") {
+    redirect({ href: landing.path, locale });
   }
 
-  return <LoginClient />;
+  const initial =
+    user && landing
+      ? { email: user.email, name: user.name ?? null, landing }
+      : null;
+
+  return (
+    <AuthShell>
+      <AuthFlow locale={locale} initial={initial} />
+    </AuthShell>
+  );
 }

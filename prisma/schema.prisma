@@ -235,6 +235,10 @@ model VerificationToken {
   expires    DateTime
   userId     String?
   user       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Better Auth also stores its own OTPs here (verification.modelName in
+  // src/auth.ts) and expects createdAt / updatedAt.
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
 
   @@unique([identifier, token])
   @@map("verification")

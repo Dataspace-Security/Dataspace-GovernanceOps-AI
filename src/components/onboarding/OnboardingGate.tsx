@@ -36,12 +36,22 @@ export function OnboardingGate() {
       .catch(() => {});
   }, [user?.role, sessionLoading]);
 
+  // Accounts with no organisation complete onboarding (with explicit DPDP
+  // consent) in the unified /login flow; this modal only backfills a missing
+  // billing phone for admins that already have a workspace.
+  const needsWorkspace = !sessionLoading && !!user && !!profile && !profile.orgId;
+  useEffect(() => {
+    if (needsWorkspace) router.replace("/login");
+  }, [needsWorkspace, router]);
+
   const show =
     !dismissed &&
     !sessionLoading &&
     !!user &&
     !!profile &&
-    (!profile.orgId || (user?.role === "ADMIN" && !profile.billingPhone));
+    !!profile.orgId &&
+    user?.role === "ADMIN" &&
+    !profile.billingPhone;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

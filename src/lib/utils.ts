@@ -35,6 +35,20 @@ export function hasRole(role: Role, min: Role) {
  * framework's workspace from there. (Per-framework workspaces are mapped in
  * `frameworkWorkspacePath`.)
  */
+/**
+ * Roles that operate outside a single organisation (no orgId on the user row).
+ * Client-safe; the server session helpers import it from here.
+ */
+export const ORGLESS_ROLES: ReadonlySet<Role> = new Set<Role>([
+  "CONSULTANT",
+  "EXTERNAL_AUDITOR",
+]);
+
+/** True when a user with this role must belong to an organisation. */
+export function isOrgScopedRole(role?: Role): boolean {
+  return !role || !ORGLESS_ROLES.has(role);
+}
+
 export function homePathForRole(role?: Role): string {
   if (role === "CONSULTANT") return "/consultant";
   // External auditors live entirely in their read-only portal.

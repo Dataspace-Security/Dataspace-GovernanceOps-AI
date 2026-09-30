@@ -142,7 +142,7 @@ export const loginSchema = z.object({
   password: z.string().min(8, "Password must be at least 8 characters"),
 });
 
-const passwordRule = z
+export const passwordRule = z
   .string()
   .min(8, "Password must be at least 8 characters");
 

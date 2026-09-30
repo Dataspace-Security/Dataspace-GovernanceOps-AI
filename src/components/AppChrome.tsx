@@ -4,7 +4,13 @@ import { usePathname } from "@/i18n/navigation";
 import { Navbar } from "./Navbar";
 import { Footer } from "./Footer";
 import { WorkspaceShell } from "./WorkspaceShell";
-import { PoweredBy } from "@/components/PoweredBy";
+
+const AUTH_ROUTES = new Set([
+  "/login",
+  "/signup",
+  "/verify-email",
+  "/forgot-password",
+]);
 
 // Authenticated app sections that get the light workspace shell. Everything
 // else (marketing, auth pages) keeps the Navbar + Footer chrome.
@@ -40,18 +46,15 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
     return <WorkspaceShell>{children}</WorkspaceShell>;
   }
 
-  const isAuth = pathname === "/login" || pathname === "/signup";
+  // Auth screens render their own full-height frame (AuthShell) including the
+  // "Powered by" attribution, so no site chrome is added around them.
+  const isAuth = AUTH_ROUTES.has(pathname);
 
   if (isAuth) {
     return (
-      <>
-        <main id="main" className="flex-1">
-          {children}
-        </main>
-        <footer className="text-muted-foreground flex justify-center py-6 text-xs">
-          <PoweredBy />
-        </footer>
-      </>
+      <main id="main" className="flex-1">
+        {children}
+      </main>
     );
   }
 

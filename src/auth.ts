@@ -6,9 +6,18 @@ import { validateEnv } from "@/lib/validate-env";
 import {
   sendEmail,
   verificationEmailOtp,
-  passwordResetEmail,
+  passwordResetOtpEmail,
 } from "@/lib/mail";
 import bcrypt from "bcryptjs";
+import { verifyPassword as verifyScryptPassword } from "better-auth/crypto";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import {
+  lockRemainingMinutes,
+  recordLoginFailure,
+  recordLoginSuccess,
+  recordPasswordReset,
+  requestMeta,
+} from "@/lib/auth-events";
 
 validateEnv();
 
@@ -52,13 +61,23 @@ const emailOTPOpts = {
     otp: string;
     type: string;
   }) => {
-    const isReset = type === "reset";
-    const { subject, html } = isReset
-      ? passwordResetEmail(`${APP_URL}/forgot-password?mode=reset`)
-      : verificationEmailOtp(otp, APP_URL);
+    // Same dev-visibility convention as signup/invite codes.
+    console.log(`[AUTH:OTP] ${email} ${type} code: ${otp}`);
+    const { subject, html } =
+      type === "forget-password"
+        ? passwordResetOtpEmail(otp)
+        : verificationEmailOtp(otp, APP_URL);
     await sendEmail({ to: email, subject, html });
   },
 };
+
+const SIGN_IN_EMAIL_PATH = "/sign-in/email";
+const RESET_PASSWORD_OTP_PATH = "/email-otp/reset-password";
+
+function emailFromBody(body: unknown): string | null {
+  const email = (body as { email?: unknown } | null)?.email;
+  return typeof email === "string" ? email.trim().toLowerCase() : null;
+}
 
 // ── Better Auth instance ────────────────────────────────────────
 export const auth = betterAuth({
@@ -85,6 +104,23 @@ export const auth = betterAuth({
       validateSchema: false,
     },
   },
+  // Expose our custom User columns on the session user (server getSession and
+  // the client /get-session endpoint). Without this Better Auth only returns
+  // its core fields and role-based routing falls back to MEMBER behaviour.
+  // `input: false` stops clients from setting these at sign-up.
+  // Better Auth's verification store is our VerificationToken model (table
+  // "verification"); map its column names so the emailOTP plugin can use it.
+  verification: {
+    modelName: "verificationToken",
+    fields: { value: "token", expiresAt: "expires" },
+  },
+  user: {
+    additionalFields: {
+      role: { type: "string", required: false, input: false },
+      orgId: { type: "string", required: false, input: false },
+      locale: { type: "string", required: false, input: false },
+    },
+  },
   plugins: [
     organization({
       creatorRole: "ADMIN",
@@ -96,8 +132,13 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification: false,
     password: {
-      hash: async ({ password }) => bcrypt.hash(password, 12),
-      verify: async ({ hash, password }) => bcrypt.compare(password, hash),
+      hash: async (password) => bcrypt.hash(password, 12),
+      // New accounts use bcrypt; accounts created before that keep Better Auth's
+      // default scrypt hashes, so fall back to it for non-bcrypt hashes.
+      verify: async ({ hash, password }) =>
+        hash.startsWith("$2")
+          ? bcrypt.compare(password, hash)
+          : verifyScryptPassword({ hash, password }),
     },
   },
   session: {
@@ -105,20 +146,55 @@ export const auth = betterAuth({
     expiresIn: SESSION_MAX_AGE_S,
     cookieCache: { enabled: false },
   },
-  callbacks: {
-    session: async (input: {
-      session: Record<string, unknown>;
-      user: Record<string, unknown>;
-    }): Promise<Record<string, unknown>> => {
-      const { session, user } = input;
-      if (!session.user) return session;
-      (session.user as Record<string, string | null>).role =
-        (user.role as string | undefined) ?? "MEMBER";
-      (session.user as Record<string, string | null>).orgId =
-        (user.orgId as string | undefined) ?? null;
-      (session.user as Record<string, string>).locale =
-        (user.locale as string | undefined) ?? "en";
-      return session;
+  // ── Login governance: lockout + audit trail ──────────────────
+  hooks: {
+    // Refuse password sign-in while the account is locked.
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== SIGN_IN_EMAIL_PATH) return;
+      const email = emailFromBody(ctx.body);
+      if (!email) return;
+      const minutes = await lockRemainingMinutes(email);
+      if (minutes > 0) {
+        throw new APIError("TOO_MANY_REQUESTS", {
+          message: `Account temporarily locked after repeated failed sign-ins. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+          code: "ACCOUNT_LOCKED",
+        });
+      }
+    }),
+    // Count failures / reset on success and write the audit line.
+    after: createAuthMiddleware(async (ctx) => {
+      const email = emailFromBody(ctx.body);
+      if (!email) return;
+      const meta = requestMeta(ctx.request?.headers ?? ctx.headers);
+      const returned = ctx.context.returned;
+      if (ctx.path === RESET_PASSWORD_OTP_PATH) {
+        if (!(returned instanceof APIError)) await recordPasswordReset(email, meta);
+        return;
+      }
+      if (ctx.path !== SIGN_IN_EMAIL_PATH) return;
+      if (returned instanceof APIError) {
+        // Lock refusals are already audited when the lock was applied.
+        if (returned.body?.code !== "ACCOUNT_LOCKED") {
+          await recordLoginFailure(email, meta);
+        }
+        return;
+      }
+      const userId = ctx.context.newSession?.user?.id;
+      if (userId) await recordLoginSuccess(userId, { ...meta, method: "password" });
+    }),
+  },
+  databaseHooks: {
+    session: {
+      create: {
+        // OAuth logins never pass through /sign-in/email; audit them here.
+        after: async (session, ctx) => {
+          if (ctx?.path === SIGN_IN_EMAIL_PATH) return;
+          await recordLoginSuccess(session.userId, {
+            ...requestMeta(ctx?.request?.headers ?? ctx?.headers),
+            method: ctx?.path?.startsWith("/callback") ? "oauth" : "session",
+          });
+        },
+      },
     },
   },
   pages: {

@@ -3,7 +3,11 @@ import { getLocale } from "next-intl/server";
 import { cookies } from "next/headers";
 import { auth } from "@/auth";
 import type { Role } from "@prisma/client";
-import { roleRank, hasRole } from "@/lib/utils";
+import {
+  roleRank,
+  hasRole,
+  ORGLESS_ROLES as ORGLESS_ROLES_SHARED,
+} from "@/lib/utils";
 import { NextResponse } from "next/server";
 import { writeAudit } from "./audit";
 
@@ -100,10 +104,7 @@ export async function requireRoleOrNull(
 /**
  * Roles that operate outside a single organisation (no orgId on the user row).
  */
-const ORGLESS_ROLES: ReadonlySet<Role> = new Set([
-  "CONSULTANT",
-  "EXTERNAL_AUDITOR",
-]);
+const ORGLESS_ROLES = ORGLESS_ROLES_SHARED;
 
 /**
  * Wraps a Next.js route handler with auth + role enforcement.

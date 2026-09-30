@@ -44,6 +44,9 @@ const AUDITOR_BLOCKED = [
 const AUTH_ROUTE_PREFIXES = new Set([
   "signin",
   "signup",
+  "lookup",
+  "landing",
+  "invite",
   "verify",
   "resend-verification",
   "callback",

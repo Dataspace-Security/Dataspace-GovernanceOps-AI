@@ -5,6 +5,7 @@
 // API calls, so `authClient.useSession` looks present but is not a usable hook —
 // which crashed the login page with "useSession is not a function".
 import { createAuthClient } from "better-auth/react";
+import { emailOTPClient } from "better-auth/client/plugins";
 
 /**
  * Better Auth client for browser-side operations.
@@ -33,6 +34,8 @@ import { createAuthClient } from "better-auth/react";
  */
 
 export const authClient = createAuthClient({
+  // Passwordless email-OTP sign-in (server: emailOTP plugin in src/auth.ts).
+  plugins: [emailOTPClient()],
   baseURL:
     typeof window !== "undefined"
       ? `${window.location.origin}/api/auth`
