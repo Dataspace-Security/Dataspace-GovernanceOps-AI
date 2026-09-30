@@ -191,8 +191,9 @@ model Account {
   accessToken            String?       @db.Text
   refreshToken           String?       @map("refreshtoken") @db.Text
   idToken                String?       @map("id_token") @db.Text
-  accessTokenExpiresAt   Int?
-  refreshTokenExpiresAt  Int?
+  // Better Auth writes these as timestamps when it links OAuth accounts.
+  accessTokenExpiresAt   DateTime?
+  refreshTokenExpiresAt  DateTime?
   token_type             String?
   scope                  String?
   session_state          String?
