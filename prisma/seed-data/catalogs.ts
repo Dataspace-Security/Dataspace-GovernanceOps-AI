@@ -7,13 +7,14 @@ import type { PlanKey } from "@prisma/client";
 export type PlanSeed = {
   key: "free" | "starter" | "professional" | "enterprise";
   name: string;
-  priceMonthly: number; // whole rupees (INR)
-  priceAnnual: number; // whole rupees (INR)
+  priceMonthly: number; // paise (INR × 100) — matches Plan.priceMonthly and Cashfree amounts
+  priceAnnual: number; // paise (INR × 100)
   seatLimit: number;
   features: Record<string, unknown>;
 };
 
 // Annual = 10 months (2 months free) where priced.
+// Starter ₹7,499/mo · Professional ₹14,999/mo (list prices, Sept 2026).
 export const PLANS: PlanSeed[] = [
   {
     key: "free",
@@ -33,8 +34,8 @@ export const PLANS: PlanSeed[] = [
   {
     key: "starter",
     name: "Starter",
-    priceMonthly: 7499,
-    priceAnnual: 74990,
+    priceMonthly: 749_900, // ₹7,499
+    priceAnnual: 7_499_000, // ₹74,990
     seatLimit: 10,
     features: {
       assessments: "unlimited",
@@ -48,8 +49,8 @@ export const PLANS: PlanSeed[] = [
   {
     key: "professional",
     name: "Professional",
-    priceMonthly: 14999,
-    priceAnnual: 149990,
+    priceMonthly: 1_499_900, // ₹14,999
+    priceAnnual: 14_999_000, // ₹1,49,990
     seatLimit: 50,
     features: {
       assessments: "unlimited",
