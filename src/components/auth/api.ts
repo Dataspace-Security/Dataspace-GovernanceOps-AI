@@ -104,6 +104,11 @@ export function acceptInvite(input: AcceptInviteInput) {
   return post<{ ok: true }>("/api/auth/invite/accept", input);
 }
 
+/** Policy check (length + HIBP breach) before a new user's code is sent. */
+export function checkPassword(password: string) {
+  return post<{ ok: true }>("/api/auth/password-check", { password });
+}
+
 /** First credential for a just-verified account that chose the password method. */
 export function setInitialPassword(password: string) {
   return post<{ ok: true }>("/api/auth/set-password", { password });

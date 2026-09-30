@@ -45,6 +45,7 @@ const AUTH_ROUTE_PREFIXES = new Set([
   "signin",
   "signup",
   "lookup",
+  "password-check",
   "landing",
   "invite",
   "verify",

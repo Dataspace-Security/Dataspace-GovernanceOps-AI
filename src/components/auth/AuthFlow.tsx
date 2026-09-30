@@ -140,10 +140,14 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
         // one-time code (which creates the account), then onboarding collects
         // name, organisation, mobile and consent. A password typed on this
         // screen is held and saved right after verification.
-        toastSuccess(t("newUserToast"));
         if (method === "password" && password) {
+          // Enforce the password policy now, while the field is still on
+          // screen — not after the email has already been verified.
+          const check = await api.checkPassword(password);
+          if (!check.ok) return fail(check.error, check.fieldErrors ?? { password: check.error });
           dispatch({ type: "HOLD_PASSWORD", password });
         }
+        toastSuccess(t("newUserToast"));
         return sendLoginOtp(email);
       case "invited":
         setPending("invited");
