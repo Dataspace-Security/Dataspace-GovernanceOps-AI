@@ -8,6 +8,7 @@ import { Button } from "@/components/ui";
 import { error as toastError, success as toastSuccess } from "@/lib/toast";
 import { Field } from "@/components/auth/Field";
 import { EmailChip } from "@/components/auth/steps/EmailChip";
+import { lookupEmail } from "@/components/auth/api";
 
 /**
  * OTP-based password reset (Better Auth emailOTP plugin, type "forget-password"):
@@ -51,6 +52,18 @@ export function ForgotPasswordClient({ initialEmail = "" }: { initialEmail?: str
     setErrors({});
     setEmail(value);
     setLoading(true);
+    // Accounts without a password credential (Google / email-code sign-in,
+    // or admin-invited and never activated) cannot be reset — point them at
+    // the right path instead of sending a code that will fail.
+    const who = await lookupEmail(value);
+    if (who.ok && who.data.status === "oauth") {
+      setLoading(false);
+      return setErrors({ email: t("resetNoPassword") });
+    }
+    if (who.ok && who.data.status === "invited") {
+      setLoading(false);
+      return setErrors({ email: t("resetInvited") });
+    }
     if (await sendCode()) {
       toastSuccess(t("resetCodeSent"));
       setStep("reset");

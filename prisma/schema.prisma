@@ -180,9 +180,11 @@ model ConsentRecord {
 model Account {
   id                     String        @id @default(cuid())
   userId                 String
-  type                   String         @db.Text
-  provider               String         @db.Text
-  providerAccountId      String         @db.Text
+  // Legacy NextAuth columns. Nullable: Better Auth only writes providerId /
+  // accountId when it creates OAuth (Google) accounts.
+  type                   String?        @db.Text
+  provider               String?        @db.Text
+  providerAccountId      String?        @db.Text
   accountId              String?       @unique @db.Text
   providerId             String?       @db.Text
   password               String?       @db.Text
