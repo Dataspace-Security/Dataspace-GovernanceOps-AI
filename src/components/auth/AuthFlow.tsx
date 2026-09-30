@@ -37,6 +37,7 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
   const t = useTranslations("Auth");
   const [state, dispatch] = useAuthFlow({ step: "checking" });
   const [oauthName, setOauthName] = useState(initial?.name ?? "");
+  const [orgNamePrefill, setOrgNamePrefill] = useState("");
   const [invitedTo, setInvitedTo] = useState<{ orgName?: string | null; role?: string }>();
   // What the OTP step is proving: a fresh signup or an invite acceptance.
   const [pending, setPending] = useState<Pending>(null);
@@ -69,6 +70,7 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
           return go("otp");
         case "onboarding":
           setOauthName(name ?? "");
+          setOrgNamePrefill(landing.orgName ?? "");
           return go("onboarding");
         case "blocked":
           dispatch({ type: "GO", step: "blocked" });
@@ -384,6 +386,7 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
           mode="onboarding"
           email={state.email}
           initialName={oauthName}
+          initialOrgName={orgNamePrefill}
           loading={state.loading}
           fieldErrors={state.fieldErrors}
           onSubmit={handleOnboarding}

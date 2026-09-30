@@ -25,8 +25,12 @@ export type LandingArea =
 export type Landing =
   /** Email not proven yet — stay in the auth flow at the OTP step. */
   | { kind: "verify" }
-  /** Org-scoped role with no organisation — collect org details first. */
-  | { kind: "onboarding" }
+  /**
+   * Collect organisation details first: either the account has no
+   * organisation yet, or it is an admin whose organisation is still missing
+   * its billing mobile number (`orgName` is prefilled in that case).
+   */
+  | { kind: "onboarding"; orgName?: string | null }
   /** STORE_MANAGER with no store assigned — an admin must assign one. */
   | { kind: "blocked"; reason: "no_store" }
   | { kind: "go"; path: string; area: LandingArea };
@@ -38,10 +42,14 @@ export interface LandingInput {
   emailVerified: boolean;
   /** Managed-entity cap of the user's org plan (0 = no group oversight). */
   groupCap: number;
+  /** Organisation name / billing phone when the user already belongs to one. */
+  orgName?: string | null;
+  orgBillingPhone?: string | null;
 }
 
 export function decideLanding(input: LandingInput): Landing {
-  const { role, orgId, storeLocationId, emailVerified, groupCap } = input;
+  const { role, orgId, storeLocationId, emailVerified, groupCap, orgName, orgBillingPhone } =
+    input;
 
   if (!emailVerified) return { kind: "verify" };
 
@@ -51,6 +59,12 @@ export function decideLanding(input: LandingInput): Landing {
     return { kind: "go", path: homePathForRole(role), area: "auditor" };
 
   if (isOrgScopedRole(role) && !orgId) return { kind: "onboarding" };
+
+  // An org admin must complete the organisation profile (billing mobile is
+  // required for invoices and payment notifications) before entering.
+  if (role === "ADMIN" && !orgBillingPhone) {
+    return { kind: "onboarding", orgName: orgName ?? null };
+  }
 
   if (role === "SUPER_ADMIN")
     return { kind: "go", path: homePathForRole(role), area: "platform" };

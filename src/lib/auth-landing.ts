@@ -17,6 +17,7 @@ export async function resolveLanding(userId: string): Promise<Landing | null> {
       orgId: true,
       storeLocationId: true,
       emailVerified: true,
+      org: { select: { name: true, billingPhone: true } },
     },
   });
   if (!user) return null;
@@ -26,5 +27,11 @@ export async function resolveLanding(userId: string): Promise<Landing | null> {
       ? await managedEntityCap(user.orgId).catch(() => 0)
       : 0;
 
-  return decideLanding({ ...user, groupCap });
+  const { org, ...rest } = user;
+  return decideLanding({
+    ...rest,
+    groupCap,
+    orgName: org?.name ?? null,
+    orgBillingPhone: org?.billingPhone ?? null,
+  });
 }

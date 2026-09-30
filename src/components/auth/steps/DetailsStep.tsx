@@ -28,6 +28,8 @@ interface DetailsStepProps {
   mode: DetailsMode;
   email: string;
   initialName?: string;
+  /** Onboarding mode: existing organisation name to complete. */
+  initialOrgName?: string;
   /** Invited mode: the workspace the invitee is joining. */
   invitedTo?: { orgName?: string | null; role?: string };
   loading: boolean;
@@ -43,6 +45,7 @@ export function DetailsStep({
   mode,
   email,
   initialName = "",
+  initialOrgName = "",
   invitedTo,
   loading,
   fieldErrors,
@@ -54,7 +57,7 @@ export function DetailsStep({
   const askPassword = mode !== "onboarding";
   const [values, setValues] = useState<DetailsValues>({
     name: initialName,
-    orgName: "",
+    orgName: initialOrgName,
     phone: "",
     password: "",
     consent: false,

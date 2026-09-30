@@ -34,7 +34,7 @@ Submitting calls `POST /api/auth/lookup {email}`; the answer decides the branch:
 |---|---|
 | `details` (invited) | name, password, consent, terms — org comes from the invite |
 | `otp` | 6-digit code; resend with 30 s cooldown. Code purpose (verify / sign-in / invite) drives the copy |
-| `onboarding` | every new account, whichever method (Google / OTP / password): name, org, mobile, **explicit consent + terms** → `POST /api/auth/onboarding` → becomes ADMIN of the new org |
+| `onboarding` | every new account, whichever method (Google / OTP / password): name, org, mobile, **explicit consent + terms** → `POST /api/auth/onboarding` → becomes ADMIN of the new org. Also shown (org name prefilled) to an existing ADMIN whose organisation has no billing mobile yet — this replaced the old in-app `OnboardingGate` modal |
 | `blocked` | signed in but no workspace can be entered (STORE_MANAGER without a store) |
 | `done` | success toast, then full-page navigation to the landing path |
 

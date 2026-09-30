@@ -7,6 +7,8 @@ const base: LandingInput = {
   storeLocationId: null,
   emailVerified: true,
   groupCap: 0,
+  orgName: "Acme",
+  orgBillingPhone: "9876543210",
 };
 
 describe("decideLanding", () => {
@@ -35,6 +37,16 @@ describe("decideLanding", () => {
     expect(decideLanding({ ...base, role: "MEMBER", orgId: null })).toEqual({
       kind: "onboarding",
     });
+  });
+
+  it("sends admins whose org has no billing mobile back to onboarding", () => {
+    expect(
+      decideLanding({ ...base, role: "ADMIN", orgBillingPhone: null }),
+    ).toEqual({ kind: "onboarding", orgName: "Acme" });
+    // Members are never asked for organisation details.
+    expect(
+      decideLanding({ ...base, role: "MEMBER", orgBillingPhone: null }).kind,
+    ).toBe("go");
   });
 
   it("routes members and plain admins to the org workspace", () => {
