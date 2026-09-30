@@ -18,7 +18,8 @@ import { finalizeExpiredTrial } from "@/lib/billing";
  */
 export async function POST(req: Request) {
   const auth = req.headers.get("authorization");
-  if (!auth || auth !== `Bearer ${process.env.CRON_SECRET}`) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || !auth || auth !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

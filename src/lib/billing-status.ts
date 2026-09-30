@@ -18,6 +18,13 @@ export function grantsPaidPlan(status: string): boolean {
  * status AND, for manual comp grants with an expiry set, not yet past that date,
  * AND, for trial subscriptions, not yet past the trial end date.
  */
+/**
+ * Days of continued access after `currentPeriodEnd` for an Autopay mandate
+ * whose renewal debit has not been confirmed yet (bank retries, delayed
+ * webhooks). After this the org drops to Free until a renewal is recorded.
+ */
+export const RENEWAL_GRACE_DAYS = 3;
+
 export function grantIsActive(
   sub: {
     status: string;
@@ -25,6 +32,8 @@ export function grantIsActive(
     trialEndsAt?: Date | string | null;
     currentPeriodEnd?: Date | string | null;
     pendingPlanKey?: string | null;
+    /** Set for real Cashfree Autopay mandates; null for manual/comp grants. */
+    cashfreeSubscriptionId?: string | null;
   },
   now: Date,
 ): boolean {
@@ -48,6 +57,13 @@ export function grantIsActive(
   if (sub.status === "trialing" && sub.trialEndsAt) {
     const trialEnd = new Date(sub.trialEndsAt).getTime();
     if (Number.isFinite(trialEnd) && trialEnd <= now.getTime()) return false;
+  }
+  // A paid Autopay plan only stays active while renewals keep landing.
+  // Manual / comp grants (no mandate) are governed by compExpiresAt instead.
+  if (sub.status === "active" && sub.cashfreeSubscriptionId && sub.currentPeriodEnd) {
+    const end = new Date(sub.currentPeriodEnd).getTime();
+    const graceEnd = end + RENEWAL_GRACE_DAYS * 24 * 60 * 60 * 1000;
+    if (Number.isFinite(end) && graceEnd <= now.getTime()) return false;
   }
   return true;
 }

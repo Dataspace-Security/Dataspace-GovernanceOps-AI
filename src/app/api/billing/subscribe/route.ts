@@ -10,7 +10,10 @@ import {
 } from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
 import { getActiveProvider, getAvailableProviders } from "@/lib/payments";
-import { createCashfreeSubscription } from "@/lib/payments/cashfree-subscription";
+import {
+  createCashfreeSubscription,
+  manageCashfreeSubscription,
+} from "@/lib/payments/cashfree-subscription";
 
 const schema = z.object({
   planKey: z.enum(["free", "starter", "professional", "enterprise"]),
@@ -72,8 +75,26 @@ export async function POST(req: Request) {
   const fromRank = planTierRank(currentPlanKey);
   const toRank = planTierRank(planKey);
 
-  // Lower tiers must use Schedule downgrade (no payment) — including during trial.
-  if (existingSub && fromRank > 0 && toRank > 0 && toRank < fromRank) {
+  // Sales-led tiers (price 0 but not Free) can never be self-activated.
+  if (planKey !== "free" && plan.priceMonthly <= 0 && plan.priceAnnual <= 0) {
+    return NextResponse.json(
+      { error: "This plan is sales-led. Please contact us to get started." },
+      { status: 422 },
+    );
+  }
+
+  // Moving to Free from a paid plan is a cancellation, not a purchase.
+  if (planKey === "free" && existingSub && fromRank > 0 && existingSub.status !== "canceled") {
+    return NextResponse.json(
+      { error: "To move to Free, cancel your subscription; access continues until the period ends." },
+      { status: 422 },
+    );
+  }
+
+  // Lower tiers must use Schedule downgrade (no payment) — including during
+  // trial. Once the mandate is cancelled the org may buy any tier again.
+  const canBuyLower = existingSub?.status === "canceled";
+  if (existingSub && !canBuyLower && fromRank > 0 && toRank > 0 && toRank < fromRank) {
     return NextResponse.json(
       {
         error:
@@ -115,6 +136,15 @@ export async function POST(req: Request) {
   const providerKey = requestedProvider ?? active;
   const available = getAvailableProviders().find((p) => p.key === providerKey);
   const isAvailable = available?.enabled ?? false;
+
+  // Never hand out paid plans without a payment provider in production.
+  if (!isAvailable && price > 0 && process.env.NODE_ENV === "production") {
+    console.error("[billing/subscribe] payment provider not configured");
+    return NextResponse.json(
+      { error: "Payments are temporarily unavailable. Please try again later." },
+      { status: 503 },
+    );
+  }
 
   // When Cashfree is configured and the plan is paid, create a native recurring
   // Autopay subscription. Framework/product purchases continue using orders.
@@ -186,16 +216,35 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: message }, { status: 502 });
     }
 
+    // An upgrade replaces the mandate: cancel the old Autopay so the org is
+    // never debited twice. The current plan stays usable until its period
+    // ends; the new plan takes over once the new mandate is authorised.
+    const previousMandate = existingSub?.cashfreeSubscriptionId ?? null;
+    if (previousMandate && previousMandate !== subscription.subscriptionId) {
+      try {
+        await manageCashfreeSubscription(previousMandate, "CANCEL");
+        await writeAudit(user.id, "billing.mandate.replaced", user.orgId, {
+          previous: previousMandate,
+          next: subscription.subscriptionId,
+        });
+      } catch (err) {
+        // Already cancelled / never authorised are fine; anything else is
+        // logged for reconciliation but must not block the new checkout.
+        console.warn("[billing/subscribe] previous mandate cancel failed", {
+          previous: previousMandate,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
     await prisma.subscription.update({
       where: { orgId: user.orgId },
       data: {
         provider: "cashfree",
         cashfreeSubscriptionId: subscription.subscriptionId,
         cashfreeCfSubscriptionId: subscription.cfSubscriptionId,
-        // Keep the current plan active until Cashfree authorizes the mandate;
-        // confirmation/webhooks promote this pending target atomically.
-        pendingPlanKey: planKey,
-        billingCycle,
+        // The purchased plan/cycle live in the mandate id; the org's plan only
+        // changes once Cashfree confirms authorisation (return / webhook).
       },
     });
 

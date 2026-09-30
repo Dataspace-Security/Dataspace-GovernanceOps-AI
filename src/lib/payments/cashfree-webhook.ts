@@ -1,7 +1,13 @@
-import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { activateSubscription } from "@/lib/billing";
+import {
+  activateSubscription,
+  isAlreadyActiveFor,
+  renewSubscriptionPeriod,
+} from "@/lib/billing";
+import { verifyWebhookSignature } from "@/lib/payments/cashfree-signature";
+import { parseMandateId } from "@/lib/payments/mandate-id";
+import { parseReceipt, rupeesToPaise } from "@/lib/payments/receipt";
 import { grantFrameworkEntitlement } from "@/lib/entitlements";
 import {
   sendEmail,
@@ -11,7 +17,6 @@ import {
 import { writeAudit } from "@/lib/audit";
 import { FRAMEWORK_PRODUCTS } from "@/lib/framework-catalog";
 import { buildPaymentEventNotes } from "@/lib/payments/payment-history";
-import { parseSubscriptionOrderId } from "@/lib/payments/subscription-order";
 import {
   periodFromSubscriptionEnd,
   recordSubscriptionInvoice,
@@ -45,20 +50,6 @@ type CashfreeWebhookEvent = {
   };
 };
 
-type ParsedReceipt =
-  | {
-      kind: "subscription";
-      orgId: string;
-      planKey: string;
-      billingCycle: "monthly" | "annual";
-    }
-  | {
-      kind: "framework";
-      orgId: string;
-      frameworkKey: string;
-      mode: "trial" | "buy";
-    };
-
 const SUCCESS_EVENT_TYPES = new Set([
   "PAYMENT_SUCCESS_WEBHOOK",
   "payment.captured",
@@ -69,24 +60,6 @@ const REFUND_EVENT_TYPES = new Set([
   "PAYMENT_REFUND_WEBHOOK",
   "PAYMENT_CHARGEBACK_WEBHOOK",
 ]);
-
-const SIGNATURE_HEADERS = [
-  {
-    signature: "x-webhook-signature",
-    timestamp: "x-webhook-timestamp",
-    format: "official" as const,
-  },
-  {
-    signature: "x-cashfree-signature",
-    timestamp: "x-cashfree-timestamp",
-    format: "official" as const,
-  },
-  {
-    signature: "x-cashfree-signature",
-    timestamp: "x-cashfree-timestamp",
-    format: "legacy-hex" as const,
-  },
-];
 
 function logStructured(
   level: "error" | "warn" | "info",
@@ -124,7 +97,14 @@ export async function handleCashfreeWebhook(req: Request): Promise<Response> {
 async function processCashfreeWebhook(req: Request): Promise<Response> {
   const raw = await req.text();
 
-  if (!verifyCashfreeWebhook(req.headers, raw)) {
+  const verification = verifyWebhookSignature(req.headers, raw, [
+    process.env.CASHFREE_WEBHOOK_SECRET ?? "",
+    process.env.CASHFREE_SECRET_KEY ?? "",
+  ]);
+  if (!verification.ok) {
+    logStructured("warn", "webhook signature rejected", {
+      reason: verification.reason,
+    });
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
@@ -159,8 +139,8 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
   }
 
   const paymentId = String(payment.cf_payment_id);
-  const paymentAmountPaise = Math.round(
-    Number(payment.payment_amount ?? order.order_amount ?? 0),
+  const paymentAmountPaise = rupeesToPaise(
+    payment.payment_amount ?? order.order_amount ?? 0,
   );
   const paymentAmountInr = paymentAmountPaise / 100;
 
@@ -172,10 +152,10 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
   }
 
   if (parsed.kind === "subscription") {
-    const resolvedOrgId = await resolveOrgIdFromRef(parsed.orgId);
+    const resolvedOrgId = await resolveOrgIdFromRef(parsed.orgRef);
     if (!resolvedOrgId) {
       logStructured("error", "subscription webhook org not found", {
-        orgRef: parsed.orgId,
+        orgRef: parsed.orgRef,
         orderId: order.order_id,
       });
       return NextResponse.json(
@@ -284,12 +264,27 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
   const framework = FRAMEWORK_PRODUCTS.find(
     (item) => item.key === parsed.frameworkKey,
   );
+  if (!framework) {
+    logStructured("error", "framework webhook for unknown product", {
+      frameworkKey: parsed.frameworkKey,
+      orderId: order.order_id,
+    });
+    return NextResponse.json({ ok: true, ignored: true });
+  }
+  const frameworkOrgId = await resolveOrgIdFromRef(parsed.orgRef);
+  if (!frameworkOrgId) {
+    logStructured("error", "framework webhook org not found", {
+      orgRef: parsed.orgRef,
+      orderId: order.order_id,
+    });
+    return NextResponse.json({ ok: false, error: "org_not_found" }, { status: 404 });
+  }
   const entitlementMode = parsed.mode === "trial" ? "trial" : "purchase";
   const entitlementStatus = parsed.mode === "trial" ? "trialing" : "active";
   const entitlementExpiresAt = getFrameworkExpiry(parsed.mode);
 
   await grantFrameworkEntitlement(
-    parsed.orgId,
+    frameworkOrgId,
     parsed.frameworkKey,
     entitlementMode,
     entitlementExpiresAt,
@@ -300,7 +295,7 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
     await writeAudit(
       null,
       "framework.payment.captured",
-      `${parsed.orgId}:${parsed.frameworkKey}`,
+      `${frameworkOrgId}:${parsed.frameworkKey}`,
       {
         mode: parsed.mode,
         provider: "cashfree",
@@ -312,9 +307,9 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
     console.error("[cashfree-webhook] audit write failed", auditErr);
   }
 
-  if (framework && framework.priceInr > 0) {
+  if (framework.priceInr > 0) {
     const org = await prisma.organization.findUnique({
-      where: { id: parsed.orgId },
+      where: { id: frameworkOrgId },
     });
     if (org?.billingEmail) {
       const { subject, html } = paymentReceiptEmailFramework(
@@ -334,7 +329,7 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
   await prisma.paymentEvent.upsert({
     where: { payment_id: paymentId },
     create: {
-      orgId: parsed.orgId,
+      orgId: frameworkOrgId,
       order_id: order.order_id,
       payment_id: paymentId,
       event: event.type ?? "unknown",
@@ -410,84 +405,6 @@ async function handleRefundEvent(
   });
 
   return NextResponse.json({ ok: true, voided: invoice.id });
-}
-
-function verifyCashfreeWebhook(headers: Headers, rawBody: string): boolean {
-  const secret = process.env.CASHFREE_SECRET_KEY;
-  if (!secret) return false;
-
-  for (const candidate of SIGNATURE_HEADERS) {
-    const signature = headers.get(candidate.signature);
-    const timestamp = headers.get(candidate.timestamp);
-    if (!signature || !timestamp) continue;
-
-    // Reject timestamps that are too old (or malformed) to prevent replay attacks.
-    // Cashfree allows a small tolerance window; we accept ±5 minutes.
-    // Timestamps may arrive as ISO strings, Unix seconds, or Unix milliseconds.
-    const numericTs = Number(timestamp);
-    const eventTime =
-      Number.isFinite(numericTs) && numericTs > 1_000_000_000_000
-        ? numericTs // already milliseconds
-        : Number.isFinite(numericTs)
-          ? numericTs * 1000 // seconds → ms
-          : new Date(timestamp).getTime(); // ISO string fallback
-    const now = Date.now();
-    if (
-      !Number.isFinite(eventTime) ||
-      Math.abs(now - eventTime) > 5 * 60 * 1000
-    ) {
-      logStructured("warn", "webhook timestamp out of range", {
-        timestamp,
-        deltaMs: Number.isFinite(eventTime) ? Math.abs(now - eventTime) : null,
-      });
-      continue;
-    }
-
-    if (
-      candidate.format === "official" &&
-      matchesSignature(signature, signWebhook(secret, timestamp, rawBody))
-    ) {
-      return true;
-    }
-
-    if (
-      candidate.format === "legacy-hex" &&
-      matchesSignature(signature, signLegacyWebhook(secret, timestamp, rawBody))
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-function signWebhook(
-  secret: string,
-  timestamp: string,
-  rawBody: string,
-): string {
-  return crypto
-    .createHmac("sha256", secret)
-    .update(`${timestamp}.${rawBody}`)
-    .digest("base64");
-}
-
-function signLegacyWebhook(
-  secret: string,
-  timestamp: string,
-  rawBody: string,
-): string {
-  return crypto
-    .createHmac("sha256", secret)
-    .update(`${timestamp}${rawBody}`)
-    .digest("hex");
-}
-
-function matchesSignature(expected: string, actual: string): boolean {
-  const left = Buffer.from(expected);
-  const right = Buffer.from(actual);
-  if (left.length !== right.length) return false;
-  return crypto.timingSafeEqual(left, right);
 }
 
 function isSuccessEvent(event: CashfreeWebhookEvent): boolean {
@@ -585,18 +502,25 @@ async function handleNativeSubscriptionEvent(
       data: { cashfreeCfSubscriptionId: cfId },
     });
   }
-  if (active) {
-    const planKey = sub.pendingPlanKey ?? sub.planKey;
-    const cycle = sub.billingCycle === "annual" ? "annual" : "monthly";
-    const activated = await activateSubscription(
-      sub.orgId,
-      planKey,
-      cycle,
-      "cashfree",
-    );
+  // The purchased plan is encoded in the mandate id — never inferred from
+  // mutable DB state, so an unauthorised mandate cannot change the plan.
+  const mandate = parseMandateId(merchantId || sub.cashfreeSubscriptionId);
+  const planKey = mandate?.planKey ?? sub.pendingPlanKey ?? sub.planKey;
+  const cycle =
+    mandate?.billingCycle ?? (sub.billingCycle === "annual" ? "annual" : "monthly");
+  const isRenewalDebit =
+    eventType === "SUBSCRIPTION_PAYMENT_SUCCESS" &&
+    String(payment.payment_type ?? "").toUpperCase() !== "AUTH";
+
+  if (active && !isRenewalDebit) {
+    // Repeated auth callbacks must not push the period forward again.
+    const already = isAlreadyActiveFor(sub, planKey, new Date());
+    const activated = already
+      ? sub
+      : await activateSubscription(sub.orgId, planKey, cycle, "cashfree");
     // Mandate / auth success can activate the plan before the first debit.
     // Ensure an invoice exists so Billing is not empty until the charge webhook.
-    if (planKey !== "free") {
+    if (planKey !== "free" && !already) {
       const deferred = activated.status === "trialing";
       const period =
         !deferred && activated.currentPeriodEnd
@@ -630,34 +554,41 @@ async function handleNativeSubscriptionEvent(
   }
 
   const paymentId = payment.payment_id ?? payment.cf_payment_id;
-  const amount = Number(payment.payment_amount ?? payment.amount ?? 0);
-  const paymentType = String(payment.payment_type ?? "").toUpperCase();
-  if (
-    eventType === "SUBSCRIPTION_PAYMENT_SUCCESS" &&
-    paymentType !== "AUTH" &&
-    paymentId &&
-    amount > 0
-  ) {
-    const cycle = sub.billingCycle === "annual" ? "annual" : "monthly";
-    const planKey = sub.pendingPlanKey ?? sub.planKey;
-    const refreshed = await prisma.subscription.findUnique({
-      where: { id: sub.id },
+  const amountPaise = rupeesToPaise(payment.payment_amount ?? payment.amount ?? 0);
+  if (isRenewalDebit && paymentId && amountPaise > 0) {
+    // Idempotent per Cashfree payment id: a redelivered event must not
+    // extend the period twice.
+    const seen = await prisma.paymentEvent.findUnique({
+      where: { payment_id: String(paymentId) },
+      select: { id: true },
     });
-    const period =
-      refreshed?.currentPeriodEnd != null
-        ? periodFromSubscriptionEnd(refreshed.currentPeriodEnd, cycle)
-        : undefined;
-    await recordSubscriptionInvoice({
-      orgId: sub.orgId,
-      subscriptionId: sub.id,
-      planKey,
-      billingCycle: cycle,
-      amountPaise: Math.round(amount * 100),
-      paymentId: String(paymentId),
-      periodStart: period?.periodStart,
-      periodEnd: period?.periodEnd,
-      event: String(event.type ?? "SUBSCRIPTION_PAYMENT_SUCCESS"),
-    });
+    if (!seen) {
+      // First debit after authorisation covers the period that activation
+      // already opened; every later debit is a renewal that opens a new one.
+      const invoicesSoFar = await prisma.invoice.count({
+        where: { subscriptionId: sub.id, status: "paid" },
+      });
+      const isFirstDebit =
+        invoicesSoFar <= 1 && sub.status === "active" && sub.planKey === planKey;
+      const renewed = isFirstDebit
+        ? await prisma.subscription.findUnique({ where: { id: sub.id } })
+        : await renewSubscriptionPeriod(sub.orgId, cycle);
+      const period =
+        renewed?.currentPeriodEnd != null
+          ? periodFromSubscriptionEnd(renewed.currentPeriodEnd, cycle)
+          : undefined;
+      await recordSubscriptionInvoice({
+        orgId: sub.orgId,
+        subscriptionId: sub.id,
+        planKey,
+        billingCycle: cycle,
+        amountPaise,
+        paymentId: String(paymentId),
+        periodStart: period?.periodStart,
+        periodEnd: period?.periodEnd,
+        event: String(event.type ?? "SUBSCRIPTION_PAYMENT_SUCCESS"),
+      });
+    }
   }
   await writeAudit(null, "billing.subscription.webhook", sub.orgId, {
     type: event.type,
@@ -666,37 +597,6 @@ async function handleNativeSubscriptionEvent(
     status,
   });
   return NextResponse.json({ ok: true });
-}
-
-function parseReceipt(receipt: string): ParsedReceipt | null {
-  const parts = receipt.split("_");
-  if (parts.length < 4) return null;
-
-  if (parts[0] === "sub") {
-    const parsed = parseSubscriptionOrderId(receipt);
-    if (!parsed) return null;
-    return {
-      kind: "subscription",
-      orgId: parsed.orgRef,
-      planKey: parsed.planKey,
-      billingCycle: parsed.billingCycle,
-    };
-  }
-
-  if (parts[0] === "fwk") {
-    const [, frameworkKey, mode, orgId] = parts;
-    if (!orgId || !frameworkKey || (mode !== "trial" && mode !== "buy")) {
-      return null;
-    }
-    return {
-      kind: "framework",
-      orgId,
-      frameworkKey,
-      mode,
-    };
-  }
-
-  return null;
 }
 
 function getPeriodEnd(cycle: "monthly" | "annual"): Date {

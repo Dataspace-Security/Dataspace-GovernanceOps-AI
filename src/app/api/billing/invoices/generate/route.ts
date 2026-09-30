@@ -22,11 +22,14 @@ export async function POST() {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });
   }
 
+  // Only subscriptions backed by a real Cashfree mandate can be backfilled —
+  // an invoice must always correspond to an actual payment arrangement.
   const subscriptions = await prisma.subscription.findMany({
     where: {
       orgId: user.orgId,
       status: { in: ["active", "trialing"] },
       planKey: { not: "free" },
+      cashfreeSubscriptionId: { not: null },
     },
     include: { plan: true },
   });

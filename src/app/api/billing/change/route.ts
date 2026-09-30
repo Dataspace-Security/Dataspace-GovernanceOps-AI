@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole, ForbiddenError } from "@/lib/session";
 import { classifyPlanChange, planChangeBlockedReason } from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
+import { manageCashfreeSubscription } from "@/lib/payments/cashfree-subscription";
 import { prisma } from "@/lib/prisma";
 
 const schema = z.object({
@@ -95,9 +96,31 @@ export async function POST(req: Request) {
     ? current.trialEndsAt
     : current.currentPeriodEnd;
 
+  // A Cashfree Autopay mandate cannot change amount, so a downgrade ends the
+  // current mandate at period end; the lower plan needs its own mandate,
+  // which the billing page offers once the current period closes.
+  let mandateCancelled = false;
+  if (!isTrialing && current.provider === "cashfree" && current.cashfreeSubscriptionId) {
+    try {
+      await manageCashfreeSubscription(current.cashfreeSubscriptionId, "CANCEL");
+      mandateCancelled = true;
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error ? error.message : "Could not update the Autopay mandate",
+        },
+        { status: 502 },
+      );
+    }
+  }
+
   await prisma.subscription.update({
     where: { id: current.id },
-    data: { pendingPlanKey: parsed.data.planKey },
+    data: {
+      pendingPlanKey: parsed.data.planKey,
+      ...(mandateCancelled ? { status: "canceled" } : {}),
+    },
   });
 
   await writeAudit(user.id, "billing.downgrade.scheduled", user.orgId, {
@@ -111,6 +134,10 @@ export async function POST(req: Request) {
     scheduled: true,
     planKey: parsed.data.planKey,
     effectiveAt,
+    mandateCancelled,
+    message: mandateCancelled
+      ? "Your current plan stays active until the end of the billing period. Autopay for it has been stopped; you'll be asked to set up payment for the new plan when it starts."
+      : undefined,
   });
 }
 

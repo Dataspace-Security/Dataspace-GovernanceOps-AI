@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireRole, ForbiddenError } from "@/lib/session";
-import { activateSubscription } from "@/lib/billing";
+import { activateSubscription, isAlreadyActiveFor } from "@/lib/billing";
+import { parseMandateId } from "@/lib/payments/mandate-id";
 import { fetchCashfreeSubscription } from "@/lib/payments/cashfree-subscription";
 import { writeAudit } from "@/lib/audit";
 import {
@@ -78,7 +79,9 @@ export async function POST(req: Request) {
     });
   }
 
-  const targetPlanKey = sub.pendingPlanKey ?? sub.planKey;
+  // The purchased plan is encoded in the mandate id (set at checkout).
+  const mandate = parseMandateId(parsed.data.subscriptionId);
+  const targetPlanKey = mandate?.planKey ?? sub.pendingPlanKey ?? sub.planKey;
   // Don't activate free/empty targets.
   if (!targetPlanKey || targetPlanKey === "free") {
     return NextResponse.json({
@@ -90,7 +93,18 @@ export async function POST(req: Request) {
     });
   }
 
-  const cycle = sub.billingCycle === "annual" ? "annual" : "monthly";
+  const cycle =
+    mandate?.billingCycle ?? (sub.billingCycle === "annual" ? "annual" : "monthly");
+  // Idempotent: the billing page retries this call; a plan that is already
+  // active on an unexpired period must not have its period extended again.
+  if (isAlreadyActiveFor(sub, targetPlanKey, new Date())) {
+    return NextResponse.json({
+      ok: true,
+      status: sub.status,
+      planKey: sub.planKey,
+      alreadyActive: true,
+    });
+  }
   const activated = await activateSubscription(
     user.orgId,
     targetPlanKey,

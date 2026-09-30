@@ -177,9 +177,7 @@ export async function activateSubscription(
     });
   }
 
-  const end = new Date();
-  if (billingCycle === "annual") end.setFullYear(end.getFullYear() + 1);
-  else end.setMonth(end.getMonth() + 1);
+  const end = addBillingPeriod(now, billingCycle);
 
   const comp =
     opts && "compExpiresAt" in opts
@@ -219,6 +217,62 @@ export async function activateSubscription(
       provider,
       ...comp,
       ...trialPatch,
+    },
+  });
+}
+
+/** Length of one billing period from `from`. */
+export function addBillingPeriod(from: Date, cycle: "monthly" | "annual"): Date {
+  const end = new Date(from);
+  if (cycle === "annual") end.setFullYear(end.getFullYear() + 1);
+  else end.setMonth(end.getMonth() + 1);
+  return end;
+}
+
+/**
+ * True when the org already holds `planKey` on an unexpired paid period, so a
+ * repeated authorisation callback / webhook must not push the period forward.
+ */
+export function isAlreadyActiveFor(
+  sub: {
+    status: string;
+    planKey: string;
+    pendingPlanKey: string | null;
+    currentPeriodEnd: Date | null;
+  } | null,
+  planKey: string,
+  now: Date,
+): boolean {
+  return (
+    !!sub &&
+    sub.status === "active" &&
+    sub.planKey === planKey &&
+    sub.pendingPlanKey == null &&
+    !!sub.currentPeriodEnd &&
+    sub.currentPeriodEnd.getTime() > now.getTime()
+  );
+}
+
+/**
+ * A successful Autopay renewal debit: extend the period by one cycle from the
+ * later of now / the current period end, and clear any past-due flag.
+ */
+export async function renewSubscriptionPeriod(
+  orgId: string,
+  cycle: "monthly" | "annual",
+) {
+  const sub = await prisma.subscription.findUnique({ where: { orgId } });
+  if (!sub) return null;
+  const now = new Date();
+  const base =
+    sub.currentPeriodEnd && sub.currentPeriodEnd.getTime() > now.getTime()
+      ? sub.currentPeriodEnd
+      : now;
+  return prisma.subscription.update({
+    where: { orgId },
+    data: {
+      status: "active",
+      currentPeriodEnd: addBillingPeriod(base, cycle),
     },
   });
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { grantsPaidPlan, grantIsActive } from "./billing-status";
+import { grantsPaidPlan, grantIsActive, RENEWAL_GRACE_DAYS } from "./billing-status";
 
 describe("grantsPaidPlan", () => {
   it("grants the paid plan only while active or trialing", () => {
@@ -115,5 +115,37 @@ describe("grantIsActive (trial expiry)", () => {
     expect(grantIsActive({ status: "active", trialEndsAt: past }, now)).toBe(
       true,
     );
+  });
+});
+
+describe("grantIsActive (Autopay renewal lapse)", () => {
+  const day = 24 * 60 * 60 * 1000;
+  const now = new Date("2026-10-01T00:00:00Z");
+  const periodEnd = new Date(now.getTime() - 1 * day); // ended yesterday
+
+  it("keeps a real mandate active during the renewal grace window", () => {
+    expect(
+      grantIsActive(
+        { status: "active", currentPeriodEnd: periodEnd, cashfreeSubscriptionId: "sub_x" },
+        now,
+      ),
+    ).toBe(true);
+  });
+
+  it("lapses a real mandate once the grace window has passed", () => {
+    const longAgo = new Date(now.getTime() - (RENEWAL_GRACE_DAYS + 1) * day);
+    expect(
+      grantIsActive(
+        { status: "active", currentPeriodEnd: longAgo, cashfreeSubscriptionId: "sub_x" },
+        now,
+      ),
+    ).toBe(false);
+  });
+
+  it("never lapses manual / comp grants on currentPeriodEnd (they use compExpiresAt)", () => {
+    const longAgo = new Date(now.getTime() - 400 * day);
+    expect(
+      grantIsActive({ status: "active", currentPeriodEnd: longAgo, cashfreeSubscriptionId: null }, now),
+    ).toBe(true);
   });
 });

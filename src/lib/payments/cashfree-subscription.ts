@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { normalizeCustomerPhone } from "./customer-phone";
+import { buildMandateId } from "./mandate-id";
 
 const appId = process.env.CASHFREE_APP_ID;
 const secretKey = process.env.CASHFREE_SECRET_KEY;
@@ -102,11 +103,11 @@ export async function createCashfreeSubscription(input: {
       "Customer phone is required for Cashfree subscription authorization",
     );
 
-  const merchantId =
-    `sub_${input.planKey}_${input.orgId.slice(-8)}_${Date.now().toString(36)}`.slice(
-      0,
-      50,
-    );
+  const merchantId = buildMandateId({
+    planKey: input.planKey,
+    billingCycle: input.billingCycle,
+    orgId: input.orgId,
+  });
   const amount = Number((input.amountPaise / 100).toFixed(2));
   const intervalType = input.billingCycle === "annual" ? "YEAR" : "MONTH";
   // Cashfree posts the authorization result to the return URL. Terminate at a
