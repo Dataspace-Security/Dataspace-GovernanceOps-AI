@@ -565,11 +565,15 @@ async function handleNativeSubscriptionEvent(
     if (!seen) {
       // First debit after authorisation covers the period that activation
       // already opened; every later debit is a renewal that opens a new one.
-      const invoicesSoFar = await prisma.invoice.count({
-        where: { subscriptionId: sub.id, status: "paid" },
+      const priorDebits = await prisma.paymentEvent.count({
+        where: {
+          orgId: sub.orgId,
+          event: { contains: "PAYMENT_SUCCESS" },
+          payment_id: { not: { startsWith: "autopay_" } },
+        },
       });
       const isFirstDebit =
-        invoicesSoFar <= 1 && sub.status === "active" && sub.planKey === planKey;
+        priorDebits === 0 && sub.status === "active" && sub.planKey === planKey;
       const renewed = isFirstDebit
         ? await prisma.subscription.findUnique({ where: { id: sub.id } })
         : await renewSubscriptionPeriod(sub.orgId, cycle);
