@@ -77,6 +77,9 @@ export default async function BillingPage() {
     provider: string | null;
     cashfreeAutopay: boolean;
     cashfreeSubscriptionId: string | null;
+    mandateRef: string | null;
+    nextRenewal: { at: string; amountPaise: number } | null;
+    lapsed: { planKey: string; planName: string; endedAt: string } | null;
   } | null = null;
 
   if (orgId) {
@@ -122,10 +125,49 @@ export default async function BillingPage() {
           provider: true,
           cashfreeSubscriptionId: true,
           cashfreeCfSubscriptionId: true,
+          planKey: true,
+          status: true,
+          billingCycle: true,
+          currentPeriodEnd: true,
+          plan: { select: { name: true, priceMonthly: true, priceAnnual: true } },
         },
       });
       const pendingPlanKey = rawSub?.pendingPlanKey ?? null;
+      // A paid plan whose period ended without a renewal: the effective plan is
+      // Free, but the page should say what ended and offer to continue.
+      const now = new Date();
+      const lapsed =
+        plan.key === "free" &&
+        rawSub &&
+        rawSub.planKey !== "free" &&
+        rawSub.status !== "trialing" &&
+        rawSub.currentPeriodEnd &&
+        rawSub.currentPeriodEnd.getTime() <= now.getTime()
+          ? {
+              planKey: rawSub.planKey,
+              planName: rawSub.plan.name,
+              endedAt: rawSub.currentPeriodEnd.toISOString().slice(0, 10),
+            }
+          : null;
+      // Next Autopay debit = current period end at the plan's cycle price,
+      // only while the mandate is live.
+      const renewalCycle = rawSub?.billingCycle === "annual" ? "annual" : "monthly";
+      const nextRenewal =
+        plan.key !== "free" && plan.status === "active" && rawSub?.cashfreeSubscriptionId && plan.currentPeriodEnd
+          ? {
+              at: plan.currentPeriodEnd.toISOString().slice(0, 10),
+              amountPaise:
+                renewalCycle === "annual"
+                  ? (rawSub.plan.priceAnnual ?? 0)
+                  : (rawSub.plan.priceMonthly ?? 0),
+            }
+          : null;
       current = {
+        lapsed,
+        nextRenewal,
+        mandateRef: rawSub?.cashfreeSubscriptionId
+          ? rawSub.cashfreeSubscriptionId.slice(-12)
+          : null,
         key: plan.key,
         name: plan.name,
         status: plan.status,

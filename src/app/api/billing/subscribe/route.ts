@@ -20,6 +20,8 @@ const schema = z.object({
   billingCycle: z.enum(["monthly", "annual"]).default("monthly"),
   provider: z.enum(["cashfree"]).optional(),
   customerPhone: z.string().max(20).optional(),
+  /** Replace the payment mandate for the current plan (failed renewal, cycle switch). */
+  reauthorize: z.boolean().optional(),
 });
 
 /**
@@ -55,6 +57,7 @@ export async function POST(req: Request) {
     billingCycle,
     provider: requestedProvider,
     customerPhone,
+    reauthorize = false,
   } = parsed.data;
 
   const plan = await prisma.plan.findUnique({ where: { key: planKey } });
@@ -104,9 +107,18 @@ export async function POST(req: Request) {
     );
   }
 
+  // A new mandate for the same plan is legitimate when the previous one
+  // failed, was cancelled, or the billing cycle changes (Autopay amounts are
+  // fixed per mandate, so a cycle switch is always a new mandate).
+  const needsNewMandate =
+    reauthorize ||
+    existingSub?.status === "past_due" ||
+    existingSub?.status === "canceled" ||
+    (planKey === currentPlanKey && existingSub?.billingCycle !== billingCycle);
+
   // Outside trial, block same-plan / invalid changes. During trial, allow
   // purchasing the current trial tier (or upgrading) so it starts after trial.
-  if (!isTrialing) {
+  if (!isTrialing && !needsNewMandate) {
     const blocked = planChangeBlockedReason(
       currentPlanKey,
       planKey,

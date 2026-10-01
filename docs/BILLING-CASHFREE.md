@@ -16,6 +16,14 @@
 | Renewal debits (`SUBSCRIPTION_PAYMENT_SUCCESS`, non-AUTH) extend the period by one cycle, once per Cashfree payment id | `lib/payments/cashfree-webhook.ts` |
 | Invoice backfill only for subscriptions with a real mandate | `api/billing/invoices/generate` |
 
+## What the Billing page shows (org admins only)
+
+* **Current plan card** — plan, status badge (Free / Trial / Active / Payment failed / Downgrade scheduled / Cancellation scheduled / Plan ended), billing cycle, seats, period end, **next charge (amount + date)**, **payment method** (Cashfree Autopay mandate reference) with *Update payment method*.
+* **State banners** — trial countdown, mandate awaiting bank approval, renewal failed (grace period, update payment method), scheduled downgrade (*Keep current plan* restarts Autopay), plan ended (choose a plan / set up payment for the scheduled lower plan), cancellation scheduled (*Resume plan*).
+* **Plan picker** — monthly / annual toggle; per-card CTA: Current plan · Upgrade plan · Schedule downgrade · Purchase plan (during trial) · Contact sales (Enterprise).
+* **Invoices** (number, period, status, PDF) and **Payment history** (every authorisation, debit, renewal, refund).
+* Members see "Billing is available to organization administrators".
+
 ## Webhooks
 
 * Endpoint: `POST /api/payments/webhook/cashfree` (also `/api/payments/webhook`). Configure it in the Cashfree dashboard for **both** Payment Gateway and Subscription events.

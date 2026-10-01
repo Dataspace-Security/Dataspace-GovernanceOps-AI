@@ -149,3 +149,21 @@ describe("grantIsActive (Autopay renewal lapse)", () => {
     ).toBe(true);
   });
 });
+
+describe("grantIsActive (past_due grace)", () => {
+  const day = 24 * 60 * 60 * 1000;
+  const now = new Date("2026-10-01T00:00:00Z");
+  it("keeps access while a failed renewal is inside the grace window", () => {
+    expect(
+      grantIsActive({ status: "past_due", currentPeriodEnd: new Date(now.getTime() - day) }, now),
+    ).toBe(true);
+  });
+  it("lapses a failed renewal after the grace window", () => {
+    expect(
+      grantIsActive(
+        { status: "past_due", currentPeriodEnd: new Date(now.getTime() - (RENEWAL_GRACE_DAYS + 1) * day) },
+        now,
+      ),
+    ).toBe(false);
+  });
+});

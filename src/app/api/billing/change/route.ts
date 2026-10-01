@@ -175,12 +175,34 @@ export async function DELETE(req: Request) {
     });
   }
 
+  // Scheduling the downgrade stopped Autopay; keeping the plan turns it back on.
+  let mandateReactivated = false;
+  if (current.status === "canceled" && current.provider === "cashfree" && current.cashfreeSubscriptionId) {
+    try {
+      await manageCashfreeSubscription(current.cashfreeSubscriptionId, "ACTIVATE");
+      mandateReactivated = true;
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error
+              ? `Could not restart Autopay: ${error.message}`
+              : "Could not restart Autopay",
+        },
+        { status: 502 },
+      );
+    }
+  }
   await prisma.subscription.update({
     where: { id: current.id },
-    data: { pendingPlanKey: null },
+    data: {
+      pendingPlanKey: null,
+      ...(mandateReactivated ? { status: "active" } : {}),
+    },
   });
   await writeAudit(user.id, "billing.downgrade.cancelled", user.orgId, {
     cancelled: current.pendingPlanKey,
+    mandateReactivated,
   });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, mandateReactivated });
 }

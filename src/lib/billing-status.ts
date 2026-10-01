@@ -46,6 +46,16 @@ export function grantIsActive(
     return false;
   }
 
+  // A failed renewal (past_due) keeps access during the grace window so the
+  // customer can fix the payment method; after that it lapses like any
+  // unrenewed mandate.
+  if (sub.status === "past_due") {
+    if (!sub.currentPeriodEnd) return false;
+    const end = new Date(sub.currentPeriodEnd).getTime();
+    const graceEnd = end + RENEWAL_GRACE_DAYS * 24 * 60 * 60 * 1000;
+    return Number.isFinite(end) && graceEnd > now.getTime();
+  }
+
   if (!grantsPaidPlan(sub.status)) return false;
   if (sub.compExpiresAt) {
     const end = new Date(sub.compExpiresAt).getTime();

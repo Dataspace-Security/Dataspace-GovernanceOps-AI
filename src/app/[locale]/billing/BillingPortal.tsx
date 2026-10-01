@@ -24,6 +24,7 @@ import {
 import { formatTrialEndDate } from "@/lib/trial";
 import { csrfHeaders } from "@/lib/csrf";
 import { triggerCashfreeSubscriptionCheckout } from "@/lib/payments/cashfree-checkout";
+import { PaymentHistory } from "./PaymentHistory";
 
 type PlanVM = {
   key: string;
@@ -48,6 +49,12 @@ type CurrentVM = {
   provider?: string | null;
   cashfreeAutopay?: boolean;
   cashfreeSubscriptionId?: string | null;
+  /** Short reference of the live Cashfree mandate, for the payment-method row. */
+  mandateRef?: string | null;
+  /** Next Autopay debit while the mandate is live. */
+  nextRenewal?: { at: string; amountPaise: number } | null;
+  /** A paid plan that ended without a renewal (effective plan is Free). */
+  lapsed?: { planKey: string; planName: string; endedAt: string } | null;
 };
 
 type TrialInfoVM = {
@@ -123,6 +130,7 @@ export function BillingPortal({
   const [showPhoneDialog, setShowPhoneDialog] = useState(false);
   const [phoneInput, setPhoneInput] = useState("");
   const [pendingPlanKey, setPendingPlanKey] = useState<string | null>(null);
+  const [reauthorize, setReauthorize] = useState(false);
   const [reconciling, setReconciling] = useState(false);
 
   const searchParams = useSearchParams();
@@ -272,7 +280,11 @@ export function BillingPortal({
     router,
   ]);
 
-  async function choose(planKey: string, providedPhone?: string) {
+  async function choose(
+    planKey: string,
+    providedPhone?: string,
+    opts?: { reauthorize?: boolean },
+  ) {
     setBusy(planKey);
     try {
       // Downgrades → change API (no payment). Upgrades / purchases → subscribe.
@@ -282,7 +294,7 @@ export function BillingPortal({
         planKey,
         cycle,
       );
-      if (selectionKind === "downgrade") {
+      if (selectionKind === "downgrade" && !opts?.reauthorize) {
         const res = await fetch("/api/billing/change", {
           method: "POST",
           credentials: "include",
@@ -321,6 +333,7 @@ export function BillingPortal({
           billingCycle: cycle,
           provider: "cashfree",
           customerPhone: providedPhone ?? (phoneInput ? phoneInput : undefined),
+          reauthorize: opts?.reauthorize ?? false,
         }),
       });
       if (!res.ok) {
@@ -666,25 +679,33 @@ export function BillingPortal({
               )}
               <Badge
                 variant={
-                  current.status === "canceled"
-                    ? "warning"
-                    : current.key === "free"
-                      ? "neutral"
-                      : "success"
+                  current.status === "past_due"
+                    ? "danger"
+                    : current.status === "canceled"
+                      ? "warning"
+                      : current.key === "free"
+                        ? "neutral"
+                        : "success"
                 }
                 className="capitalize"
               >
                 {isOnTrial
                   ? "Trial"
-                  : current.status === "canceled"
-                    ? "Cancellation scheduled"
-                    : current.key === "free"
-                      ? "Free"
-                      : "Active"}
+                  : current.status === "past_due"
+                    ? "Payment failed"
+                    : current.status === "canceled"
+                      ? pendingIsDowngrade
+                        ? "Downgrade scheduled"
+                        : "Cancellation scheduled"
+                      : current.key === "free"
+                        ? current.lapsed
+                          ? "Plan ended"
+                          : "Free"
+                        : "Active"}
               </Badge>
             </div>
           </div>
-          <div className="border-border mt-4 grid grid-cols-2 gap-3 border-t pt-4 sm:grid-cols-3">
+          <div className="border-border mt-4 grid grid-cols-2 gap-3 border-t pt-4 sm:grid-cols-5">
             <div>
               <p className="text-muted-foreground text-xs">Billing cycle</p>
               <p className="mt-0.5 text-sm font-semibold capitalize">
@@ -709,8 +730,92 @@ export function BillingPortal({
                     : "—"}
               </p>
             </div>
+            <div>
+              <p className="text-muted-foreground text-xs">Next charge</p>
+              <p className="mt-0.5 text-sm font-semibold">
+                {current.nextRenewal && current.status === "active"
+                  ? `${formatPrice(current.nextRenewal.amountPaise)} on ${new Date(current.nextRenewal.at).toLocaleDateString()}`
+                  : current.status === "canceled"
+                    ? "None — Autopay stopped"
+                    : current.status === "past_due"
+                      ? "Retrying failed payment"
+                      : "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground text-xs">Payment method</p>
+              <p className="mt-0.5 text-sm font-semibold">
+                {current.mandateRef
+                  ? `Cashfree Autopay · …${current.mandateRef}`
+                  : current.key === "free"
+                    ? "None"
+                    : "Manual / complimentary"}
+              </p>
+              {current.mandateRef && current.status === "active" && !isOnTrial && (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    setPendingPlanKey(current.key);
+                    setReauthorize(true);
+                    setShowPhoneDialog(true);
+                  }}
+                  className="text-primary mt-1 text-xs font-medium underline-offset-2 hover:underline disabled:opacity-50"
+                >
+                  Update payment method
+                </button>
+              )}
+            </div>
           </div>
         </Card>
+      )}
+
+      {/* Renewal failed — keep access during grace, ask for a new mandate */}
+      {current?.status === "past_due" && (
+        <div className="rounded-card border-danger/30 bg-danger/10 flex flex-wrap items-center justify-between gap-3 border px-4 py-3 text-sm">
+          <div>
+            <strong>Your renewal payment failed.</strong>
+            <p className="mt-0.5 opacity-90">
+              Cashfree could not collect the {current.name} renewal. Access continues for a
+              few days — set up a new Autopay mandate to keep your plan.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            disabled={busy !== null}
+            onClick={() => {
+              setPendingPlanKey(current.key);
+              setReauthorize(true);
+              setShowPhoneDialog(true);
+            }}
+          >
+            Update payment method
+          </Button>
+        </div>
+      )}
+
+      {/* Paid plan ended without a renewal */}
+      {current?.lapsed && (
+        <div className="rounded-card border-amber-500/30 bg-amber-50 flex flex-wrap items-center justify-between gap-3 border px-4 py-3 text-sm text-amber-900 dark:bg-amber-950/20 dark:text-amber-100">
+          <div>
+            <strong>
+              Your {current.lapsed.planName} plan ended on{" "}
+              {new Date(current.lapsed.endedAt).toLocaleDateString()}.
+            </strong>
+            <p className="mt-0.5 opacity-90">
+              {current.pendingPlanName
+                ? `You scheduled a move to ${current.pendingPlanName}. Set up payment for it below to continue.`
+                : "You are on the Free plan. Choose a plan below to restore full access."}
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => plansRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          >
+            Choose a plan
+          </Button>
+        </div>
       )}
 
       {current?.key === "free" &&
@@ -859,7 +964,8 @@ export function BillingPortal({
             <span className="font-medium">
               Downgrade to {current.pendingPlanName} scheduled
             </span>
-            {" — takes effect on "}
+            {current.status === "canceled" ? " — Autopay for your current plan stops; it " : " — "}
+            {"takes effect on "}
             {isOnTrial && trialInfo?.endsAt
               ? (formatTrialEndDate(trialInfo.endsAt) ?? "trial end")
               : current.currentPeriodEnd
@@ -871,7 +977,7 @@ export function BillingPortal({
               onClick={async () => {
                 try {
                   setBusy("cancel-downgrade");
-                  await fetch("/api/billing/change", {
+                  const res = await fetch("/api/billing/change", {
                     method: "DELETE",
                     credentials: "include",
                     headers: {
@@ -879,10 +985,14 @@ export function BillingPortal({
                       ...csrfHeaders(),
                     },
                   });
-                  toast.success("Downgrade cancelled.");
+                  if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    throw new Error(data.error ?? "Could not cancel downgrade");
+                  }
+                  toast.success("Downgrade cancelled — your current plan continues.");
                   router.refresh();
-                } catch {
-                  toast.error("Could not cancel downgrade.");
+                } catch (e) {
+                  toast.error(e instanceof Error ? e.message : "Could not cancel downgrade.");
                 } finally {
                   setBusy(null);
                 }
@@ -890,13 +1000,13 @@ export function BillingPortal({
               disabled={busy !== null}
               className="font-medium underline underline-offset-2"
             >
-              {busy === "cancel-downgrade" ? "Cancelling…" : "Cancel downgrade"}
+              {busy === "cancel-downgrade" ? "Working…" : "Keep current plan"}
             </button>
           </div>
         )}
 
       {/* Cancel subscription — paid plans only (not during free trial) */}
-      {current && current.key !== "free" && !isOnTrial && (
+      {current && current.key !== "free" && !isOnTrial && !pendingIsDowngrade && current.status !== "past_due" && (
         <div className="rounded-card border-border border px-4 py-3 text-sm">
           <div className="flex items-center justify-between gap-4">
             <div>
@@ -1088,6 +1198,8 @@ export function BillingPortal({
         )}
       </Card>
 
+      <PaymentHistory />
+
       {showPhoneDialog && (
         <div className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm duration-200">
           <div className="bg-card border-border w-full max-w-md space-y-4 rounded-xl border p-6 shadow-2xl">
@@ -1148,7 +1260,8 @@ export function BillingPortal({
                 disabled={!phoneInput.trim() || Boolean(busy)}
                 onClick={() => {
                   if (pendingPlanKey) {
-                    choose(pendingPlanKey, phoneInput.trim());
+                    choose(pendingPlanKey, phoneInput.trim(), { reauthorize });
+                    setReauthorize(false);
                   }
                 }}
               >
