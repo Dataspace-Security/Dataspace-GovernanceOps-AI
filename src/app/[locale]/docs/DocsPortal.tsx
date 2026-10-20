@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -285,6 +285,15 @@ function scrollToSection(id: string, after?: () => void) {
 export default function DocsPortal() {
   const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Navbar search lands here as /docs?q=… — seed the filter from it.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q");
+    // One-off read of the URL after hydration (keeps server and client
+    // markup identical); not a cascading-render loop.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (q) setQuery(q);
+  }, []);
 
   const scrollToSection = (id: string, onDone?: () => void) => {
     const el = document.getElementById(id);

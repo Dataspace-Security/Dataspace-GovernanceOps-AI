@@ -9,8 +9,23 @@ const schema = z.object({
   email: z.string().email(),
   company: z.string().max(160).optional(),
   message: z.string().min(1).max(4000),
-  type: z.enum(["contact", "demo"]).default("contact"),
+  type: z
+    .enum(["contact", "demo", "sales", "support", "partnership", "framework"])
+    .default("contact"),
+  // Optional fields from the redesigned contact page / framework library.
+  phone: z.string().max(40).optional(),
+  teamSize: z.string().max(40).optional(),
+  frameworks: z.array(z.string().max(160)).max(10).optional(),
 });
+
+const TYPE_LABEL: Record<string, string> = {
+  contact: "Contact",
+  demo: "Demo request",
+  sales: "Sales enquiry",
+  support: "Support",
+  partnership: "Partnership",
+  framework: "Framework request",
+};
 
 export async function POST(req: Request) {
   const limit = rateLimit(`contact:${clientIp(req)}`, 5, 60_000);
@@ -22,7 +37,8 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Validation failed" }, { status: 422 });
   }
-  const { name, email, company, message, type } = parsed.data;
+  const { name, email, company, message, type, phone, teamSize, frameworks } =
+    parsed.data;
 
   // Escape all user input before it lands in the team's HTML inbox (prevents
   // HTML/link injection); strip CR/LF from the subject to block header injection.
@@ -31,10 +47,13 @@ export async function POST(req: Request) {
   const to = process.env.CONTACT_INBOX ?? process.env.EMAIL_FROM ?? email;
   await sendEmail({
     to,
-    subject: `[${type === "demo" ? "Demo request" : "Contact"}] from ${subjectName}`,
+    subject: `[${TYPE_LABEL[type] ?? "Contact"}] from ${subjectName}`,
     html: `<p><strong>Name:</strong> ${escapeHtml(name)}</p>
 <p><strong>Email:</strong> ${escapeHtml(email)}</p>
 ${company ? `<p><strong>Company:</strong> ${escapeHtml(company)}</p>` : ""}
+${phone ? `<p><strong>Phone:</strong> ${escapeHtml(phone)}</p>` : ""}
+${teamSize ? `<p><strong>Team size:</strong> ${escapeHtml(teamSize)}</p>` : ""}
+${frameworks?.length ? `<p><strong>Frameworks:</strong> ${frameworks.map(escapeHtml).join(", ")}</p>` : ""}
 <p><strong>Message:</strong></p>
 <p>${escapeHtml(message).replace(/\n/g, "<br/>")}</p>`,
   });

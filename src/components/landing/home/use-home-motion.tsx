@@ -7,10 +7,6 @@ const COUNT_MS = 1400;
 /** Reveal once the element's top is within this fraction of the viewport. */
 const REVEAL_RATIO = 0.9;
 
-const prefersReducedMotion = () =>
-  typeof window !== "undefined" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /** Ease-out so counters decelerate into their final value. */
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 
@@ -19,7 +15,7 @@ function runCounter(el: HTMLElement) {
   const suffix = el.dataset.suffix ?? "";
   if (!Number.isFinite(target)) return;
 
-  if (prefersReducedMotion() || target === 0) {
+  if (target === 0) {
     el.textContent = `${target}${suffix}`;
     return;
   }
@@ -85,12 +81,6 @@ export function useHomeMotion() {
       document.querySelectorAll<HTMLElement>(".lp .rv:not(.in)"),
     );
     if (pending.size === 0) return;
-
-    // Reduced motion: show everything at once, no scroll work at all.
-    if (prefersReducedMotion()) {
-      pending.forEach(reveal);
-      return;
-    }
 
     let frame = 0;
 

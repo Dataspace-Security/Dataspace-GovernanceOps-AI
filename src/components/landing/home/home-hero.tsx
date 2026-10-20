@@ -1,15 +1,14 @@
 import Image from "next/image";
 import {
   ArrowRight,
-  Bot,
   Check,
   CirclePlay,
-  FileCheck,
-  Import,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
+import { FRAMEWORK_PRODUCTS } from "@/lib/framework-catalog";
+import { HeroOrbit, type OrbitFramework } from "./hero-orbit";
 
 const PROOF_POINTS = [
   "Multi-Framework Crosswalk",
@@ -17,34 +16,34 @@ const PROOF_POINTS = [
   "Audit-Ready Reports",
 ] as const;
 
-/** The three stages seated on the dashed arc above the hero image. */
-const ARC_NODES = [
+const controlsOf = (key: string) =>
+  FRAMEWORK_PRODUCTS.find((p) => p.key === key)?.controls ?? 0;
+
+/** Live framework suites shown around the readiness hub (demo scores). */
+const ORBIT: OrbitFramework[] = [
   {
-    key: "remediate",
-    title: "Remediate",
-    subtitle: "Get AI-driven guidance",
-    Icon: Bot,
-    tone: "b",
+    key: "dpdp",
+    name: "DPDP Act 2023",
+    meta: `${controlsOf("dpdp")} controls · live`,
+    score: 86,
   },
   {
-    key: "assess",
-    title: "Assess",
-    subtitle: "Understand your posture",
-    Icon: Import,
-    tone: "a",
+    key: "sebi_cscrf",
+    name: "SEBI CSCRF",
+    meta: `${controlsOf("sebi_cscrf")} controls · live`,
+    score: 74,
   },
   {
-    key: "report",
-    title: "Report",
-    subtitle: "Be audit ready",
-    Icon: FileCheck,
-    tone: "c",
+    key: "iso_27001",
+    name: "ISO 27001:2022",
+    meta: `${controlsOf("iso_27001")} Annex A · live`,
+    score: 81,
   },
-] as const;
+];
 
 export function HomeHero() {
   return (
-    <section className="hero">
+    <section className="hero" aria-labelledby="home-h1">
       <span className="hero__blob hero__blob--a" aria-hidden="true" />
       <span className="hero__blob hero__blob--b" aria-hidden="true" />
 
@@ -67,6 +66,7 @@ export function HomeHero() {
           </span>
 
           <h1
+            id="home-h1"
             className="hero__h an"
             style={{ "--d": ".2s" } as React.CSSProperties}
           >
@@ -80,6 +80,22 @@ export function HomeHero() {
             One platform to manage DPDP, SEBI and enterprise governance —
             assess, remediate and report from a single answer set, with an AI
             consultant and audit-ready reports.
+          </p>
+
+          <p
+            className="hv-rotline an"
+            style={{ "--d": ".38s" } as React.CSSProperties}
+          >
+            <span className="hv-live" aria-hidden="true" />
+            Be audit-ready for
+            <span className="hv-rot" aria-hidden="true">
+              <span style={{ color: "var(--dp)" }}>DPDP Act 2023</span>
+              <span style={{ color: "var(--sei)" }}>SEBI CSCRF</span>
+              <span style={{ color: "var(--isi)" }}>ISO/IEC 27001:2022</span>
+            </span>
+            <span className="sr-only">
+              DPDP Act 2023, SEBI CSCRF and ISO/IEC 27001:2022
+            </span>
           </p>
 
           <div
@@ -112,57 +128,31 @@ export function HomeHero() {
               </span>
             ))}
           </div>
-        </div>
 
-        <div className="stage">
           <div
-            className="hero__person an an--zoom"
-            style={{ "--d": ".45s" } as React.CSSProperties}
+            className="hv-maker an"
+            style={{ "--d": ".64s" } as React.CSSProperties}
           >
+            <small>A product of</small>
             <Image
-              src="/marketing/hero-consultant.png"
-              alt="A compliance consultant working at a laptop"
-              width={1200}
-              height={800}
-              priority
-              sizes="(max-width: 1100px) 100vw, 55vw"
+              className="brand-logo-light"
+              src="/dss-logo-black.png"
+              alt="Dataspace Security"
+              width={89}
+              height={26}
+            />
+            <Image
+              className="brand-logo-dark"
+              src="/dss-logo-white.png"
+              alt=""
+              aria-hidden
+              width={89}
+              height={26}
             />
           </div>
-
-          <div className="arc">
-            <svg
-              className="arc__svg"
-              viewBox="0 0 440 200"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path className="arc__path" d="M44 132 Q220 -44 396 132" />
-            </svg>
-
-            {ARC_NODES.map(({ key, title, subtitle, Icon, tone }) => (
-              <div className={`arcnode arcnode--${key}`} key={key}>
-                <span
-                  className={`arcnode__ico arcnode__ico--${tone}`}
-                  aria-hidden="true"
-                >
-                  <Icon size={26} strokeWidth={1.9} />
-                </span>
-                <b className="arcnode__t">{title}</b>
-                <span className="arcnode__s">{subtitle}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="fcard fcard--ai">
-            <div className="fcard__inner">
-              <Sparkles className="spark" size={21} aria-hidden="true" />
-              <span>
-                <b>AI That Understands</b>
-                <span>regulations, so you don&apos;t have to.</span>
-              </span>
-            </div>
-          </div>
         </div>
+
+        <HeroOrbit frameworks={ORBIT} unified={82} />
       </div>
     </section>
   );

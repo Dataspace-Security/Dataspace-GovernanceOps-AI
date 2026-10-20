@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -11,11 +11,38 @@ import {
   LayoutDashboard,
   User,
   LogOut,
+  ArrowRight,
+  Library,
 } from "lucide-react";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import type { Role } from "@prisma/client";
 import { cn, hasRole } from "@/lib/utils";
 import { BrandLogo } from "@/components/BrandLogo";
+
+/** Framework pages in the public "Frameworks" menu (desktop and mobile). */
+const FRAMEWORK_MENU = [
+  {
+    href: "/frameworks/dpdp",
+    code: "DPDP",
+    name: "DPDP Act 2023",
+    desc: "India's data protection law",
+    tone: "var(--primary)",
+  },
+  {
+    href: "/frameworks/sebi-cscrf",
+    code: "SEBI",
+    name: "SEBI CSCRF",
+    desc: "Cyber resilience for regulated entities",
+    tone: "#d97706",
+  },
+  {
+    href: "/frameworks/iso-27001",
+    code: "ISO",
+    name: "ISO/IEC 27001:2022",
+    desc: "Information security management",
+    tone: "#0f7a55",
+  },
+] as const;
 
 type ActiveUser = {
   id: string;
@@ -34,10 +61,66 @@ export function Navbar() {
   const [menu, setMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [q, setQ] = useState("");
+  const [fwOpen, setFwOpen] = useState(false); // desktop Frameworks menu
+  const [fwMobile, setFwMobile] = useState(true); // mobile Frameworks group
+  const fwRef = useRef<HTMLLIElement>(null);
+  const fwTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Better Auth session state — synced from server on mount and visibility change.
   const [user, setUser] = useState<ActiveUser>(null);
   const [loading, setLoading] = useState(true);
+
+  // Shadow under the bar once the page has scrolled.
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Mobile menu: close on Escape and whenever the route changes.
+  useEffect(() => {
+    if (!open && !fwOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        setFwOpen(false);
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      if (fwRef.current && !fwRef.current.contains(e.target as Node))
+        setFwOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onDown);
+    };
+  }, [open, fwOpen]);
+  // (React's "adjust state when a prop changes" pattern — no effect needed.)
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) {
+    setLastPath(pathname);
+    setOpen(false);
+    setMenu(false);
+    setFwOpen(false);
+  }
+
+  /** Active for the page itself and anything beneath it (/frameworks/dpdp). */
+  const isActive = (href: string) =>
+    !href.includes("#") &&
+    (pathname === href || (href !== "/" && pathname.startsWith(`${href}/`)));
+
+  // Hover intent for the desktop menu (small close delay so the pointer can
+  // travel from the trigger into the panel).
+  const fwEnter = () => {
+    if (fwTimer.current) clearTimeout(fwTimer.current);
+    setFwOpen(true);
+  };
+  const fwLeave = () => {
+    fwTimer.current = setTimeout(() => setFwOpen(false), 140);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -91,14 +174,22 @@ export function Navbar() {
           : []),
       ]
     : [
-        { href: "/docs", label: "Docs" },
-        { href: "/#dpdp", label: "DPDP Act 2023" },
-        { href: "/#sebi", label: "SEBI CSCRF" },
+        // Public site: real, crawlable pages only.
+        { href: "/frameworks", label: t("frameworks") },
+        { href: "/#solutions", label: t("solutions") },
+        { href: "/pricing", label: t("pricing") },
+        { href: "/security", label: t("security") },
+        { href: "/docs", label: t("docs") },
+        { href: "/about", label: t("about") },
+        { href: "/contact", label: t("contact") },
       ];
 
+  // Search opens the documentation portal filtered to the query.
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();
-    router.push("/pricing");
+    const term = q.trim();
+    setOpen(false);
+    router.push(term ? `/docs?q=${encodeURIComponent(term)}` : "/docs");
   }
 
   const initials = (activeUser?.name ?? activeUser?.email ?? "U")
@@ -131,7 +222,7 @@ export function Navbar() {
         {/* Search (desktop) */}
         <form
           onSubmit={submitSearch}
-          className="hidden shrink-0 items-center lg:flex"
+          className="hidden shrink-0 items-center xl:flex"
         >
           <div className="relative w-full max-w-sm">
             <Search
@@ -142,14 +233,14 @@ export function Navbar() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               aria-label="Search"
-              placeholder="Search frameworks, controls…"
+              placeholder="Search guides & controls…"
               className="border-border bg-surface-muted focus-visible:border-primary focus-visible:bg-card focus-visible:ring-ring/30 h-9 w-full rounded-full border pr-4 pl-9 text-sm transition outline-none focus-visible:ring-2"
             />
           </div>
         </form>
 
         {/* Links (desktop) */}
-        <ul className="ml-auto hidden items-center gap-1 md:flex">
+        <ul className="ml-auto hidden items-center gap-0.5 lg:flex">
           {links.map((l) =>
             l.free ? (
               <li key={l.href}>
@@ -161,14 +252,100 @@ export function Navbar() {
                   {l.label}
                 </Link>
               </li>
+            ) : !user && l.href === "/frameworks" ? (
+              <li
+                key={l.href}
+                ref={fwRef}
+                className="relative"
+                onMouseEnter={fwEnter}
+                onMouseLeave={fwLeave}
+              >
+                <button
+                  type="button"
+                  aria-expanded={fwOpen}
+                  aria-controls="nav-frameworks"
+                  onClick={() => setFwOpen((v) => !v)}
+                  className={cn(
+                    "rounded-btn text-foreground/80 hover:bg-surface-muted hover:text-foreground inline-flex items-center gap-1 px-3 py-2 text-sm font-medium whitespace-nowrap transition",
+                    (isActive("/frameworks") || fwOpen) &&
+                      "text-primary bg-primary/8",
+                  )}
+                >
+                  {l.label}
+                  <ChevronDown
+                    className={cn(
+                      "h-3.5 w-3.5 transition-transform",
+                      fwOpen && "rotate-180",
+                    )}
+                    aria-hidden="true"
+                  />
+                </button>
+                {fwOpen && (
+                  <div
+                    id="nav-frameworks"
+                    className="absolute top-full left-1/2 z-30 w-[22rem] -translate-x-1/2 pt-2"
+                  >
+                    <div className="rounded-card border-border bg-card shadow-lift overflow-hidden border p-2">
+                      <ul>
+                        {FRAMEWORK_MENU.map((f) => (
+                          <li key={f.href}>
+                            <Link
+                              href={f.href}
+                              aria-current={
+                                pathname === f.href ? "page" : undefined
+                              }
+                              className={cn(
+                                "hover:bg-surface-muted flex items-center gap-3 rounded-lg px-3 py-2.5 transition",
+                                pathname === f.href && "bg-primary/8",
+                              )}
+                            >
+                              <span
+                                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[10px] font-extrabold tracking-wide text-white"
+                                style={{ background: f.tone }}
+                                aria-hidden="true"
+                              >
+                                {f.code}
+                              </span>
+                              <span className="min-w-0">
+                                <span className="text-foreground block text-sm font-semibold">
+                                  {f.name}
+                                </span>
+                                <span className="text-muted-foreground block text-xs">
+                                  {f.desc}
+                                </span>
+                              </span>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="border-border mt-1 flex items-center justify-between gap-2 border-t px-3 pt-2.5 pb-1.5">
+                        <Link
+                          href="/frameworks"
+                          className="text-primary inline-flex items-center gap-1.5 text-sm font-semibold hover:underline"
+                        >
+                          <Library className="h-4 w-4" aria-hidden="true" />
+                          All frameworks
+                        </Link>
+                        <Link
+                          href="/frameworks#request"
+                          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs font-medium"
+                        >
+                          Request a framework
+                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </li>
             ) : (
               <li key={l.href}>
                 <Link
                   href={l.href}
-                  aria-current={pathname === l.href ? "page" : undefined}
+                  aria-current={isActive(l.href) ? "page" : undefined}
                   className={cn(
-                    "rounded-btn text-foreground/80 hover:bg-surface-muted hover:text-foreground px-3 py-2 text-sm font-medium transition",
-                    pathname === l.href && "text-primary",
+                    "rounded-btn text-foreground/80 hover:bg-surface-muted hover:text-foreground px-3 py-2 text-sm font-medium whitespace-nowrap transition",
+                    isActive(l.href) && "text-primary bg-primary/8",
                   )}
                 >
                   {l.label}
@@ -179,7 +356,7 @@ export function Navbar() {
         </ul>
 
         {/* Auth area (desktop) */}
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden shrink-0 items-center gap-2 lg:flex">
           {isAuthed && activeUser ? (
             <div className="relative">
               <button
@@ -252,7 +429,7 @@ export function Navbar() {
               </Link>
               <Link
                 href="/signup"
-                className="rounded-btn bg-primary text-primary-foreground hover:bg-primary-hover px-4 py-2 text-sm font-semibold shadow-[0_0_15px_rgba(83,74,183,0.4)] transition hover:shadow-[0_0_20px_rgba(83,74,183,0.6)]"
+                className="rounded-btn bg-primary text-primary-foreground hover:bg-primary-hover px-4 py-2 text-sm font-semibold whitespace-nowrap shadow-[0_0_15px_rgba(83,74,183,0.4)] transition hover:shadow-[0_0_20px_rgba(83,74,183,0.6)]"
               >
                 {t("signup")}
               </Link>
@@ -266,7 +443,7 @@ export function Navbar() {
           aria-label="Toggle menu"
           aria-expanded={open}
           aria-controls="mobile-menu"
-          className="rounded-btn hover:bg-surface-muted ml-auto p-2 md:hidden"
+          className="rounded-btn hover:bg-surface-muted ml-auto p-2 lg:hidden"
           onClick={() => setOpen((v) => !v)}
         >
           {open ? (
@@ -281,7 +458,7 @@ export function Navbar() {
       {open && (
         <div
           id="mobile-menu"
-          className="border-border bg-card border-t md:hidden"
+          className="border-border bg-card max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t lg:hidden"
         >
           <div className="layout-container flex flex-col py-3">
             <form onSubmit={submitSearch} className="mb-2">
@@ -296,16 +473,83 @@ export function Navbar() {
                 />
               </div>
             </form>
-            {links.map((l) => (
-              <Link
-                key={l.href}
-                href={l.href}
-                onClick={() => setOpen(false)}
-                className="rounded-btn hover:bg-surface-muted px-3 py-2.5 text-sm font-medium"
-              >
-                {l.label}
-              </Link>
-            ))}
+            {links.map((l) =>
+              !user && l.href === "/frameworks" ? (
+                <div key={l.href}>
+                  <button
+                    type="button"
+                    aria-expanded={fwMobile}
+                    aria-controls="mobile-frameworks"
+                    onClick={() => setFwMobile((v) => !v)}
+                    className={cn(
+                      "rounded-btn hover:bg-surface-muted flex w-full items-center justify-between px-3 py-2.5 text-left text-sm font-medium",
+                      isActive("/frameworks") && "text-primary",
+                    )}
+                  >
+                    {l.label}
+                    <ChevronDown
+                      className={cn(
+                        "h-4 w-4 transition-transform",
+                        fwMobile && "rotate-180",
+                      )}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  {fwMobile && (
+                    <ul
+                      id="mobile-frameworks"
+                      className="border-border mb-1 ml-3 border-l pl-2"
+                    >
+                      {[
+                        { href: "/frameworks", name: "All frameworks" },
+                        ...FRAMEWORK_MENU,
+                        {
+                          href: "/frameworks#request",
+                          name: "Request a framework",
+                        },
+                      ].map((f) => (
+                        <li key={f.href}>
+                          <Link
+                            href={f.href}
+                            onClick={() => setOpen(false)}
+                            aria-current={
+                              pathname === f.href ? "page" : undefined
+                            }
+                            className={cn(
+                              "rounded-btn hover:bg-surface-muted text-foreground/80 flex items-center gap-2 px-3 py-2 text-sm",
+                              pathname === f.href &&
+                                "text-primary font-semibold",
+                            )}
+                          >
+                            {"tone" in f && (
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full"
+                                style={{ background: f.tone }}
+                                aria-hidden="true"
+                              />
+                            )}
+                            {f.name}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ) : (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  onClick={() => setOpen(false)}
+                  aria-current={isActive(l.href) ? "page" : undefined}
+                  className={cn(
+                    "rounded-btn hover:bg-surface-muted px-3 py-2.5 text-sm font-medium",
+                    isActive(l.href) && "text-primary",
+                  )}
+                >
+                  {l.label}
+                </Link>
+              ),
+            )}
             <div className="border-border mt-2 flex gap-2 border-t pt-3">
               {isAuthed && activeUser ? (
                 <>

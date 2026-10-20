@@ -221,7 +221,8 @@ export function FrameworkCatalog({
           return (
             <article
               key={p.key}
-              className="border-border bg-card shadow-card hover:shadow-lift flex min-h-[330px] flex-col rounded-2xl border p-5 transition duration-200 sm:p-6"
+              id={p.key}
+              className="border-border bg-card shadow-card hover:shadow-lift flex min-h-[330px] scroll-mt-24 flex-col rounded-2xl border p-5 transition duration-200 sm:p-6"
             >
               <div className="flex items-start justify-between gap-4">
                 <IconBadge frameworkKey={p.key} />

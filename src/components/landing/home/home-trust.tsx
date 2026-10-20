@@ -11,18 +11,18 @@ import { ShotFrame } from "./shot-frame";
 const TRUST_CELLS = [
   {
     Icon: Check,
-    title: "SOC 2 Type II",
-    body: "Independently audited. Strict access controls, encryption and availability.",
+    title: "Full Audit Trail",
+    body: "Every answer, approval and evidence change is logged — who, what and when.",
   },
   {
     Icon: Lock,
-    title: "AES-256 at Rest",
-    body: "Data encrypted at rest with TLS 1.3 in transit. No exception.",
+    title: "Encrypted End to End",
+    body: "AES-256 at rest and TLS 1.3 in transit. No exceptions.",
   },
   {
     Icon: ShieldCheck,
     title: "Zero AI Training",
-    body: "Your data is never used to train AI models. Ever. Region-pinned storage.",
+    body: "Your data is never used to train AI models. Ever.",
   },
   {
     Icon: Globe,
@@ -31,8 +31,8 @@ const TRUST_CELLS = [
   },
   {
     Icon: Download,
-    title: "Audit-Ready Exports",
-    body: "Statutory reports in PDF, Excel, ZIP. Statutory-grade timestamps.",
+    title: "VAPT-Tested",
+    body: "The platform itself is penetration-tested by the Dataspace Security VAPT team.",
   },
   {
     Icon: UserCheck,
@@ -41,24 +41,28 @@ const TRUST_CELLS = [
   },
 ] as const;
 
+/*
+ * Product facts only — no unverifiable outcome claims. Control counts mirror
+ * the framework catalogue (54 + 90 + 93).
+ */
 const IMPACT = [
   {
-    count: 400,
-    suffix: "+",
-    label: "Hours Saved",
-    body: "Average hours saved per audit cycle by eliminating manual evidence collection.",
+    count: 1,
+    suffix: "",
+    label: "Answer Set",
+    body: "Answer each question once; it counts toward every framework you run.",
   },
   {
-    count: 99,
-    suffix: "%",
-    label: "Audit Success",
-    body: "First-time pass rate for ISO 27001, SOC 2 and DPDP assessments.",
+    count: 237,
+    suffix: "",
+    label: "Controls Mapped",
+    body: "DPDP, SEBI CSCRF and ISO 27001 on one shared control set.",
   },
   {
-    count: 10,
-    suffix: "x",
-    label: "Faster ROI",
-    body: "Faster implementation time compared to legacy GRC platforms.",
+    count: 23,
+    suffix: "",
+    label: "CCI Parameters",
+    body: "SEBI Annexure-K Cyber Capability Index computed from measured values.",
   },
   {
     count: 0,
@@ -106,7 +110,7 @@ export function HomeTrust() {
             <h2 className="title rv d1">
               Built for the <em>Highest Regulatory Bar</em>
             </h2>
-            <p className="lede rv d1" style={{ marginBottom: 28 }}>
+            <p className="lede rv d1">
               Architecture, controls and reporting designed by compliance and
               security professionals. Every control has evidence.
             </p>
@@ -166,17 +170,19 @@ export function HomeDna() {
             </h2>
             <p className="lede rv d1">
               As a governance and compliance platform, we know that our security
-              must be flawless. We subject our platform to rigorous third-party
-              penetration testing and continuous vulnerability scanning.
+              must be flawless. We subject our platform to rigorous penetration
+              testing and continuous vulnerability scanning.
             </p>
 
             <div className="seals rv d1">
-              {["SOC 2 Type II", "ISO 27001"].map((seal) => (
-                <span className="seal" key={seal}>
-                  <Check size={15} strokeWidth={2.4} aria-hidden="true" />
-                  {seal}
-                </span>
-              ))}
+              {["VAPT by Dataspace Security", "India data residency"].map(
+                (seal) => (
+                  <span className="seal" key={seal}>
+                    <Check size={15} strokeWidth={2.4} aria-hidden="true" />
+                    {seal}
+                  </span>
+                ),
+              )}
             </div>
 
             <div className="dna__list rv d2">

@@ -4,6 +4,7 @@ import { usePathname } from "@/i18n/navigation";
 import { Navbar } from "./Navbar";
 import { Footer } from "./Footer";
 import { WorkspaceShell } from "./WorkspaceShell";
+import { LIVE_FRAMEWORKS } from "@/lib/framework-content";
 
 const AUTH_ROUTES = new Set([
   "/login",
@@ -36,11 +37,29 @@ const WORKSPACE_PREFIXES = [
   "/action-center",
 ];
 
-export function AppChrome({ children }: { children: React.ReactNode }) {
+// Public marketing pages that live under a workspace prefix. They always get
+// the site chrome; /frameworks itself is the public library for visitors and
+// the workspace catalogue for signed-in members.
+const PUBLIC_FRAMEWORK_PAGES = new Set(
+  LIVE_FRAMEWORKS.map((f) => `/frameworks/${f.slug}`),
+);
+
+export function AppChrome({
+  children,
+  signedIn = false,
+}: {
+  children: React.ReactNode;
+  signedIn?: boolean;
+}) {
   const pathname = usePathname();
-  const isWorkspace = WORKSPACE_PREFIXES.some(
-    (p) => pathname === p || pathname.startsWith(p + "/"),
-  );
+  const isPublicMarketing =
+    PUBLIC_FRAMEWORK_PAGES.has(pathname) ||
+    (pathname === "/frameworks" && !signedIn);
+  const isWorkspace =
+    !isPublicMarketing &&
+    WORKSPACE_PREFIXES.some(
+      (p) => pathname === p || pathname.startsWith(p + "/"),
+    );
 
   if (isWorkspace) {
     return <WorkspaceShell>{children}</WorkspaceShell>;

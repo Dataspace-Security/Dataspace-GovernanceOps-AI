@@ -1,5 +1,8 @@
 {
   "Nav": {
+    "solutions": "Solutions",
+    "security": "Security",
+    "docs": "Docs",
     "home": "Home",
     "pricing": "Pricing",
     "features": "Features",
@@ -215,7 +218,7 @@
     "regulatoryUpdate": "New regulatory update"
   },
   "Footer": {
-    "tagline": "AI-powered, multi-framework governance, risk & compliance \u2014 assess, remediate and report across DPDP and SEBI.",
+    "tagline": "AI-powered, multi-framework governance, risk & compliance \u2014 assess, remediate and report across DPDP, SEBI CSCRF and ISO 27001.",
     "platform": "Platform",
     "product": "Product",
     "company": "Company",
@@ -223,7 +226,12 @@
     "privacy": "Privacy Policy",
     "terms": "Terms of Service",
     "rights": "All rights reserved.",
-    "disclaimer": "Awareness & readiness tooling, not legal advice."
+    "disclaimer": "Awareness & readiness tooling, not legal advice.",
+    "frameworks": "Frameworks",
+    "library": "Request a framework",
+    "trust": "Trust & Security",
+    "docs": "Documentation",
+    "legalInfo": "Legal & Company Information"
   },
   "Switcher": {
     "title": "Appearance",

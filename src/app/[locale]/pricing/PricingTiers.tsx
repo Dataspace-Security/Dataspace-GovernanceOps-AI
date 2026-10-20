@@ -1,38 +1,46 @@
 "use client";
 
 import { useState } from "react";
-import { Check } from "lucide-react";
-import { Badge, Button, Card } from "@/components/ui";
-import { formatPrice, cn } from "@/lib/utils";
+import { ArrowRight, Check } from "lucide-react";
+import { Link } from "@/i18n/navigation";
 import type { PlanFeatures } from "@/lib/billing";
 
-type TierVM = {
+export type TierVM = {
   key: string;
   name: string;
+  /** Paise (INR × 100); 0 = sales-led custom pricing. */
   priceMonthly: number;
   priceAnnual: number;
+  seatLimit: number;
+  description: string;
   features: PlanFeatures;
 };
 
-function bullets(f: PlanFeatures): string[] {
+const rupees = (paise: number) =>
+  `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
+
+/** Marketing labels for each feature flag, in display order. */
+function featureLabels(t: TierVM): string[] {
+  const f = t.features;
   const out: string[] = [];
-  out.push(
-    f.assessments === "unlimited"
-      ? "Unlimited assessments"
-      : `${f.assessments ?? 1} assessment${(f.assessments ?? 1) === 1 ? "" : "s"}`,
-  );
-  if (f.ai) out.push("AI Copilot");
-  if (f.governance) out.push("Governance modules");
-  if (f.frameworkAddOns) out.push("Framework add-ons");
-  if (f.approvals) out.push("Approval workflows");
-  if (f.sso) out.push("SSO & custom branding");
-  if (f.whiteLabel) out.push("White-label & multi-client");
-  if (Array.isArray(f.reports) && !f.reports.includes("watermarked"))
-    out.push("PDF + Excel reports");
-  else out.push("Watermarked reports");
+  if (f.frameworks?.includes("dpdp")) out.push("DPDP Act 2023 suite included");
+  if (f.assessments === "unlimited") out.push("Unlimited assessments");
+  if (f.reports?.includes("pdf")) out.push("PDF and Excel reports");
+  if (f.ai) out.push("AI compliance consultant");
+  if (f.governance) out.push("Governance registers and workflows");
+  if (f.frameworkAddOns) out.push("Framework add-ons (SEBI CSCRF, ISO 27001)");
+  if (f.approvals || f.monitoring || f.dpoCopilot)
+    out.push("Approvals, monitoring and DPO copilot");
+  if (f.sso) out.push("SSO and role-based access control");
+  if (f.branding) out.push("Custom branding");
   return out;
 }
 
+/**
+ * Plan cards with a monthly / annual toggle. Each card lists only what it
+ * adds over the plan before it ("Everything in Starter, plus:"), derived
+ * from the plan's real feature flags.
+ */
 export function PricingTiers({
   tiers,
   isLoggedIn,
@@ -40,86 +48,100 @@ export function PricingTiers({
   tiers: TierVM[];
   isLoggedIn: boolean;
 }) {
-  const [cycle, setCycle] = useState<"monthly" | "annual">("monthly");
+  const [annual, setAnnual] = useState(false);
 
   return (
     <div>
-      <div className="mb-8 flex items-center justify-center">
-        <div className="border-border bg-card inline-flex rounded-full border p-1 text-sm font-semibold">
-          {(["monthly", "annual"] as const).map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setCycle(c)}
-              className={cn(
-                "rounded-full px-4 py-1.5 capitalize transition",
-                cycle === c
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground",
-              )}
-            >
-              {c}
-              {c === "annual" && (
-                <span className="ml-1 text-xs">· 2 mo free</span>
-              )}
-            </button>
-          ))}
-        </div>
+      <div className="sp-cycle" role="group" aria-label="Billing cycle">
+        <button
+          type="button"
+          aria-pressed={!annual}
+          className={annual ? "sp-seg__btn" : "sp-seg__btn on"}
+          onClick={() => setAnnual(false)}
+        >
+          Monthly
+        </button>
+        <button
+          type="button"
+          aria-pressed={annual}
+          className={annual ? "sp-seg__btn on" : "sp-seg__btn"}
+          onClick={() => setAnnual(true)}
+        >
+          Annual <span className="sp-save">2 months free</span>
+        </button>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        {tiers.map((t) => {
-          const price = cycle === "annual" ? t.priceAnnual : t.priceMonthly;
-          const custom = price === 0 && t.key !== "free";
-          const popular = t.key === "professional";
+      <div className="sp-plans">
+        {tiers.map((t, i) => {
+          const custom = t.priceMonthly <= 0;
+          const featured = t.key === "professional";
+          const prev = i > 0 ? tiers[i - 1] : null;
+          const prevLabels = prev ? new Set(featureLabels(prev)) : null;
+          const added = featureLabels(t).filter((l) => !prevLabels?.has(l));
+          const seats = `Up to ${t.seatLimit.toLocaleString("en-IN")} seats`;
+          const href = custom
+            ? "/contact"
+            : isLoggedIn
+              ? "/billing"
+              : "/signup";
+          const cta = custom ? "Talk to Sales" : `Choose ${t.name}`;
+
           return (
-            <Card
+            <article
               key={t.key}
-              className={cn(
-                "flex flex-col",
-                popular && "border-primary border-2",
-              )}
+              className={featured ? "sp-plan sp-plan--featured" : "sp-plan"}
             >
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold">{t.name}</h3>
-                {popular && <Badge variant="popular">★ Popular</Badge>}
-              </div>
-              <p className="mt-2 text-2xl font-extrabold">
-                {t.key === "free"
-                  ? "₹0"
-                  : custom
-                    ? "Custom"
-                    : formatPrice(price)}
-                {!custom && t.key !== "free" && (
-                  <span className="text-muted-foreground text-sm font-normal">
-                    /{cycle === "annual" ? "yr" : "mo"}
-                  </span>
+              {featured && <span className="sp-plan__flag">Recommended</span>}
+              <p className="sp-plan__no">
+                Plan {String(i + 1).padStart(2, "0")}
+              </p>
+              <h2>{t.name}</h2>
+              <p className="sp-plan__desc">{t.description}</p>
+
+              <p className="sp-plan__price">
+                {custom ? (
+                  <b>Custom</b>
+                ) : (
+                  <>
+                    <b>{rupees(annual ? t.priceAnnual : t.priceMonthly)}</b>
+                    <span>/ {annual ? "year" : "month"}</span>
+                  </>
                 )}
               </p>
-              <ul className="mt-4 flex-1 space-y-1.5 text-sm">
-                {bullets(t.features).map((b) => (
-                  <li key={b} className="flex items-center gap-1.5">
-                    <Check className="text-success h-4 w-4 shrink-0" /> {b}
+              <p className="sp-plan__bill">
+                {custom
+                  ? "Annual agreement · talk to sales"
+                  : annual
+                    ? "Two months free vs monthly"
+                    : `Billed monthly · or ${rupees(t.priceAnnual)} per year`}
+              </p>
+
+              <Link
+                className={featured ? "btn btn--primary" : "btn btn--outline"}
+                href={href}
+              >
+                {cta}
+                <ArrowRight className="arrow" size={15} aria-hidden="true" />
+              </Link>
+
+              {prev && (
+                <p className="sp-plan__plus">
+                  Everything in {prev.name}, plus:
+                </p>
+              )}
+              <ul className="sp-ticks">
+                {[...added, seats].map((l) => (
+                  <li key={l} className="sp-tick">
+                    <Check size={15} color="var(--ok)" aria-hidden="true" />
+                    <span>{l}</span>
                   </li>
                 ))}
               </ul>
-              <Button
-                href={isLoggedIn ? "/billing" : "/signup"}
-                variant={popular ? "primary" : "secondary"}
-                className="mt-5"
-              >
-                {custom
-                  ? "Contact sales"
-                  : t.key === "free"
-                    ? "Start free"
-                    : isLoggedIn
-                      ? "Choose plan"
-                      : "Get started"}
-              </Button>
-            </Card>
+            </article>
           );
         })}
       </div>
+      <p className="sp-note sp-note--center">Prices in Indian rupees.</p>
     </div>
   );
 }

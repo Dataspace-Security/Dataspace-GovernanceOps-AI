@@ -9,7 +9,13 @@ import { Providers } from "@/components/providers/Providers";
 import { ThemeLayoutSwitcher } from "@/components/ThemeLayoutSwitcher";
 import { RootErrorBoundary } from "@/components/RootErrorBoundary";
 import { AppChrome } from "@/components/AppChrome";
-import { LEGAL_NAME, REGISTERED_ADDRESS } from "@/lib/company";
+import {
+  COMPANY_URL,
+  LEGAL_NAME,
+  REGISTERED_ADDRESS,
+  STREET_ADDRESS,
+  SUPPORT_EMAIL,
+} from "@/lib/company";
 import "../globals.css";
 
 const THEMES = ["light", "dark", "contrast", "corporate", "calm"];
@@ -61,9 +67,8 @@ export async function generateMetadata({
       description: SITE_DESCRIPTION,
       images: ["/opengraph-image.png"],
     },
-    alternates: {
-      canonical: base,
-    },
+    // No site-wide canonical: each page declares its own. A canonical here
+    // would point every route at the home page and de-index the rest.
     robots: { index: true, follow: true },
     applicationName: brand,
     category: "technology",
@@ -91,6 +96,11 @@ export default async function LocaleLayout({
   const cookieStore = await cookies();
   const themeCookie = cookieStore.get("dpdp-theme")?.value;
   const layoutCookie = cookieStore.get("dpdp-layout")?.value;
+  // Cheap signed-in hint (no DB call): decides whether shared URLs such as
+  // /frameworks get the workspace shell or the public site chrome.
+  const signedIn =
+    cookieStore.has("better-auth.session_token") ||
+    cookieStore.has("__Secure-better-auth.session_token");
   const theme =
     themeCookie && THEMES.includes(themeCookie) ? themeCookie : "light";
   const layout =
@@ -115,9 +125,15 @@ export default async function LocaleLayout({
               name: "Dataspace GovernanceOps AI",
               legalName: LEGAL_NAME,
               url: SITE_URL,
+              email: SUPPORT_EMAIL,
+              parentOrganization: {
+                "@type": "Organization",
+                name: LEGAL_NAME,
+                url: COMPANY_URL,
+              },
               address: {
                 "@type": "PostalAddress",
-                streetAddress: `${REGISTERED_ADDRESS.line1}, ${REGISTERED_ADDRESS.line2}`,
+                streetAddress: STREET_ADDRESS,
                 addressLocality: REGISTERED_ADDRESS.city,
                 addressRegion: REGISTERED_ADDRESS.state,
                 postalCode: REGISTERED_ADDRESS.postalCode,
@@ -125,12 +141,12 @@ export default async function LocaleLayout({
               },
               logo: {
                 "@type": "ImageObject",
-                url: "/dss-logo-white.png",
+                url: `${SITE_URL}/dss-logo-white.png`,
                 width: 64,
                 height: 64,
               },
               description: SITE_DESCRIPTION,
-              sameAs: [],
+              sameAs: [COMPANY_URL],
             }),
           }}
         />
@@ -140,7 +156,7 @@ export default async function LocaleLayout({
               Skip to content
             </a>
             <RootErrorBoundary>
-              <AppChrome>{children}</AppChrome>
+              <AppChrome signedIn={signedIn}>{children}</AppChrome>
             </RootErrorBoundary>
             <ThemeLayoutSwitcher />
           </Providers>

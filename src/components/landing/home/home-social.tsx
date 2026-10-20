@@ -6,7 +6,7 @@ const VOICES = [
   {
     quote:
       "DPDP and SEBI in one place — structured controls and evidence saved us weeks of duplicate work.",
-    initials: "Ho",
+    initials: "HC",
     name: "Head of Compliance",
     org: "Fintech, Bengaluru",
   },
@@ -26,10 +26,10 @@ const VOICES = [
   },
 ] as const;
 
-const FAQS = [
+export const FAQS = [
   {
     q: "Which regulations does GovernanceOps support?",
-    a: "DPDP Act 2023, SEBI CSCRF and ISO/IEC 27001:2022 ship as standalone compliance suites, on a control set pre-mapped across 15+ frameworks — so you only collect evidence once to satisfy multiple audits.",
+    a: "Three are live today: DPDP Act 2023, SEBI CSCRF and ISO/IEC 27001:2022. DPDP is included in every plan; SEBI CSCRF and ISO 27001 are annual add-ons with a 14-day trial. RBI, IRDAI, CERT-In and more are on the roadmap.",
   },
   {
     q: "How does the AI consultant work?",
@@ -41,7 +41,7 @@ const FAQS = [
   },
   {
     q: "Is my data secure?",
-    a: "Data is encrypted with AES-256 at rest and TLS 1.3 in transit, stored in the region you choose (India/Mumbai or global), with RBAC, SSO and SCIM. Your data is never used to train AI models.",
+    a: "Yes. You choose where it is stored, you control who sees it with role-based access, and you can export or delete it at any time. The full list of security controls is in the Trust & Security section above.",
   },
   {
     q: "Who operates this service?",
@@ -142,7 +142,7 @@ export function HomeFaq() {
 
 export function HomeCta() {
   return (
-    <section className="band-pad" id="cta" style={{ paddingBottom: 0 }}>
+    <section className="band-pad" id="cta">
       <div className="wrap">
         <div className="cta rv">
           <p
@@ -151,7 +151,7 @@ export function HomeCta() {
           >
             Get Started
           </p>
-          <h2>Make Your Organisation DPDP-Ready</h2>
+          <h2>Make Your Organisation Audit-Ready</h2>
           <p>
             Assess, remediate and report across every framework from a single
             platform.

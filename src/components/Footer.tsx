@@ -11,8 +11,8 @@ export function Footer() {
 
   return (
     <footer className="border-border bg-surface-muted text-card-foreground mt-auto border-t">
-      <div className="layout-container grid gap-10 py-14 md:grid-cols-6">
-        <div className="md:col-span-2">
+      <div className="layout-container grid grid-cols-2 gap-x-6 gap-y-10 py-14 lg:grid-cols-6">
+        <div className="col-span-2">
           <div className="mb-3">
             <BrandLogo alt={tn("brand")} />
           </div>
@@ -28,17 +28,22 @@ export function Footer() {
           </p>
         </div>
 
-        <FooterCol title={t("platform")}>
-          <FooterLink href="/compliance">{tn("compliance")}</FooterLink>
-          <FooterLink href="/governance">{tn("governance")}</FooterLink>
-          <FooterLink href="/reports">{tn("reports")}</FooterLink>
+        {/* Public pages only: the old Platform column linked to signed-in
+            app pages, which sent visitors to a login wall. */}
+        <FooterCol title={t("frameworks")}>
+          <FooterLink href="/frameworks/dpdp">DPDP Act 2023</FooterLink>
+          <FooterLink href="/frameworks/sebi-cscrf">SEBI CSCRF</FooterLink>
+          <FooterLink href="/frameworks/iso-27001">
+            ISO/IEC 27001:2022
+          </FooterLink>
+          <FooterLink href="/frameworks#request">{t("library")}</FooterLink>
         </FooterCol>
 
         <FooterCol title={t("product")}>
-          <FooterLink href="/frameworks">Products</FooterLink>
           <FooterLink href="/features">{tn("features")}</FooterLink>
-          <FooterLink href="/docs">Documentation</FooterLink>
           <FooterLink href="/pricing">{tn("pricing")}</FooterLink>
+          <FooterLink href="/docs">{t("docs")}</FooterLink>
+          <FooterLink href="/security">{t("trust")}</FooterLink>
         </FooterCol>
 
         <FooterCol title={t("company")}>
@@ -47,7 +52,7 @@ export function Footer() {
         </FooterCol>
 
         <FooterCol title={t("legal")}>
-          <FooterLink href="/legal">Legal &amp; Company Information</FooterLink>
+          <FooterLink href="/legal">{t("legalInfo")}</FooterLink>
           <FooterLink href="/privacy">{t("privacy")}</FooterLink>
           <FooterLink href="/terms">{t("terms")}</FooterLink>
         </FooterCol>
@@ -55,7 +60,7 @@ export function Footer() {
 
       <div className="border-border border-t py-6">
         <div className="layout-container text-muted-foreground flex flex-col items-center justify-between gap-2 text-xs sm:flex-row">
-          <p>
+          <p className="text-center text-balance sm:text-left">
             {COPYRIGHT_LINE} {t("rights")}
           </p>
           <PoweredBy className="font-medium" />

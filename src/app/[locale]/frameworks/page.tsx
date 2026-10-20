@@ -1,15 +1,49 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getLocale } from "next-intl/server";
-import { requireUser } from "@/lib/session";
+import { getLocale, setRequestLocale } from "next-intl/server";
+import { getCurrentUser } from "@/lib/session";
 import { entitledFrameworks } from "@/lib/entitlements";
 import { FRAMEWORK_PRODUCTS } from "@/lib/framework-catalog";
+import { pageMetadata } from "@/lib/seo";
 import { Eyebrow } from "@/components/ui";
+import { PublicFrameworkLibrary } from "@/components/landing/site/library-page";
 import { FrameworkCatalog } from "./FrameworkCatalog";
+import "../../landing.css";
 
 export const dynamic = "force-dynamic";
 
-export default async function FrameworksPage() {
-  const user = await requireUser();
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  return pageMetadata({
+    locale,
+    path: "/frameworks",
+    title:
+      "Compliance Framework Library — DPDP, SEBI CSCRF, ISO 27001 | Dataspace GovernanceOps AI",
+    description:
+      "One platform, a growing library of regulations: DPDP Act 2023, SEBI CSCRF and ISO/IEC 27001:2022 live today, with RBI, IRDAI, CERT-In, SOC 2 and GDPR on the roadmap — all on one shared control set.",
+  });
+}
+
+/**
+ * /frameworks has two audiences:
+ * - visitors (not signed in) get the public framework library;
+ * - signed-in members get their framework workspaces, as before.
+ */
+export default async function FrameworksPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const user = await getCurrentUser();
+
+  if (!user) return <PublicFrameworkLibrary locale={locale} />;
+
   // A pure consultant has no own-org framework marketplace — send them to their
   // workspace, where they pick a framework per client (S43).
   if (user.role === "CONSULTANT") {
