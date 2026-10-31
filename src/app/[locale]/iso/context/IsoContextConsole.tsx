@@ -106,7 +106,7 @@ export function IsoContextConsole({ issues }: { issues: Issue[] }) {
     setBusy(true);
     const res = await fetch(`/api/iso/context/${id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { ...csrfHeaders(), "content-type": "application/json" },
       body: JSON.stringify(data),
     });
     setBusy(false);
@@ -115,7 +115,10 @@ export function IsoContextConsole({ issues }: { issues: Issue[] }) {
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/context/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/iso/context/${id}`, {
+      method: "DELETE",
+      headers: { ...csrfHeaders() },
+    });
     setBusy(false);
     if (res.ok) router.refresh();
   }

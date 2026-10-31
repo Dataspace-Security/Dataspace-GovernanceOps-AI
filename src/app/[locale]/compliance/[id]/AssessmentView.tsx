@@ -212,7 +212,11 @@ export function AssessmentView({
   const [, startTransition] = useTransition();
   const [busy, setBusy] = useState(false);
 
-  async function mutate(fn: () => Promise<Response>, okMsg?: string) {
+  /** Runs a mutation, toasts the outcome and refreshes the server view. Resolves `true` on success. */
+  async function mutate(
+    fn: () => Promise<Response>,
+    okMsg?: string,
+  ): Promise<boolean> {
     setBusy(true);
     try {
       const res = await fn();
@@ -225,12 +229,14 @@ export function AssessmentView({
       }
       if (okMsg) toast.success(okMsg);
       startTransition(() => router.refresh());
+      return true;
     } catch (e) {
       toast.error(
         e instanceof Error && e.message
           ? e.message
           : "Action failed. Please try again.",
       );
+      return false;
     } finally {
       setBusy(false);
     }
@@ -251,6 +257,8 @@ export function AssessmentView({
       () =>
         fetch(`/api/compliance/assessment/${view.id}/generate`, {
           method: "POST",
+          credentials: "include",
+          headers: { ...csrfHeaders() },
         }),
       "AI enrichment generated",
     );
@@ -557,8 +565,8 @@ function Checklist({
   showRegisterTools = false,
 }: {
   view: AssessmentVM;
-  onSetStatus: (itemId: string, status: string) => void;
-  mutate: (fn: () => Promise<Response>, okMsg?: string) => Promise<void>;
+  onSetStatus: (itemId: string, status: string) => Promise<boolean>;
+  mutate: (fn: () => Promise<Response>, okMsg?: string) => Promise<boolean>;
   busy: boolean;
   framework?: string;
   /** Search / status / evidence filters + CSV — from the former All controls tab. */
@@ -875,8 +883,8 @@ function ChecklistMasterDetail({
   busy,
 }: {
   view: AssessmentVM;
-  onSetStatus: (itemId: string, status: string) => void;
-  mutate: (fn: () => Promise<Response>, okMsg?: string) => Promise<void>;
+  onSetStatus: (itemId: string, status: string) => Promise<boolean>;
+  mutate: (fn: () => Promise<Response>, okMsg?: string) => Promise<boolean>;
   busy: boolean;
 }) {
   type Row = { control: ControlVM; category: string };
@@ -1026,8 +1034,8 @@ function ControlCard({
   busy,
 }: {
   control: ControlVM;
-  onSetStatus: (itemId: string, status: string) => void;
-  mutate: (fn: () => Promise<Response>, okMsg?: string) => Promise<void>;
+  onSetStatus: (itemId: string, status: string) => Promise<boolean>;
+  mutate: (fn: () => Promise<Response>, okMsg?: string) => Promise<boolean>;
   busy: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -1175,12 +1183,30 @@ function ItemRow({
 }: {
   item: ItemVM;
   blocked: boolean;
-  onSetStatus: (itemId: string, status: string) => void;
-  mutate: (fn: () => Promise<Response>, okMsg?: string) => Promise<void>;
+  onSetStatus: (itemId: string, status: string) => Promise<boolean>;
+  mutate: (fn: () => Promise<Response>, okMsg?: string) => Promise<boolean>;
   busy: boolean;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
+
+  // Optimistic status: the server view only catches up after a full
+  // router.refresh() of the whole assessment, which can take seconds on a
+  // large framework — without this the click looks like it did nothing.
+  // `base` remembers the server status the optimistic value was chosen
+  // against; once the refreshed props move on, the optimistic value expires.
+  const [pending, setPending] = useState<{
+    status: string;
+    base: string;
+  } | null>(null);
+  const shownStatus =
+    pending && pending.base === item.status ? pending.status : item.status;
+  const chooseStatus = async (status: string) => {
+    if (status === shownStatus) return;
+    setPending({ status, base: item.status });
+    const ok = await onSetStatus(item.id, status);
+    if (!ok) setPending(null);
+  };
 
   const submitLink = async (url: string) => {
     let succeeded = false;
@@ -1233,11 +1259,11 @@ function ItemRow({
             key={s.key}
             type="button"
             disabled={busy}
-            aria-pressed={item.status === s.key}
-            onClick={() => onSetStatus(item.id, s.key)}
+            aria-pressed={shownStatus === s.key}
+            onClick={() => void chooseStatus(s.key)}
             className={cn(
               "rounded-full border px-3 py-1 text-xs font-semibold transition disabled:opacity-50",
-              item.status === s.key
+              shownStatus === s.key
                 ? statusActiveClass(s.key)
                 : "border-border hover:bg-surface-muted",
             )}
@@ -1301,7 +1327,7 @@ function EvidenceChip({
   busy,
 }: {
   evidence: EvidenceVM;
-  mutate: (fn: () => Promise<Response>, okMsg?: string) => Promise<void>;
+  mutate: (fn: () => Promise<Response>, okMsg?: string) => Promise<boolean>;
   busy: boolean;
 }) {
   const tone =
@@ -1394,7 +1420,7 @@ function ActionPlan({
   taskCenterHref,
 }: {
   view: AssessmentVM;
-  mutate: (fn: () => Promise<Response>, okMsg?: string) => Promise<void>;
+  mutate: (fn: () => Promise<Response>, okMsg?: string) => Promise<boolean>;
   busy: boolean;
   taskCenterHref: string;
 }) {

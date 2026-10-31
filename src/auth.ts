@@ -87,6 +87,18 @@ export const auth = betterAuth({
   socialProviders: {
     ...(googleProvider ? { google: googleProvider } : {}),
   },
+  account: {
+    accountLinking: {
+      enabled: true,
+      // Google asserts the email is verified, so a Google login may attach to
+      // an existing local user with the same email even when that user never
+      // completed our own email verification (legacy/seeded accounts). Better
+      // Auth marks the user verified on link. Emails must still match.
+      trustedProviders: ["google"],
+      requireLocalEmailVerified: false,
+      allowDifferentEmails: false,
+    },
+  },
   oidcProviders: {
     ...(microsoftProvider
       ? {
@@ -168,7 +180,8 @@ export const auth = betterAuth({
       const meta = requestMeta(ctx.request?.headers ?? ctx.headers);
       const returned = ctx.context.returned;
       if (ctx.path === RESET_PASSWORD_OTP_PATH) {
-        if (!(returned instanceof APIError)) await recordPasswordReset(email, meta);
+        if (!(returned instanceof APIError))
+          await recordPasswordReset(email, meta);
         return;
       }
       if (ctx.path !== SIGN_IN_EMAIL_PATH) return;
@@ -180,7 +193,8 @@ export const auth = betterAuth({
         return;
       }
       const userId = ctx.context.newSession?.user?.id;
-      if (userId) await recordLoginSuccess(userId, { ...meta, method: "password" });
+      if (userId)
+        await recordLoginSuccess(userId, { ...meta, method: "password" });
     }),
   },
   databaseHooks: {

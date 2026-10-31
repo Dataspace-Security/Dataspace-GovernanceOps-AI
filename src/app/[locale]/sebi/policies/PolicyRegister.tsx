@@ -126,6 +126,7 @@ export function PolicyRegister({
       fd.append("file", file);
       const r = await fetch(`/api/sebi/policies/${key}/upload`, {
         method: "POST",
+        headers: { ...csrfHeaders() },
         body: fd,
       });
       if (!r.ok) {
@@ -146,7 +147,7 @@ export function PolicyRegister({
   async function setStatus(key: string, status: Doc["status"]) {
     const r = await fetch(`/api/sebi/policies/${key}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { ...csrfHeaders(), "content-type": "application/json" },
       body: JSON.stringify({ status }),
     });
     if (r.ok) {
@@ -163,7 +164,7 @@ export function PolicyRegister({
     if (name === null) return;
     const r = await fetch(`/api/sebi/policies/${key}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { ...csrfHeaders(), "content-type": "application/json" },
       body: JSON.stringify({ ownerName: name.trim() || null }),
     });
     if (r.ok) {
@@ -176,7 +177,10 @@ export function PolicyRegister({
     if (!window.confirm(`Remove "${title}" from the register?`)) return;
     setBusy(key);
     try {
-      const r = await fetch(`/api/sebi/policies/${key}`, { method: "DELETE" });
+      const r = await fetch(`/api/sebi/policies/${key}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
       if (!r.ok) throw new Error();
       await reload();
       toast.success("Removed");

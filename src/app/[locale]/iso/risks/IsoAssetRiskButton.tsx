@@ -44,7 +44,10 @@ export function IsoAssetRiskButton() {
     setError(null);
     setCandidates([]);
     try {
-      const res = await fetch("/api/iso/risks/from-assets", { method: "POST" });
+      const res = await fetch("/api/iso/risks/from-assets", {
+        method: "POST",
+        headers: { ...csrfHeaders() },
+      });
       const b = await res.json().catch(() => null);
       if (!res.ok) {
         setError(b?.error ?? "Could not generate candidates.");

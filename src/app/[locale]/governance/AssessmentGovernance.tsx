@@ -315,6 +315,7 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
     setRows((r) => r.filter((x) => x.id !== id));
     await fetch(`/api/compliance/${assessmentId}/ropa?entryId=${id}`, {
       method: "DELETE",
+      headers: { ...csrfHeaders() },
       credentials: "include",
     });
   }

@@ -15,7 +15,10 @@ import {
   Trash2,
   Download,
 } from "lucide-react";
-import { requireRole } from "@/lib/session";
+import { redirect } from "next/navigation";
+import { getLocale } from "next-intl/server";
+import { requireUser } from "@/lib/session";
+import { resolveLanding } from "@/lib/auth-landing";
 import { prisma } from "@/lib/prisma";
 import { hasPlanFeature } from "@/lib/billing";
 import { getRegWatchAlert } from "@/lib/compliance/regwatch";
@@ -95,7 +98,18 @@ export default async function DashboardPage({
 }) {
   const t = await getTranslations("Dashboard");
   const framework = normalizeFramework((await searchParams).framework);
-  const user = await requireRole("SUPER_ADMIN");
+  // Mission Control is the org workspace home for every signed-in member.
+  // Users without an organisation (consultants, auditors, store managers
+  // without a store, half-onboarded admins) are sent to their own landing
+  // instead of hitting a Forbidden crash.
+  const user = await requireUser();
+  if (!user.orgId && user.role !== "SUPER_ADMIN") {
+    const locale = await getLocale();
+    const landing = await resolveLanding(user.id);
+    redirect(
+      landing?.kind === "go" ? `/${locale}${landing.path}` : `/${locale}/login`,
+    );
+  }
 
   // Mission Control is the DPDP/core workspace home — its primary assessment
   // context is the latest DPDP assessment, never a standalone (SEBI) one.

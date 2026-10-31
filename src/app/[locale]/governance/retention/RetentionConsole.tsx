@@ -285,7 +285,7 @@ function PolicyExplorer({ policies }: { policies: RetentionPolicyRow[] }) {
       const res = await fetch("/api/retention", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...csrfHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
           scope,

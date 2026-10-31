@@ -144,7 +144,7 @@ function ObligationRowView({
       fd.append("file", file);
       const res = await fetch(
         `/api/sebi/obligations/${encodeURIComponent(r.key)}/evidence`,
-        { method: "POST", body: fd },
+        { method: "POST", headers: { ...csrfHeaders() }, body: fd },
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Upload failed");
@@ -167,7 +167,7 @@ function ObligationRowView({
         `/api/sebi/obligations/${encodeURIComponent(r.key)}/evidence`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { ...csrfHeaders(), "Content-Type": "application/json" },
           body: JSON.stringify({ kind: "link", url }),
         },
       );
@@ -188,7 +188,7 @@ function ObligationRowView({
     try {
       const res = await fetch(
         `/api/sebi/obligations/${encodeURIComponent(r.key)}/evidence?evidenceId=${encodeURIComponent(id)}`,
-        { method: "DELETE" },
+        { method: "DELETE", headers: { ...csrfHeaders() } },
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Failed");

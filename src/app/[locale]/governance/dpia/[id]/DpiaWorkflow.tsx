@@ -90,6 +90,7 @@ export function DpiaWorkflow({
     try {
       const res = await fetch(`/api/dpia/${dpia.id}/ai-suggest`, {
         method: "POST",
+        headers: { ...csrfHeaders() },
         credentials: "include",
       });
       const data = await res.json();

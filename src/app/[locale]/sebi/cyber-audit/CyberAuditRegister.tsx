@@ -290,7 +290,7 @@ function CyberAuditEditor({
     try {
       const res = await fetch(`/api/sebi/cyber-audit/${r.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...csrfHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({
           status,
           completedAt: toIso(completed),
@@ -330,6 +330,7 @@ function CyberAuditEditor({
     try {
       const res = await fetch(`/api/sebi/cyber-audit/${r.id}`, {
         method: "DELETE",
+        headers: { ...csrfHeaders() },
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Failed");

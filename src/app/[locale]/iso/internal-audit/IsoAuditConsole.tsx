@@ -88,7 +88,7 @@ export function IsoAuditConsole({ audits }: { audits: Audit[] }) {
     setBusy(true);
     const res = await fetch(`/api/iso/audits/${id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { ...csrfHeaders(), "content-type": "application/json" },
       body: JSON.stringify(data),
     });
     setBusy(false);
@@ -97,7 +97,10 @@ export function IsoAuditConsole({ audits }: { audits: Audit[] }) {
 
   async function removeAudit(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/audits/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/iso/audits/${id}`, {
+      method: "DELETE",
+      headers: { ...csrfHeaders() },
+    });
     setBusy(false);
     if (res.ok) router.refresh();
   }
@@ -258,7 +261,7 @@ function AddFinding({ auditId }: { auditId: string }) {
     setBusy(true);
     const res = await fetch(`/api/iso/audits/${auditId}/findings`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { ...csrfHeaders(), "content-type": "application/json" },
       body: JSON.stringify({
         type,
         controlCode: controlCode || null,
@@ -320,7 +323,7 @@ function FindingRow({ finding, busy }: { finding: Finding; busy: boolean }) {
     setSaving(true);
     const res = await fetch(`/api/iso/audit-findings/${finding.id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { ...csrfHeaders(), "content-type": "application/json" },
       body: JSON.stringify(data),
     });
     setSaving(false);
@@ -333,6 +336,7 @@ function FindingRow({ finding, busy }: { finding: Finding; busy: boolean }) {
   async function remove() {
     const res = await fetch(`/api/iso/audit-findings/${finding.id}`, {
       method: "DELETE",
+      headers: { ...csrfHeaders() },
     });
     if (res.ok) router.refresh();
   }

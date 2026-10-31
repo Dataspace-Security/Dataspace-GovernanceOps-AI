@@ -106,7 +106,7 @@ function NoticeCard({ notice: n }: { notice: BreachNoticeRow }) {
     try {
       const res = await fetch(`/api/governance/breach?id=${n.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...csrfHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
@@ -178,6 +178,7 @@ function NoticeCard({ notice: n }: { notice: BreachNoticeRow }) {
             try {
               const res = await fetch(`/api/governance/breach?id=${n.id}`, {
                 method: "DELETE",
+                headers: { ...csrfHeaders() },
               });
               if (!res.ok) throw new Error("Failed");
               toast.success("Deleted");

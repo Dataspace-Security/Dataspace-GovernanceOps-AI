@@ -108,7 +108,7 @@ export function IsoMonitoringConsole({ measures }: { measures: Measure[] }) {
     setBusy(true);
     const res = await fetch(`/api/iso/measures/${id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { ...csrfHeaders(), "content-type": "application/json" },
       body: JSON.stringify(data),
     });
     setBusy(false);
@@ -117,7 +117,10 @@ export function IsoMonitoringConsole({ measures }: { measures: Measure[] }) {
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/measures/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/iso/measures/${id}`, {
+      method: "DELETE",
+      headers: { ...csrfHeaders() },
+    });
     setBusy(false);
     if (res.ok) router.refresh();
   }

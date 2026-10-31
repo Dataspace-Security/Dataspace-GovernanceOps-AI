@@ -302,7 +302,7 @@ function ExceptionEditor({
     try {
       const res = await fetch(`/api/sebi/exceptions/${r.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...csrfHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({
           riskRating: risk,
           boardApproved,
@@ -328,6 +328,7 @@ function ExceptionEditor({
     try {
       const res = await fetch(`/api/sebi/exceptions/${r.id}`, {
         method: "DELETE",
+        headers: { ...csrfHeaders() },
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Failed");

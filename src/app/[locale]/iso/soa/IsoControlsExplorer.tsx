@@ -219,6 +219,7 @@ function ControlDetail({ row }: { row: Row }) {
     setEvBusy(true);
     const res = await fetch(`/api/iso/soa/evidence/${id}`, {
       method: "DELETE",
+      headers: { ...csrfHeaders() },
     });
     setEvBusy(false);
     if (res.ok) router.refresh();

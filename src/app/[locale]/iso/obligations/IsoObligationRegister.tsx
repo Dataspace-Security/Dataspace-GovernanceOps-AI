@@ -92,7 +92,7 @@ export function IsoObligationRegister({
     setBusy(true);
     const res = await fetch(`/api/iso/obligations/${id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { ...csrfHeaders(), "content-type": "application/json" },
       body: JSON.stringify({ action }),
     });
     setBusy(false);
@@ -101,7 +101,10 @@ export function IsoObligationRegister({
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/obligations/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/iso/obligations/${id}`, {
+      method: "DELETE",
+      headers: { ...csrfHeaders() },
+    });
     setBusy(false);
     if (res.ok) router.refresh();
   }

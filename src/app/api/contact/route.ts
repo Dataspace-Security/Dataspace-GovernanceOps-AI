@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { sendEmail } from "@/lib/mail";
+import { sendEmail, parseFromAddress } from "@/lib/mail";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
 import { escapeHtml } from "@/lib/utils";
+import { SUPPORT_EMAIL } from "@/lib/company";
 
 const schema = z.object({
   name: z.string().min(1).max(120),
@@ -44,11 +45,14 @@ export async function POST(req: Request) {
   // HTML/link injection); strip CR/LF from the subject to block header injection.
   const subjectName = name.replace(/[\r\n]+/g, " ").trim();
   // Email the team (or log in dev). A ContactMessage model can be added later.
-  const to = process.env.CONTACT_INBOX ?? process.env.EMAIL_FROM ?? email;
-  await sendEmail({
-    to,
-    subject: `[${TYPE_LABEL[type] ?? "Contact"}] from ${subjectName}`,
-    html: `<p><strong>Name:</strong> ${escapeHtml(name)}</p>
+  // CONTACT_INBOX wins; otherwise the public support inbox. EMAIL_FROM is a
+  // display-name string ("Name <addr>") and is not a valid bare recipient.
+  const to = contactInbox();
+  try {
+    await sendEmail({
+      to,
+      subject: `[${TYPE_LABEL[type] ?? "Contact"}] from ${subjectName}`,
+      html: `<p><strong>Name:</strong> ${escapeHtml(name)}</p>
 <p><strong>Email:</strong> ${escapeHtml(email)}</p>
 ${company ? `<p><strong>Company:</strong> ${escapeHtml(company)}</p>` : ""}
 ${phone ? `<p><strong>Phone:</strong> ${escapeHtml(phone)}</p>` : ""}
@@ -56,7 +60,22 @@ ${teamSize ? `<p><strong>Team size:</strong> ${escapeHtml(teamSize)}</p>` : ""}
 ${frameworks?.length ? `<p><strong>Frameworks:</strong> ${frameworks.map(escapeHtml).join(", ")}</p>` : ""}
 <p><strong>Message:</strong></p>
 <p>${escapeHtml(message).replace(/\n/g, "<br/>")}</p>`,
-  });
+    });
+  } catch (err) {
+    console.error("[CONTACT] email delivery failed", { to, type, err });
+    return NextResponse.json(
+      {
+        error: `We couldn't send your message right now. Please email ${SUPPORT_EMAIL} directly.`,
+      },
+      { status: 502 },
+    );
+  }
 
   return NextResponse.json({ ok: true });
+}
+
+function contactInbox(): string {
+  const configured = process.env.CONTACT_INBOX?.trim();
+  if (configured) return parseFromAddress(configured).address;
+  return SUPPORT_EMAIL;
 }

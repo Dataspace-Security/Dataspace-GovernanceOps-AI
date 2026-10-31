@@ -93,10 +93,17 @@ export async function POST(req: Request) {
       } satisfies LookupResponse);
     }
 
-    return NextResponse.json({
-      status: "oauth",
-      verified: user.emailVerified,
-    } satisfies LookupResponse);
+    if (user.accounts.length > 0) {
+      return NextResponse.json({
+        status: "oauth",
+        verified: user.emailVerified,
+      } satisfies LookupResponse);
+    }
+
+    // Orphaned legacy row: no credential, no OAuth account, never signed in.
+    // Let the person claim it through the normal new-user path (OTP or
+    // Google); Better Auth signs the existing user in and marks them verified.
+    return NextResponse.json({ status: "new" } satisfies LookupResponse);
   } catch (err) {
     console.error("[AUTH:LOOKUP] failed", { email, err });
     return NextResponse.json(

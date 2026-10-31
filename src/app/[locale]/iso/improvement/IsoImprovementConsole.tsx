@@ -102,7 +102,7 @@ export function IsoImprovementConsole({
     setBusy(true);
     const res = await fetch(`/api/iso/improvements/${id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { ...csrfHeaders(), "content-type": "application/json" },
       body: JSON.stringify(data),
     });
     setBusy(false);
@@ -113,6 +113,7 @@ export function IsoImprovementConsole({
     setBusy(true);
     const res = await fetch(`/api/iso/improvements/${id}`, {
       method: "DELETE",
+      headers: { ...csrfHeaders() },
     });
     setBusy(false);
     if (res.ok) router.refresh();

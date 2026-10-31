@@ -104,7 +104,7 @@ export function IsoObjectivesConsole({
     setBusy(true);
     const res = await fetch(`/api/iso/objectives/${id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { ...csrfHeaders(), "content-type": "application/json" },
       body: JSON.stringify(data),
     });
     setBusy(false);
@@ -113,7 +113,10 @@ export function IsoObjectivesConsole({
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/objectives/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/iso/objectives/${id}`, {
+      method: "DELETE",
+      headers: { ...csrfHeaders() },
+    });
     setBusy(false);
     if (res.ok) router.refresh();
   }

@@ -75,6 +75,7 @@ export function IsoSoaSnapshotsConsole({
     setBusy(true);
     const res = await fetch(`/api/iso/soa/snapshots/${id}`, {
       method: "DELETE",
+      headers: { ...csrfHeaders() },
     });
     setBusy(false);
     if (res.ok) router.refresh();

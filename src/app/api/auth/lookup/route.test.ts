@@ -87,6 +87,19 @@ describe("POST /api/auth/lookup", () => {
     expect(await res.json()).toEqual({ status: "oauth", verified: true });
   });
 
+  it("returns 'new' for orphaned legacy rows with no credential and no OAuth account", async () => {
+    mockFindUnique.mockResolvedValue({
+      name: "Legacy",
+      role: "ADMIN",
+      emailVerified: false,
+      passwordHash: null,
+      org: { name: "Legacy Org" },
+      accounts: [],
+    });
+    const res = await post({ email: "legacy@acme.com" });
+    expect(await res.json()).toEqual({ status: "new" });
+  });
+
   it("rejects malformed input with 422", async () => {
     expect((await post({ email: "nope" })).status).toBe(422);
     expect((await post("not json")).status).toBe(422);

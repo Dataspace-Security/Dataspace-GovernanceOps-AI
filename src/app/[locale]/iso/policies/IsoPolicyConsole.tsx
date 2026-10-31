@@ -74,7 +74,7 @@ export function IsoPolicyConsole({ items }: { items: Row[] }) {
     setBusyKey(key);
     const res = await fetch(`/api/iso/policies/${key}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { ...csrfHeaders(), "content-type": "application/json" },
       body: JSON.stringify(data),
     });
     setBusyKey(null);
@@ -82,7 +82,10 @@ export function IsoPolicyConsole({ items }: { items: Row[] }) {
   }
   async function remove(key: string) {
     setBusyKey(key);
-    const res = await fetch(`/api/iso/policies/${key}`, { method: "DELETE" });
+    const res = await fetch(`/api/iso/policies/${key}`, {
+      method: "DELETE",
+      headers: { ...csrfHeaders() },
+    });
     setBusyKey(null);
     if (res.ok) router.refresh();
   }

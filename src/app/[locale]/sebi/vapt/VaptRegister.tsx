@@ -486,6 +486,7 @@ function VaptEditor({
       body.append("file", file);
       const res = await fetch(`/api/sebi/vapt/${r.id}/report`, {
         method: "POST",
+        headers: { ...csrfHeaders() },
         body,
       });
       const data = await res.json().catch(() => ({}));
@@ -506,6 +507,7 @@ function VaptEditor({
     try {
       const res = await fetch(`/api/sebi/vapt/${r.id}/report`, {
         method: "DELETE",
+        headers: { ...csrfHeaders() },
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Failed");
@@ -532,7 +534,7 @@ function VaptEditor({
     try {
       const res = await fetch(`/api/sebi/vapt/${r.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...csrfHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({
           status,
           completedAt: toIso(completed),
@@ -565,7 +567,10 @@ function VaptEditor({
     if (!confirm("Delete this VAPT engagement?")) return;
     setBusy(true);
     try {
-      const res = await fetch(`/api/sebi/vapt/${r.id}`, { method: "DELETE" });
+      const res = await fetch(`/api/sebi/vapt/${r.id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Failed");
       toast.success("Deleted");

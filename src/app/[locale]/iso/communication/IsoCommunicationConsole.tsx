@@ -95,7 +95,7 @@ export function IsoCommunicationConsole({
     setBusy(true);
     const res = await fetch(`/api/iso/communication/${id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { ...csrfHeaders(), "content-type": "application/json" },
       body: JSON.stringify(data),
     });
     setBusy(false);
@@ -106,6 +106,7 @@ export function IsoCommunicationConsole({
     setBusy(true);
     const res = await fetch(`/api/iso/communication/${id}`, {
       method: "DELETE",
+      headers: { ...csrfHeaders() },
     });
     setBusy(false);
     if (res.ok) router.refresh();

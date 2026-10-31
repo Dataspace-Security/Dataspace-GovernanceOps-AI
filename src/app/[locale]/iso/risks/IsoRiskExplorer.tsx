@@ -315,7 +315,7 @@ function RiskDetail({ risk }: { risk: Risk }) {
     setBusy(true);
     const res = await fetch(`/api/iso/risks/${risk.id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { ...csrfHeaders(), "content-type": "application/json" },
       body: JSON.stringify(data),
     });
     setBusy(false);
@@ -323,7 +323,10 @@ function RiskDetail({ risk }: { risk: Risk }) {
   }
   async function remove() {
     setBusy(true);
-    const res = await fetch(`/api/iso/risks/${risk.id}`, { method: "DELETE" });
+    const res = await fetch(`/api/iso/risks/${risk.id}`, {
+      method: "DELETE",
+      headers: { ...csrfHeaders() },
+    });
     setBusy(false);
     if (res.ok) router.refresh();
   }

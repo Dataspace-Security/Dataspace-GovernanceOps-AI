@@ -96,7 +96,7 @@ export function IsoReviewConsole({ reviews }: { reviews: Review[] }) {
     setBusy(true);
     const res = await fetch(`/api/iso/review-items/${id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { ...csrfHeaders(), "content-type": "application/json" },
       body: JSON.stringify({ status }),
     });
     setBusy(false);
@@ -105,7 +105,10 @@ export function IsoReviewConsole({ reviews }: { reviews: Review[] }) {
 
   async function removeReview(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/reviews/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/iso/reviews/${id}`, {
+      method: "DELETE",
+      headers: { ...csrfHeaders() },
+    });
     setBusy(false);
     if (res.ok) {
       setSelectedId(null);

@@ -266,7 +266,7 @@ function GuardianRegister({
       const res = await fetch("/api/governance/children/guardian", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...csrfHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
       const data = await res.json().catch(() => ({}));
