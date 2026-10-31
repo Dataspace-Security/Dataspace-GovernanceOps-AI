@@ -31,43 +31,54 @@ export async function buildAssessmentView(id: string, orgId: string) {
     byCategory.set(g.control.category, arr);
   }
 
-  const categories = [...byCategory.entries()].map(([name, controls]) => ({
-    name,
-    controls: controls.map((g) => {
-      const blk = blockedMap.get(g.control.id);
-      return {
-        id: g.control.id,
-        code: g.control.code,
-        title: g.control.title,
-        description: g.control.description,
-        riskWeight: g.control.riskWeight,
-        owner: g.control.owner,
-        reference: g.control.mappings[0]?.reference ?? null,
-        penalty: g.control.mappings[0]?.penaltyExposure ?? null,
-        blocked: blk?.blocked ?? false,
-        blockedBy: blk?.blockedBy ?? [],
-        recommendation:
-          g.items.find((it) => it.recommendation)?.recommendation ?? null,
-        guidance: g.items.find((it) => it.guidance)?.guidance ?? null,
-        items: g.items.map((it) => ({
-          id: it.id,
-          text: it.question.text,
-          helpText: it.question.helpText,
-          evidenceRequired: it.question.evidenceRequired,
-          status: it.status,
-          answered: it.answeredAt !== null,
-          notes: it.notes,
-          evidence: it.evidence.map((e) => ({
-            id: e.id,
-            kind: e.kind,
-            url: e.url,
-            fileName: e.fileName,
-            status: e.status,
-          })),
-        })),
-      };
-    }),
-  }));
+  // Only applicable items are assessed: controls soft-removed from scope (or
+  // informational Act sections) must not appear in the checklist or inflate
+  // the question counts — scoring already excludes them.
+  const categories = [...byCategory.entries()]
+    .map(([name, controls]) => ({
+      name,
+      controls: controls.filter((g) => g.items.some((it) => it.applicable)),
+    }))
+    .filter((c) => c.controls.length > 0)
+    .map(({ name, controls }) => ({
+      name,
+      controls: controls.map((g) => {
+        const blk = blockedMap.get(g.control.id);
+        return {
+          id: g.control.id,
+          code: g.control.code,
+          title: g.control.title,
+          description: g.control.description,
+          riskWeight: g.control.riskWeight,
+          owner: g.control.owner,
+          reference: g.control.mappings[0]?.reference ?? null,
+          penalty: g.control.mappings[0]?.penaltyExposure ?? null,
+          blocked: blk?.blocked ?? false,
+          blockedBy: blk?.blockedBy ?? [],
+          recommendation:
+            g.items.find((it) => it.recommendation)?.recommendation ?? null,
+          guidance: g.items.find((it) => it.guidance)?.guidance ?? null,
+          items: g.items
+            .filter((it) => it.applicable)
+            .map((it) => ({
+              id: it.id,
+              text: it.question.text,
+              helpText: it.question.helpText,
+              evidenceRequired: it.question.evidenceRequired,
+              status: it.status,
+              answered: it.answeredAt !== null,
+              notes: it.notes,
+              evidence: it.evidence.map((e) => ({
+                id: e.id,
+                kind: e.kind,
+                url: e.url,
+                fileName: e.fileName,
+                status: e.status,
+              })),
+            })),
+        };
+      }),
+    }));
 
   const roadmap = Array.isArray(assessment.roadmap)
     ? (assessment.roadmap as unknown as {
