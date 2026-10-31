@@ -751,6 +751,8 @@ model AssessmentItem {
   applicable          Boolean           @default(true)
   applicabilityReason String?
   status              ItemStatus        @default(not_implemented)
+  /** Set the first time a person answers; null = never answered (status is the default). */
+  answeredAt          DateTime?
   score               Int               @default(0)
   riskRating          RiskRating        @default(med)
   riskReason          String?           @db.Text // AI

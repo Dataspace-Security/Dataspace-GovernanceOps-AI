@@ -55,6 +55,7 @@ export async function buildAssessmentView(id: string, orgId: string) {
           helpText: it.question.helpText,
           evidenceRequired: it.question.evidenceRequired,
           status: it.status,
+          answered: it.answeredAt !== null,
           notes: it.notes,
           evidence: it.evidence.map((e) => ({
             id: e.id,

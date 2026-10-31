@@ -45,7 +45,9 @@ export async function PATCH(req: Request) {
   await prisma.assessmentItem.update({
     where: { id: itemId },
     data: {
-      ...(status !== undefined ? { status } : {}),
+      // Recording a status is what makes an item "answered" — including an
+      // explicit "not implemented", which the default status cannot express.
+      ...(status !== undefined ? { status, answeredAt: new Date() } : {}),
       ...(applicable !== undefined ? { applicable } : {}),
       ...(notes !== undefined ? { notes } : {}),
       ...(owner !== undefined ? { owner } : {}),

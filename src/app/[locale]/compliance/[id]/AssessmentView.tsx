@@ -47,6 +47,8 @@ type ItemVM = {
   helpText: string | null;
   evidenceRequired: boolean;
   status: string;
+  /** False until someone records a status — the default is not an answer. */
+  answered: boolean;
   notes: string | null;
   evidence: EvidenceVM[];
 };
@@ -309,7 +311,7 @@ export function AssessmentView({
               <span>{MATURITY_LABEL[view.maturityLevel]}</span>
               {view.blockedCount > 0 && (
                 <StatusChip tone="risk" icon={<Ban />}>
-                  {view.blockedCount} blocked
+                  {view.blockedCount} awaiting prerequisites
                 </StatusChip>
               )}
               {view.aiGenerated ? (
@@ -478,7 +480,7 @@ function Overview({ view }: { view: AssessmentVM }) {
   const items = view.categories.flatMap((c) =>
     c.controls.flatMap((k) => k.items),
   );
-  const answered = items.filter((i) => i.status !== "not_implemented").length;
+  const answered = items.filter((i) => i.answered).length;
   const total = items.length;
   const answeredPct = total ? Math.round((answered / total) * 100) : 0;
   const band = scoreBand(view.readinessScore);
@@ -671,7 +673,7 @@ function Checklist({
               <option value="implemented">Implemented</option>
               <option value="in_progress">In progress</option>
               <option value="not_started">Not started</option>
-              <option value="blocked">Blocked</option>
+              <option value="blocked">Awaiting prerequisites</option>
             </select>
             <select
               value={evidenceFilter}
@@ -814,9 +816,8 @@ function Checklist({
                   <h2 className="text-lg font-bold">{cat.name}</h2>
                   <span className="text-text-tertiary text-xs font-medium tabular-nums">
                     {
-                      cat.controls
-                        .flatMap((c) => c.items)
-                        .filter((i) => i.status !== "not_implemented").length
+                      cat.controls.flatMap((c) => c.items).filter((i) => i.answered)
+                        .length
                     }{" "}
                     of {cat.controls.flatMap((c) => c.items).length} answered ·{" "}
                     {cat.controls.length} control
@@ -1039,9 +1040,7 @@ function ControlCard({
   busy: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const answered = control.items.filter(
-    (i) => i.status !== "not_implemented",
-  ).length;
+  const answered = control.items.filter((i) => i.answered).length;
   const done = control.items.filter(
     (i) => i.status === "implemented" || i.status === "na",
   ).length;
@@ -1199,8 +1198,14 @@ function ItemRow({
     status: string;
     base: string;
   } | null>(null);
+  // No pill is highlighted until the question has actually been answered —
+  // the default status is not an answer.
   const shownStatus =
-    pending && pending.base === item.status ? pending.status : item.status;
+    pending && pending.base === item.status
+      ? pending.status
+      : item.answered
+        ? item.status
+        : null;
   const chooseStatus = async (status: string) => {
     if (status === shownStatus) return;
     setPending({ status, base: item.status });
@@ -1272,9 +1277,15 @@ function ItemRow({
           </button>
         ))}
         {blocked && (
-          <span className="text-warning inline-flex items-center gap-1 text-xs">
-            <Ban className="h-3 w-3" /> prerequisite unmet
+          <span
+            className="text-warning inline-flex items-center gap-1 text-xs"
+            title="A prerequisite control is not yet in place. You can still answer this question."
+          >
+            <Ban className="h-3 w-3" /> prerequisite pending
           </span>
+        )}
+        {!item.answered && !pending && (
+          <span className="text-muted-foreground text-xs">Not answered yet</span>
         )}
       </div>
 
