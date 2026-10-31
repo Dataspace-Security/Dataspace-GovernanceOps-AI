@@ -11,6 +11,11 @@ export const MR_INPUTS = [
   { key: "objectives", label: "Fulfilment of information security objectives" },
   { key: "interested_parties", label: "Feedback from interested parties" },
   {
+    // New in ISO/IEC 27001:2022 §9.3.2 c).
+    key: "interested_party_changes",
+    label: "Changes in needs & expectations of interested parties",
+  },
+  {
     key: "risk_status",
     label: "Risk assessment results & treatment-plan status",
   },

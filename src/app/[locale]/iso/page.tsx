@@ -75,7 +75,7 @@ export default async function IsoWorkspacePage() {
     { label: "SoA completeness", pct: w.soa.completenessPct },
     { label: "Controls implemented", pct: w.soa.implementedPct },
     { label: "Clause conformance", pct: w.clausePct },
-    { label: "Risk coverage", pct: w.risk.coveragePct },
+    { label: "Risk coverage", pct: w.risk.coveragePct ?? 0 },
   ];
 
   // ── Annex A donut (of applicable controls) ──

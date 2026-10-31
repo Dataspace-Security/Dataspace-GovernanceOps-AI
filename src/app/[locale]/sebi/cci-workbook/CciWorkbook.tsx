@@ -76,11 +76,36 @@ export function CciWorkbook({
 
   return (
     <div className="mt-6">
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Annexure-K is a fixed 100-point index: the filing value only exists
+            once every parameter is measured. Until then show the normalised
+            figure as an indicative estimate, never as a band. */}
         <KPICard
-          label={`Computed CCI · ${band.label}`}
-          value={result.index}
-          variant={result.index >= 60 ? "success" : "danger"}
+          label={
+            result.complete
+              ? `CCI filing value · ${band.label}`
+              : result.scored === 0
+                ? "CCI filing value"
+                : "Indicative CCI (measured parameters only)"
+          }
+          value={
+            result.complete
+              ? result.filingIndex
+              : result.scored === 0
+                ? "Not computed"
+                : `~${result.index}`
+          }
+          variant={
+            result.complete
+              ? result.filingIndex >= 60
+                ? "success"
+                : "danger"
+              : "default"
+          }
+        />
+        <KPICard
+          label="Filing value so far (unmeasured = 0)"
+          value={result.scored === 0 ? "—" : result.filingIndex}
         />
         <KPICard label="Parameters measured" value={`${result.scored}/23`} />
         <KPICard label="Weightage covered" value={`${result.weightBasis}%`} />

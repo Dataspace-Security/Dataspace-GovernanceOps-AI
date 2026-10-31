@@ -32,12 +32,11 @@ describe("stage1Checklist", () => {
       internalAuditDone: false,
       managementReviewDone: false,
     });
-    // scope, risk-assessment, soa-complete, clauses, security-objectives,
-    // internal-audit, mgmt-review fail. exclusions-justified + risk-treatment
-    // vacuously pass (nothing outstanding).
+    // Every gate fails — including exclusions-justified and risk-treatment,
+    // which must not pass vacuously on an empty SoA / empty risk register.
     expect(r.total).toBe(9);
-    expect(r.passed).toBe(2);
-    expect(r.blockers).toBe(7);
+    expect(r.passed).toBe(0);
+    expect(r.blockers).toBe(9);
     expect(r.ready).toBe(false);
     const failing = new Set(
       r.items.filter((i) => i.status === "fail").map((i) => i.key),
@@ -47,8 +46,10 @@ describe("stage1Checklist", () => {
         "scope",
         "risk-assessment",
         "soa-complete",
+        "exclusions-justified",
         "clauses-documented",
         "security-objectives",
+        "risk-treatment",
         "internal-audit",
         "management-review",
       ]),

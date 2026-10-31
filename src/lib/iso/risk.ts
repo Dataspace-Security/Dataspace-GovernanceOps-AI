@@ -51,7 +51,7 @@ export type RiskRollup = {
   untreated: number;
   byBand: Record<RiskBand, number>;
   /** % of open mitigate-risks that have controls selected (0..100). */
-  coveragePct: number;
+  coveragePct: number | null;
 };
 
 export function riskRollup(risks: RiskLite[]): RiskRollup {
@@ -74,9 +74,11 @@ export function riskRollup(risks: RiskLite[]): RiskRollup {
     }
   }
   const untreated = mitigateOpen - treatedWithControls;
+  // null (not 100) when there is nothing to treat: "100% coverage" of zero
+  // risks reads as done on an empty register.
   const coveragePct =
     mitigateOpen === 0
-      ? 100
+      ? null
       : Math.round((treatedWithControls / mitigateOpen) * 100);
   return {
     total: risks.length,

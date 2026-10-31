@@ -35,6 +35,22 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Invalid input" }, { status: 422 });
   }
   const d = parsed.data;
+  // A certified lifecycle stage publishes an "ISO 27001 Certified" badge on the
+  // public Trust Center, so it must be backed by the certificate itself.
+  if (
+    (d.stage === "certified" ||
+      d.stage === "surveillance" ||
+      d.stage === "recertification") &&
+    (!d.certBody || !d.certNumber || !d.certifiedAt)
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Record the certification body, certificate number and certification date before marking the ISMS as certified.",
+      },
+      { status: 422 },
+    );
+  }
   const data = {
     stage: d.stage,
     certBody: d.certBody || null,

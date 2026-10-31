@@ -33,7 +33,11 @@ export async function POST(
   // Tenant check: the request's workflow must belong to the admin's org.
   const request = await prisma.approvalRequest.findUnique({
     where: { id },
-    select: { workflow: { select: { orgId: true } } },
+    select: {
+      targetType: true,
+      targetId: true,
+      workflow: { select: { orgId: true } },
+    },
   });
   if (!request || request.workflow.orgId !== admin.orgId) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -51,6 +55,14 @@ export async function POST(
   );
   if (!updated) {
     return NextResponse.json({ error: "Already finalised" }, { status: 409 });
+  }
+  // A fully approved assessment is the only thing that marks it "completed"
+  // (the Compliance Journey and board views key off this status).
+  if (updated.status === "approved" && request.targetType === "assessment") {
+    await prisma.assessment.updateMany({
+      where: { id: request.targetId, orgId: admin.orgId },
+      data: { status: "completed" },
+    });
   }
   await writeAudit(admin.id, "approval.decide", id, {
     decision: parsed.data.decision,

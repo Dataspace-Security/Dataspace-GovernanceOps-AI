@@ -91,20 +91,29 @@ describe("SEBI obligation register", () => {
     expect(obligationAppliesTo(cci, "qualified")).toBe(true);
     expect(obligationAppliesTo(cci, "mid_size")).toBe(false);
 
-    // The MD/CEO compliance declaration (linked solely to PR.IP.S14, the
-    // periodic-cyber-audit standard) drops out for self-certification REs but
-    // remains for small-size — exactly the self-cert exemption in the circular.
+    // The MD/CEO compliance declaration is every RE's duty — for
+    // self-certification REs it *is* the compliance route — so it carries an
+    // explicit category scope rather than deriving from PR.IP.S14.
     const declaration = getObligationDef("mdceo_declaration")!;
     expect(declaration.standardCodes).toEqual(["PR.IP.S14"]);
     expect(obligationAppliesTo(declaration, "small_size")).toBe(true);
-    expect(obligationAppliesTo(declaration, "self_certification")).toBe(false);
+    expect(obligationAppliesTo(declaration, "self_certification")).toBe(true);
 
-    // The cyber audit also evidences VAPT (DE.CM.S5, applicable to every
-    // category), so under the conservative "any linked standard applies" rule it
-    // stays in scope for self-cert REs (who must still perform VAPT).
+    // The third-party cyber audit (PR.IP.S14) is exactly what self-cert REs
+    // are exempt from; every other category keeps it, MIIs and Qualified REs
+    // on a half-yearly cadence (Table 21).
     const audit = getObligationDef("cyber_audit")!;
     expect(obligationAppliesTo(audit, "small_size")).toBe(true);
-    expect(obligationAppliesTo(audit, "self_certification")).toBe(true);
+    expect(obligationAppliesTo(audit, "self_certification")).toBe(false);
+    expect(cadenceForCategory(audit, "mii")).toBe("half_yearly");
+    expect(cadenceForCategory(audit, "mid_size")).toBe("annual");
+
+    // Periodic VAPT applies to everyone (DE.CM.S5), twice a year for
+    // MIIs / Qualified REs.
+    const vapt = getObligationDef("vapt_periodic")!;
+    for (const cat of ALL) expect(obligationAppliesTo(vapt, cat)).toBe(true);
+    expect(cadenceForCategory(vapt, "qualified")).toBe("half_yearly");
+    expect(cadenceForCategory(vapt, "small_size")).toBe("annual");
 
     // CERT-In incident reporting (RS.MA.S1 / RS.CO.S3) is a baseline duty for
     // every category.

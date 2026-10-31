@@ -94,11 +94,17 @@ export function stage1Checklist(input: Stage1Input): Stage1Readiness {
       key: "exclusions-justified",
       label: "Exclusions justified",
       detail:
-        input.unjustifiedExclusions === 0
-          ? "Every excluded control has a documented justification."
-          : `${input.unjustifiedExclusions} excluded control${input.unjustifiedExclusions === 1 ? "" : "s"} need a justification.`,
+        input.soaApplicable === 0
+          ? "Author the Statement of Applicability first — nothing has been scoped yet."
+          : input.unjustifiedExclusions === 0
+            ? "Every excluded control has a documented justification."
+            : `${input.unjustifiedExclusions} excluded control${input.unjustifiedExclusions === 1 ? "" : "s"} need a justification.`,
       group: "Documentation",
-      status: input.unjustifiedExclusions === 0 ? "pass" : "fail",
+      // Vacuous truth guard: no SoA means nothing has been justified yet.
+      status:
+        input.soaApplicable > 0 && input.unjustifiedExclusions === 0
+          ? "pass"
+          : "fail",
       fixHref: "/iso/soa",
       fixLabel: "Justify exclusions",
     },
@@ -126,11 +132,15 @@ export function stage1Checklist(input: Stage1Input): Stage1Readiness {
       key: "risk-treatment",
       label: "Risk treatment complete",
       detail:
-        input.untreatedRisks === 0
-          ? "Every mitigate-risk maps to at least one control."
-          : `${input.untreatedRisks} mitigate-risk${input.untreatedRisks === 1 ? "" : "s"} without a control.`,
+        input.riskCount === 0
+          ? "Assess and treat at least one risk first — there is nothing to treat yet."
+          : input.untreatedRisks === 0
+            ? "Every mitigate-risk maps to at least one control."
+            : `${input.untreatedRisks} mitigate-risk${input.untreatedRisks === 1 ? "" : "s"} without a control.`,
       group: "Operation",
-      status: input.untreatedRisks === 0 ? "pass" : "fail",
+      // Vacuous truth guard: no risks means no treatment has happened.
+      status:
+        input.riskCount > 0 && input.untreatedRisks === 0 ? "pass" : "fail",
       fixHref: "/iso/traceability",
       fixLabel: "Review traceability",
     },

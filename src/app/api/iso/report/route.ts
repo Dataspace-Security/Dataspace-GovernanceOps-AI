@@ -87,7 +87,7 @@ export async function GET() {
     soaImplemented: workspace.soa.implemented,
     soaApplicable: workspace.soa.applicable,
     clausePct: workspace.clausePct,
-    riskCoveragePct: workspace.risk.coveragePct,
+    riskCoveragePct: workspace.risk.coveragePct ?? 0,
     certStage: pack?.certStage ?? workspace.certStage,
     certBody: pack?.certBody ?? null,
     certNumber: pack?.certNumber ?? null,

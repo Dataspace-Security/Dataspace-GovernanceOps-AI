@@ -11,6 +11,7 @@ import { getConsentGapCount } from "@/lib/consent/queries";
 import { getDpaGapCount } from "@/lib/processor/queries";
 import { getRetentionOverdueCounts } from "@/lib/governance/retention-queries";
 import { getSdfCadenceStatus } from "@/lib/governance/sdf-queries";
+import { getOrgActionPlan } from "@/lib/compliance/action-center";
 import type { ItemStatus } from "@prisma/client";
 
 /**
@@ -229,6 +230,20 @@ export async function getTodaysPriorities(
       kind: "remediation",
       href: "/action-center",
     });
+  }
+  // Nothing accepted yet, but the gap analysis has produced a plan: surface it
+  // here so Mission Control never says "nothing needs attention" beside
+  // hundreds of open gaps.
+  if (dueTasks.length === 0) {
+    const plan = await getOrgActionPlan(orgId);
+    if (plan.counts.total > 0) {
+      out.push({
+        id: "plan-pending",
+        label: `${plan.counts.total} action-plan item${plan.counts.total === 1 ? "" : "s"} await acceptance (${plan.counts.critical} critical)`,
+        kind: "remediation",
+        href: "/action-center",
+      });
+    }
   }
   if (pendingApprovals > 0) {
     out.push({

@@ -49,6 +49,14 @@ export type ObligationDef = {
    * default `cadence`.
    */
   cadenceByCategory?: Partial<Record<SebiReCategory, Cadence>>;
+  /**
+   * Explicit category scope. When set it overrides the standard-code
+   * derivation in obligationAppliesTo — needed where the circular's duty does
+   * not line up with a single exempt/non-exempt standard (e.g. the MD/CEO
+   * declaration applies to every RE, the third-party cyber audit does not
+   * apply to self-certification REs).
+   */
+  appliesTo?: SebiReCategory[];
   /** CSCRF standard codes this obligation evidences. */
   standardCodes: string[];
   /** Cyber Audit TOR (Annexure G) clause reference. */
@@ -60,12 +68,26 @@ export type ObligationDef = {
 export const SEBI_OBLIGATIONS: ObligationDef[] = [
   {
     key: "cyber_audit",
-    title: "Annual cyber audit (CERT-In empanelled)",
+    title: "Cyber audit (CERT-In empanelled)",
     description:
-      "Conduct a cyber audit through a CERT-In empanelled auditor and submit the final report to the Exchange within one month of completion.",
+      "Conduct a cyber audit through a CERT-In empanelled auditor and submit the final report to the Exchange within one month of completion. MIIs and Qualified REs: at least twice a year; other REs: annually (self-certification REs file the MD/CEO self-certification instead).",
     cadence: "annual",
+    // Table 21 of the circular (mirrors cyberAuditPeriodicity in cyber-audit.ts).
+    cadenceByCategory: { mii: "half_yearly", qualified: "half_yearly" },
+    appliesTo: ["mii", "qualified", "mid_size", "small_size"],
     standardCodes: ["DE.CM.S5", "PR.IP.S14"],
     clause: "13(f)",
+    owner: "CISO",
+  },
+  {
+    key: "vapt_periodic",
+    title: "Periodic VAPT (CERT-In empanelled)",
+    description:
+      "Comprehensive vulnerability assessment and penetration testing of critical systems by a CERT-In empanelled organisation — at least once a financial year for every RE (MIIs and Qualified REs: at least twice), with the report submitted to the Exchange within one month and closure of findings within three months.",
+    cadence: "annual",
+    cadenceByCategory: { mii: "half_yearly", qualified: "half_yearly" },
+    standardCodes: ["DE.CM.S5"],
+    clause: "13(e)",
     owner: "CISO",
   },
   {
@@ -197,8 +219,11 @@ export const SEBI_OBLIGATIONS: ObligationDef[] = [
     key: "mdceo_declaration",
     title: "Annual MD/CEO compliance declaration",
     description:
-      "Submit the MD/CEO declaration of CSCRF compliance after the periodic audit (Annexure B of the SEBI CSCRF circular).",
+      "Submit the MD/CEO declaration of CSCRF compliance after the periodic audit (Annexure B of the SEBI CSCRF circular). For self-certification REs this declaration is the compliance route itself.",
     cadence: "annual",
+    // Every RE files this — including self-certification REs, which are exempt
+    // from PR.IP.S14 (the third-party audit) but not from the declaration.
+    appliesTo: ["mii", "qualified", "mid_size", "small_size", "self_certification"],
     standardCodes: ["PR.IP.S14"],
     clause: "1(p)",
     owner: "MD/CEO",
@@ -257,6 +282,7 @@ export function obligationAppliesTo(
   def: ObligationDef,
   category: SebiReCategory,
 ): boolean {
+  if (def.appliesTo) return def.appliesTo.includes(category);
   if (def.standardCodes.length === 0) return true;
   return def.standardCodes.some((code) => isStandardApplicable(code, category));
 }

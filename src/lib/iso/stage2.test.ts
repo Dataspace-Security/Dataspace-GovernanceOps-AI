@@ -40,19 +40,22 @@ describe("stage2Checklist", () => {
     const failing = new Set(
       r.items.filter((i) => i.status === "fail").map((i) => i.key),
     );
-    // stage1, controls-implemented, evidence-coverage, ownership and
-    // monitoring-performed fail. evidence-current + nonconformities-closed +
-    // residual-risk-accepted vacuously pass (nothing open / no risks awaiting).
+    // Every gate fails: evidence-current, nonconformities-closed and
+    // residual-risk-accepted must not pass vacuously on an org with no
+    // evidence, no audit and no risks.
     expect(failing).toEqual(
       new Set([
         "stage1-complete",
         "controls-implemented",
         "evidence-coverage",
+        "evidence-current",
         "ownership-complete",
+        "nonconformities-closed",
+        "residual-risk-accepted",
         "monitoring-performed",
       ]),
     );
-    expect(r.passed).toBe(3);
+    expect(r.passed).toBe(0);
   });
 
   it("a fully operating ISMS passes every gate and is ready", () => {

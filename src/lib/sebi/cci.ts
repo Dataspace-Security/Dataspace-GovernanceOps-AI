@@ -402,6 +402,13 @@ export type CciResult = {
   excluded: number;
   /** Sum of weightages of scored parameters (100 for a full filing). */
   weightBasis: number;
+  /**
+   * The Annexure-K filing value: fixed 100-point index where every unmeasured
+   * parameter contributes 0. Equals `index` once all 23 parameters are scored.
+   */
+  filingIndex: number;
+  /** True when all parameters are measured — only then is `filingIndex` real. */
+  complete: boolean;
 };
 
 /** Parameter achievement (0..100): how well the measured value meets the target. */
@@ -440,8 +447,20 @@ export function computeCciIndex(
     scored++;
   }
 
+  // `index` normalises over the measured weight — an indicative estimate while
+  // the workbook is incomplete. `filingIndex` is the regulatory figure: fixed
+  // 100-point denominator, unmeasured parameters count as 0.
   const index = weightBasis > 0 ? Math.round(weighted / weightBasis) : 0;
-  return { index, band: cciBand(index), scored, excluded, weightBasis };
+  const filingIndex = Math.round(weighted / 100);
+  return {
+    index,
+    band: cciBand(index),
+    scored,
+    excluded,
+    weightBasis,
+    filingIndex,
+    complete: excluded === 0 && scored === CCI_PARAMETERS.length,
+  };
 }
 
 /**

@@ -19,7 +19,7 @@ const item = (
   ...extra,
 });
 
-// 7 of 9 inputs covered (prior_actions..interested_parties), risk_status + improvement not.
+// 7 of 10 inputs covered; interested_party_changes, risk_status + improvement not.
 const inputs: Record<string, boolean> = {
   prior_actions: true,
   external_internal: true,
@@ -55,8 +55,8 @@ describe("mrMinutesSummary", () => {
       openActions: 1,
       doneActions: 1,
       inputsCovered: 7,
-      inputsTotal: 9,
-      inputsCoveredPct: 78, // round(7/9*100)
+      inputsTotal: 10,
+      inputsCoveredPct: 70, // round(7/10*100)
     });
   });
 
@@ -82,12 +82,12 @@ describe("mrMinutesFallback", () => {
     ]);
     const byKey = Object.fromEntries(m.sections.map((s) => [s.key, s.body]));
     expect(byKey.meeting).toContain("CISO");
-    expect(byKey.inputs).toContain("7 of 9");
+    expect(byKey.inputs).toContain("7 of 10");
     expect(byKey.inputs).toContain("Not reviewed");
     expect(byKey.outputs).toContain("1 decision(s) and 2 action(s)");
     // incomplete inputs → "not reviewed" conclusion branch
     expect(byKey.conclusion).toContain("must be covered at the next");
-    expect(m.inputsConsidered).toHaveLength(9);
+    expect(m.inputsConsidered).toHaveLength(10);
     expect(m.decisions).toHaveLength(1);
     expect(m.actions).toHaveLength(2);
   });
@@ -102,6 +102,7 @@ describe("mrMinutesFallback", () => {
       "audit_results",
       "objectives",
       "interested_parties",
+      "interested_party_changes",
       "risk_status",
       "improvement",
     ])
@@ -127,6 +128,6 @@ describe("mrMinutesFallback", () => {
     expect(m.title).toBe("Management review minutes");
     const byKey = Object.fromEntries(m.sections.map((s) => [s.key, s.body]));
     expect(byKey.meeting).toContain("not recorded");
-    expect(byKey.inputs).toContain("0 of 9");
+    expect(byKey.inputs).toContain("0 of 10");
   });
 });

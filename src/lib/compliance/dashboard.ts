@@ -187,6 +187,7 @@ export async function getDashboardData(
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
+        status: true,
         readinessScore: true,
         estimatedDays: true,
         createdAt: true,
@@ -322,10 +323,15 @@ export async function getDashboardData(
     0,
   );
   const readiness = latest?.readinessScore ?? 0;
+  // "Done" means finished, not merely started: an assessment counts once it
+  // has been completed (submitted and approved), and the gap analysis follows
+  // from a completed assessment — otherwise a 3%-answered assessment showed
+  // Assessment and Gap Analysis as "completed".
+  const assessmentCompleted = assessments.some((a) => a.status === "completed");
   const done = {
     profile: profileCount > 0,
-    assessment: assessments.length > 0,
-    gap: items.length > 0,
+    assessment: assessmentCompleted,
+    gap: assessmentCompleted && items.length > 0,
     actionPlan: anyRemediation > 0,
     remediation: closed > 0,
     certification: readiness >= 80,

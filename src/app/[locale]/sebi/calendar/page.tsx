@@ -1,4 +1,6 @@
 import { Link } from "@/i18n/navigation";
+import { redirect } from "next/navigation";
+import { getLocale } from "next-intl/server";
 import { requireOrg } from "@/lib/compliance/tenant";
 import { hasFrameworkEntitlement } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
@@ -51,11 +53,12 @@ export default async function SebiCalendarPage() {
   const byKey = new Map(records.map((r) => [r.obligationKey, r]));
   const now = new Date();
 
-  // Scope to the org's RE category (full set if no profile yet) and project each
-  // obligation on its category-specific cadence (#282/#283).
-  const category: SebiReCategory = await getSebiCategory(orgId).catch(
-    () => "mii" as SebiReCategory,
+  // The calendar is scoped by RE category, so an RE profile is a precondition —
+  // never assume MII (the widest, most onerous scope) for an unprofiled org.
+  const category: SebiReCategory | null = await getSebiCategory(orgId).catch(
+    () => null,
   );
+  if (!category) redirect(`/${await getLocale()}/sebi/profile`);
   const categoryLabel =
     SEBI_RE_CATEGORIES.find((c) => c.key === category)?.label ?? category;
 

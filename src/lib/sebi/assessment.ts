@@ -399,6 +399,10 @@ export async function getSebiCci(orgId: string): Promise<SebiCci | null> {
         scored: r.scored,
         excluded: r.excluded,
         weightBasis: r.scored,
+        // Per-function readiness is indicative only — never an Annexure-K
+        // filing value.
+        filingIndex: r.index,
+        complete: false,
       };
     },
   ).filter((f) => f.scored + f.excluded > 0);

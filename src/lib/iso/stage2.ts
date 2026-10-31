@@ -96,11 +96,17 @@ export function stage2Checklist(input: Stage2Input): Stage2Readiness {
       key: "evidence-current",
       label: "Evidence current",
       detail:
-        input.staleEvidence === 0
-          ? "No evidence is expired or expiring."
-          : `${input.staleEvidence} evidence reference${input.staleEvidence === 1 ? "" : "s"} expired or expiring.`,
+        input.evidenceCoveragePct === 0
+          ? "No evidence has been attached yet — nothing to keep current."
+          : input.staleEvidence === 0
+            ? "No evidence is expired or expiring."
+            : `${input.staleEvidence} evidence reference${input.staleEvidence === 1 ? "" : "s"} expired or expiring.`,
       group: "Implementation",
-      status: input.staleEvidence === 0 ? "pass" : "fail",
+      // Vacuous truth guard: an empty evidence register is not "current".
+      status:
+        input.evidenceCoveragePct > 0 && input.staleEvidence === 0
+          ? "pass"
+          : "fail",
       fixHref: "/iso/evidence",
       fixLabel: "Refresh evidence",
     },
@@ -118,24 +124,32 @@ export function stage2Checklist(input: Stage2Input): Stage2Readiness {
     {
       key: "nonconformities-closed",
       label: "Nonconformities closed",
-      detail:
-        input.openNonconformities === 0
+      detail: !input.stage1Ready
+        ? "Complete the Stage 1 gates (incl. an internal audit) before nonconformities can be assessed."
+        : input.openNonconformities === 0
           ? "No open corrective actions (clause 10)."
           : `${input.openNonconformities} open nonconformit${input.openNonconformities === 1 ? "y" : "ies"} to close.`,
       group: "Effectiveness",
-      status: input.openNonconformities === 0 ? "pass" : "fail",
+      // Vacuous truth guard: no findings only counts after an audit has run.
+      status:
+        input.stage1Ready && input.openNonconformities === 0 ? "pass" : "fail",
       fixHref: "/iso/capa",
       fixLabel: "Resolve nonconformities",
     },
     {
       key: "residual-risk-accepted",
       label: "Residual risk accepted",
-      detail:
-        input.risksNeedingAcceptance === 0
+      detail: !input.stage1Ready
+        ? "Complete the Stage 1 risk assessment and treatment first."
+        : input.risksNeedingAcceptance === 0
           ? "Risk owners have accepted the residual risk on every active risk."
           : `${input.risksNeedingAcceptance} active risk${input.risksNeedingAcceptance === 1 ? "" : "s"} await risk-owner acceptance of residual risk.`,
       group: "Effectiveness",
-      status: input.risksNeedingAcceptance === 0 ? "pass" : "fail",
+      // Vacuous truth guard: nothing is "accepted" until risks exist and are treated.
+      status:
+        input.stage1Ready && input.risksNeedingAcceptance === 0
+          ? "pass"
+          : "fail",
       fixHref: "/iso/risks",
       fixLabel: "Accept residual risk",
     },

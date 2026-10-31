@@ -53,10 +53,12 @@ export async function ActionCenterView({
 
   return (
     <>
-      <div className="mt-6 grid gap-5 sm:grid-cols-3">
+      <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
         <KPICard label="Critical" value={counts.critical} variant="danger" />
         <KPICard label="High" value={counts.high} variant="warning" />
         <KPICard label="Medium" value={counts.med} variant="default" />
+        <KPICard label="Low" value={counts.low} variant="default" />
+        <KPICard label="Total open" value={counts.total} variant="default" />
       </div>
 
       <div className="mt-6 flex gap-1.5">

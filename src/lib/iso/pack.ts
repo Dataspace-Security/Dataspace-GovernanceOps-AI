@@ -394,7 +394,7 @@ export async function getIsoPackSummary(
     soaImplemented: workspace.soa.implemented,
     soaApplicable: workspace.soa.applicable,
     clausePct: workspace.clausePct,
-    riskCoveragePct: workspace.risk.coveragePct,
+    riskCoveragePct: workspace.risk.coveragePct ?? 0,
     riskOpen: workspace.risk.open,
     auditsClosed: ar.closedAudits,
     auditsOpen: ar.openAudits,

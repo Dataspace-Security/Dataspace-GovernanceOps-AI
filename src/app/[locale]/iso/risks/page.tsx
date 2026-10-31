@@ -118,13 +118,13 @@ export default async function IsoRisksPage() {
         lead={
           <>
             <GaugeRing
-              pct={rollup.coveragePct}
+              pct={(rollup.coveragePct ?? 0)}
               size={76}
               thickness={0.13}
-              arc={arcFor(rollup.coveragePct)}
+              arc={arcFor((rollup.coveragePct ?? 0))}
             >
               <span className="text-base font-bold tabular-nums">
-                {rollup.coveragePct}%
+                {(rollup.coveragePct ?? 0)}%
               </span>
             </GaugeRing>
             <div>

@@ -21,7 +21,7 @@ export type ActionView = "active" | "closed" | "all";
 
 export type ActionCenterData = {
   rows: ActionRow[];
-  counts: { critical: number; high: number; med: number };
+  counts: { critical: number; high: number; med: number; low: number; total: number };
 };
 
 /** Pure: the Prisma status filter for a view ("active" = not closed). */
@@ -94,12 +94,19 @@ export async function getOrgActionPlan(
   // ── 2. Unaccepted action-plan entries (rule-based plan from assessments,
   //    not yet turned into tasks) ──
   const allAssessments = await prisma.assessment.findMany({
-    where: { orgId },
-    select: { id: true, frameworkIds: true },
+    where: {
+      orgId,
+      // Standalone workspaces only see their own framework's assessment.
+      ...(scope === "assessment" && framework !== "all"
+        ? { frameworkIds: { has: framework } }
+        : {}),
+    },
+    select: { id: true, frameworkIds: true, createdAt: true },
   });
 
   const planRows: ActionRow[] = [];
-  if (allAssessments.length > 0) {
+  // Plan entries are always open, so they never belong in the "closed" view.
+  if (allAssessments.length > 0 && view !== "closed") {
     const allControls = await loadEngineControls();
     const controlTitleMap = new Map(allControls.map((c) => [c.id, c.title]));
 
@@ -138,7 +145,11 @@ export async function getOrgActionPlan(
           priority: entry.priority,
           status: "open",
           owner: null,
-          dueDate: new Date(Date.now() + entry.dueInDays * 86400000)
+          // Anchor to when the assessment was created so the due date is
+          // stable (and can become overdue) instead of rolling forward daily.
+          dueDate: new Date(
+            assessment.createdAt.getTime() + entry.dueInDays * 86400000,
+          )
             .toISOString()
             .slice(0, 10),
           control: controlTitleMap.get(entry.controlId) ?? entry.controlCode,
@@ -181,6 +192,8 @@ export async function getOrgActionPlan(
       critical: allRows.filter((r) => r.priority === "critical").length,
       high: allRows.filter((r) => r.priority === "high").length,
       med: allRows.filter((r) => r.priority === "med").length,
+      low: allRows.filter((r) => r.priority === "low").length,
+      total: allRows.length,
     },
   };
 }

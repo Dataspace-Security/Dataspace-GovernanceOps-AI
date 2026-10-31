@@ -154,6 +154,12 @@ function narrativeFor(
           "Capture feedback from interested parties (customers, regulators, partners, employees) relevant to information security. No feedback has been logged automatically; record any received at the meeting.",
         metrics: [],
       };
+    case "interested_party_changes":
+      return {
+        narrative:
+          "Review changes in the needs and expectations of interested parties relevant to the ISMS since the last review (clause 9.3.2 c — new contractual, regulatory or customer security requirements). Confirm against the Interested-parties register and update the requirements it records.",
+        metrics: [],
+      };
     case "risk_status":
       return {
         narrative: `Risk assessment and treatment status: ${s.riskOpen} open ${plural(s.riskOpen, "risk")}, with risk-treatment coverage at ${s.riskTreatmentCoveragePct}%. ${s.untreatedRisks} mitigate-${plural(s.untreatedRisks, "risk")} ${s.untreatedRisks === 1 ? "has" : "have"} no control mapped, and ${s.controlsWithoutRisk} applicable ${plural(s.controlsWithoutRisk, "control")} ${s.controlsWithoutRisk === 1 ? "is" : "are"} not yet traced to a risk.`,
