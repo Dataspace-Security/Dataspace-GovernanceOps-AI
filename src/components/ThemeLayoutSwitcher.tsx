@@ -32,8 +32,10 @@ export function ThemeLayoutSwitcher() {
   const active = "border-primary bg-primary text-primary-foreground";
   const inactive = "border-border hover:bg-surface-muted";
 
+  // z-40: stay below drawers/modals (z-50+) so the floating button never
+  // covers a dialog's submit button in the bottom-right corner.
   return (
-    <div className="fixed right-4 bottom-4 z-50">
+    <div className="fixed right-4 bottom-4 z-40">
       <button
         type="button"
         aria-label={t("title")}

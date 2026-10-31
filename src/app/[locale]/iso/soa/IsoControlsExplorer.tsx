@@ -435,6 +435,7 @@ function ControlDetail({ row }: { row: Row }) {
               className="h-8 w-32 text-xs"
             />
             <Input
+              type="url"
               value={evUrl}
               onChange={(e) => setEvUrl(e.target.value)}
               placeholder="https://… (optional)"

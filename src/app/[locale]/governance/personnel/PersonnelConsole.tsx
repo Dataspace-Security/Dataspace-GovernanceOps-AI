@@ -189,6 +189,7 @@ export function PersonnelConsole({
             placeholder="Full name"
           />
           <Input
+            type="email"
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
             placeholder="email@company.com"
