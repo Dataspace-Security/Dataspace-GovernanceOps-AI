@@ -45,6 +45,7 @@ const plan = z.object({
   entity: z.literal("plan"),
   id: z.string().min(1),
   priceMonthly: z.number().int().min(0).optional(),
+  priceAnnual: z.number().int().min(0).optional(),
   seatLimit: z.number().int().min(1).optional(),
 });
 
@@ -195,12 +196,22 @@ export async function PATCH(req: Request) {
       ...(data.priceMonthly !== undefined
         ? { priceMonthly: data.priceMonthly }
         : {}),
+      ...(data.priceAnnual !== undefined
+        ? { priceAnnual: data.priceAnnual }
+        : {}),
       ...(data.seatLimit !== undefined ? { seatLimit: data.seatLimit } : {}),
     },
-    select: { id: true, key: true, priceMonthly: true, seatLimit: true },
+    select: {
+      id: true,
+      key: true,
+      priceMonthly: true,
+      priceAnnual: true,
+      seatLimit: true,
+    },
   });
   await writeAudit(admin.id, "admin.library.plan", data.id, {
     priceMonthly: updated.priceMonthly,
+    priceAnnual: updated.priceAnnual,
     seatLimit: updated.seatLimit,
   });
   return NextResponse.json(updated);

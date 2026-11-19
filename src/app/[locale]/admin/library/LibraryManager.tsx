@@ -28,6 +28,7 @@ type Plan = {
   key: string;
   name: string;
   priceMonthly: number;
+  priceAnnual: number;
   seatLimit: number;
 };
 
@@ -267,10 +268,14 @@ function PlanRow({ plan }: { plan: Plan }) {
   const router = useRouter();
   // Stored as paise; edit in rupees.
   const [rupees, setRupees] = useState(Math.round(plan.priceMonthly / 100));
+  const [annualRupees, setAnnualRupees] = useState(
+    Math.round(plan.priceAnnual / 100),
+  );
   const [seatLimit, setSeatLimit] = useState(plan.seatLimit);
   const [busy, setBusy] = useState(false);
   const dirty =
     rupees !== Math.round(plan.priceMonthly / 100) ||
+    annualRupees !== Math.round(plan.priceAnnual / 100) ||
     seatLimit !== plan.seatLimit;
 
   async function save() {
@@ -279,6 +284,7 @@ function PlanRow({ plan }: { plan: Plan }) {
       entity: "plan",
       id: plan.id,
       priceMonthly: rupees * 100,
+      priceAnnual: annualRupees * 100,
       seatLimit,
     });
     setBusy(false);
@@ -299,6 +305,15 @@ function PlanRow({ plan }: { plan: Plan }) {
             value={rupees}
             onChange={(e) => setRupees(Number(e.target.value))}
             className="w-28"
+          />
+        </label>
+        <label className="flex items-center gap-1.5 text-sm">
+          <span className="text-muted-foreground text-xs">₹/yr</span>
+          <Input
+            type="number"
+            value={annualRupees}
+            onChange={(e) => setAnnualRupees(Number(e.target.value))}
+            className="w-32"
           />
         </label>
         <label className="flex items-center gap-1.5 text-sm">

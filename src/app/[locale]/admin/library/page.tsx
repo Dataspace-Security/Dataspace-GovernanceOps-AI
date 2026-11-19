@@ -47,6 +47,7 @@ export default async function AdminLibraryPage() {
         key: true,
         name: true,
         priceMonthly: true,
+        priceAnnual: true,
         seatLimit: true,
       },
     }),
