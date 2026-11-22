@@ -139,8 +139,17 @@ they still call a Coolify webhook on every push to `main`.
 ### 4. Placement (main session)
 
 Only after step 2 succeeds: Temps `target_nodes` `[6, 10, 11]`, replicas 3,
-with the temps-ds-fallback watcher for contabo-ds (9). Before raising replicas,
-check the `DATABASE_URL` / advisory-lock point above.
+with the temps-ds-fallback watcher for contabo-ds (9).
+
+Database reachability from every node: production connects to
+`postgres-postgres-pzxq:5432`, the network alias of the `hcb-pg-forwarder`
+haproxy, which routes to the current postgres-main primary (database
+`governanceops`). Because haproxy forwards TCP, Postgres sessions and Prisma's
+migration advisory lock work, which settles the advisory-lock point above.
+Before placing replicas on oracle-main (10) and oracle-vm2-dss (11), confirm
+that this alias resolves and connects **from containers on those nodes**, not
+only on temps-worker. If it doesn't, those replicas will start but report
+`/api/health` 503 (DB unhealthy). Never remove the alias.
 
 ### Rollback
 
