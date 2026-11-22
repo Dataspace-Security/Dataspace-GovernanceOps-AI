@@ -1,0 +1,260 @@
+# Multi-arch container image (linux/amd64 + linux/arm64) → GHCR.
+#
+# Why: the Temps cluster runs this app on amd64 (temps-worker) and arm64
+# (oracle-main, oracle-vm2-dss) nodes. A Temps git build on the amd64 control
+# plane only yields an amd64 image, so the arm64 nodes can't run it. Here each
+# platform builds natively on its own runner (no QEMU), is smoke-tested
+# (migrations + /api/health + a rendered page) on that same architecture, and
+# is pushed by digest; the merge job then publishes one multi-arch tag.
+#
+# This workflow only builds and publishes. It does NOT deploy: see
+# docs/deploy/multiarch-image.md for the Temps cut-over proposal.
+#
+# Tags (ghcr.io/dataspace-security/dataspace-governanceops-ai):
+#   main      → main-<full sha>, latest, sha-<full sha>
+#   ci/**     → <branch slug>, sha-<full sha>        (verification builds)
+#   PRs       → built + smoke-tested only, nothing pushed
+
+name: Image
+
+on:
+  push:
+    branches: [main, "ci/**"]
+    paths-ignore: ["**/*.md", "docs/**", "e2e/**", "tests/**"]
+  pull_request:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - docker-entrypoint.sh
+      - .dockerignore
+      - package.json
+      - package-lock.json
+      - prisma/**
+      - .github/workflows/image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  # Inlined into the server + client bundles at build time (see Dockerfile).
+  # Override per repo with Actions *variables* (not secrets: these values are
+  # public — they ship to every browser).
+  NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'https://governanceops.dataspacesecurity.com' }}
+  NEXT_PUBLIC_CASHFREE_APP_ID: ${{ vars.NEXT_PUBLIC_CASHFREE_APP_ID }}
+  NEXT_PUBLIC_CASHFREE_MODE: ${{ vars.NEXT_PUBLIC_CASHFREE_MODE }}
+
+jobs:
+  build:
+    name: Build + smoke test (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            # Native arm64 runner. Override with the ARM64_RUNNER repo variable
+            # if the org uses a different (e.g. larger) arm64 runner label.
+            runner: ${{ vars.ARM64_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image name + platform slug
+        id: vars
+        run: |
+          echo "image=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          p="${{ matrix.platform }}"
+          echo "pair=${p//\//-}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.vars.outputs.image }}
+
+      # Build once into the local docker store so it can be smoke-tested
+      # before anything is pushed. The push step below reuses the builder's
+      # cache, so the second build is only an export.
+      - name: Build (load for smoke test)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            NEXT_PUBLIC_APP_URL=${{ env.NEXT_PUBLIC_APP_URL }}
+            NEXT_PUBLIC_CASHFREE_APP_ID=${{ env.NEXT_PUBLIC_CASHFREE_APP_ID }}
+            NEXT_PUBLIC_CASHFREE_MODE=${{ env.NEXT_PUBLIC_CASHFREE_MODE }}
+          cache-from: type=gha,scope=image-${{ steps.vars.outputs.pair }}
+          cache-to: type=gha,mode=max,ignore-error=true,scope=image-${{ steps.vars.outputs.pair }}
+          load: true
+          tags: governance-ops:smoke
+
+      - name: Smoke test (migrations, /api/health, rendered page)
+        run: |
+          set -euo pipefail
+          echo "Runner arch: $(uname -m)"
+          docker image inspect governance-ops:smoke --format 'Image: {{.Os}}/{{.Architecture}}'
+          docker network create smoke
+          docker run -d --name pg --network smoke \
+            -e POSTGRES_USER=app -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=dataspace \
+            postgres:16-alpine
+          for _ in $(seq 1 30); do
+            docker exec pg pg_isready -U app -d dataspace >/dev/null 2>&1 && break
+            sleep 2
+          done
+          docker run -d --name app --network smoke -p 3000:3000 \
+            -e DATABASE_URL='postgresql://app:smoke@pg:5432/dataspace?schema=public' \
+            -e AUTH_SECRET="$(openssl rand -hex 32)" \
+            -e APP_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
+            -e AUTH_URL=http://localhost:3000 \
+            -e CORS_ORIGIN=http://localhost:3000 \
+            -e NEXT_PUBLIC_APP_URL="${NEXT_PUBLIC_APP_URL}" \
+            governance-ops:smoke
+          echo "Container arch: $(docker exec app uname -m)"
+          ok=""
+          for _ in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/health -o /tmp/health.json; then ok=1; break; fi
+            sleep 3
+          done
+          docker logs app > /tmp/app.log 2>&1 || true
+          tail -60 /tmp/app.log
+          if [ -z "$ok" ]; then echo "::error::/api/health never returned 200"; exit 1; fi
+          cat /tmp/health.json; echo
+          grep -q '"db":{"status":"healthy"' /tmp/health.json
+          # The entrypoint only logs a failed `prisma migrate deploy` and goes on.
+          # Known: the migration history cannot build an empty DB today
+          # (20261031_consultant_license_seats_used alters "ConsultantLicense",
+          # which no migration creates; prod got it from `db push`). Surface it
+          # as a warning so it isn't lost, without blocking the image.
+          if grep -q "Migration deploy failed" /tmp/app.log; then
+            grep -A3 "^Migration name:\|^Database error:" /tmp/app.log || true
+            echo "::warning::prisma migrate deploy failed on an empty database (migration history gap, not an image problem)"
+          fi
+          code=$(curl -s -o /tmp/page.html -w '%{http_code}' -L http://localhost:3000/en)
+          echo "GET /en -> ${code}"
+          test "$code" = 200
+          # The build-time public URL must be baked in (auth baseURL, sitemap).
+          curl -fsS http://localhost:3000/sitemap.xml -o /tmp/sitemap.xml
+          grep -q "${NEXT_PUBLIC_APP_URL}/en" /tmp/sitemap.xml
+          echo "Smoke test passed on $(docker exec app uname -m)"
+
+      - name: Smoke test cleanup
+        if: always()
+        run: docker rm -f app pg >/dev/null 2>&1 || true
+
+      - name: Push by digest
+        id: push
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            NEXT_PUBLIC_APP_URL=${{ env.NEXT_PUBLIC_APP_URL }}
+            NEXT_PUBLIC_CASHFREE_APP_ID=${{ env.NEXT_PUBLIC_CASHFREE_APP_ID }}
+            NEXT_PUBLIC_CASHFREE_MODE=${{ env.NEXT_PUBLIC_CASHFREE_MODE }}
+          cache-from: type=gha,scope=image-${{ steps.vars.outputs.pair }}
+          outputs: type=image,name=${{ steps.vars.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Export digest
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p /tmp/digests
+          d="${{ steps.push.outputs.digest }}"
+          touch "/tmp/digests/${d#sha256:}"
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: digests-${{ steps.vars.outputs.pair }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    name: Publish multi-arch tag
+    needs: [build]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/digests
+          pattern: digests-*
+          merge-multiple: true
+
+      - name: Image name
+        id: vars
+        run: echo "image=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.vars.outputs.image }}
+          tags: |
+            type=raw,value=main-${{ github.sha }},enable={{is_default_branch}}
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=branch,enable=${{ github.ref != 'refs/heads/main' }}
+            type=sha,format=long,prefix=sha-
+
+      - name: Create manifest list and push
+        working-directory: /tmp/digests
+        run: |
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf '${{ steps.vars.outputs.image }}@sha256:%s ' *)
+
+      - name: Verify both platforms are published
+        run: |
+          ref="${{ steps.vars.outputs.image }}:sha-${{ github.sha }}"
+          docker buildx imagetools inspect "$ref"
+          plats=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' \
+            | jq -r '.manifests[] | select(.platform.os != "unknown") | .platform.os + "/" + .platform.architecture' | sort -u)
+          echo "$plats"
+          echo "$plats" | grep -qx linux/amd64
+          echo "$plats" | grep -qx linux/arm64
+          {
+            echo "## Image"
+            echo "\`$ref\`"
+            echo
+            echo "Platforms: $(tr "\n" " " <<< "$plats")"
+            echo
+            echo "Tags:"
+            jq -r '.tags[] | "- `" + . + "`"' <<< "$DOCKER_METADATA_OUTPUT_JSON"
+          } >> "$GITHUB_STEP_SUMMARY"
