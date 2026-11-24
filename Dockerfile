@@ -19,6 +19,12 @@ RUN --mount=type=cache,target=/root/.npm \
 # Copy full source
 COPY . .
 
+# OPS-03: the browser-side Sentry DSN is a NEXT_PUBLIC_* value, inlined into
+# the client bundle at build time — it cannot be set in Temps later. Pass it
+# as a build arg (empty = browser reporting stays off, as before).
+ARG NEXT_PUBLIC_SENTRY_DSN=""
+ENV NEXT_PUBLIC_SENTRY_DSN=$NEXT_PUBLIC_SENTRY_DSN
+
 # Build the Next.js app
 RUN npm run build
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, type ReactNode } from "react";
+import { captureException, withScope } from "@sentry/react";
 
 interface Props {
   fallback?: ReactNode;
@@ -16,8 +17,9 @@ interface State {
  * Client-side ErrorBoundary.
  *
  * Wraps any part of the app so unexpected render errors surface as a
- * recovery UI instead of a white screen. Logs to console.error so the
- * error is still visible in dev / Sentry.
+ * recovery UI instead of a white screen. Reports the error to Sentry
+ * (OPS-03: "report from the error boundaries") and logs to the console so
+ * it is still visible in local development.
  */
 export class ErrorBoundary extends Component<Props, State> {
   state: State = { hasError: false, error: null };
@@ -28,6 +30,11 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: { componentStack: string }) {
     console.error("[ErrorBoundary]", error, info.componentStack);
+    withScope((scope) => {
+      scope.setExtra("componentStack", info.componentStack);
+      scope.setExtra("message", this.state.error?.message ?? "");
+      captureException(error);
+    });
   }
 
   handleReset = () => {

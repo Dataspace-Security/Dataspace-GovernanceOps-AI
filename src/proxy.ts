@@ -167,6 +167,16 @@ export default async function proxy(req: NextRequest) {
   // 404 page (with full site header/footer) inside the customer's iframe.
   const isEmbed = pathname === "/embed" || pathname.startsWith("/embed/");
 
+  // OPS-03: the Sentry browser-tunnel route (`tunnelRoute: "/monitoring"` in
+  // next.config.ts). It must reach the generated tunnel handler directly —
+  // the i18n middleware would otherwise 307 it to /en/monitoring (a 404),
+  // silently dropping every browser error event. Not an API path, so it is
+  // already exempt from the per-IP limiter; short-circuit before CSRF too,
+  // because the Sentry JS SDK POSTs here without the app's CSRF header.
+  if (pathname === "/monitoring") {
+    return NextResponse.next();
+  }
+
   // Handle CORS preflight early (before i18n / auth)
   if (isApi && req.method === "OPTIONS") {
     return corsPreflight(req.headers.get("origin") ?? "");
