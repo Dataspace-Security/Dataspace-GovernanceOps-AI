@@ -141,15 +141,24 @@ they still call a Coolify webhook on every push to `main`.
 Only after step 2 succeeds: Temps `target_nodes` `[6, 10, 11]`, replicas 3,
 with the temps-ds-fallback watcher for contabo-ds (9).
 
-Database reachability from every node: production connects to
-`postgres-postgres-pzxq:5432`, the network alias of the `hcb-pg-forwarder`
-haproxy, which routes to the current postgres-main primary (database
-`governanceops`). Because haproxy forwards TCP, Postgres sessions and Prisma's
-migration advisory lock work, which settles the advisory-lock point above.
-Before placing replicas on oracle-main (10) and oracle-vm2-dss (11), confirm
-that this alias resolves and connects **from containers on those nodes**, not
-only on temps-worker. If it doesn't, those replicas will start but report
-`/api/health` 503 (DB unhealthy). Never remove the alias.
+Database reachability from every node: since 2026-11-24, production connects
+to `postgres-primary:5432` (database `governanceops`), as HealthCareBackend
+does. `postgres-primary` is a network alias of the `hcb-pg-forwarder` haproxy,
+which runs on every node and routes to the current postgres-main primary.
+Because haproxy forwards TCP, Postgres sessions and Prisma's migration advisory
+lock work, which settles the advisory-lock point above. Confirm the alias
+resolves and connects from a container on oracle-main (10) and oracle-vm2-dss
+(11) before placing replicas there. Never remove the alias.
+
+Lessons from the 2026-11-24 outage:
+
+- Don't use `postgres-postgres-main`. Temps treats it as the linked
+  `postgres-main` service and rewrites it at deploy time to
+  `postgres-main.temps.local:5432`. That name points at the local cluster
+  member on a port it doesn't listen on, so the app can't connect.
+- If a forwarder is down, the app has no database. After a reboot of
+  temps-worker on 2026-11-23, `hcb-pg-forwarder` stayed stopped for 14 hours.
+  `hcb-mesh-recover` now restarts `hcb-*-forwarder` containers at boot.
 
 ### Rollback
 
