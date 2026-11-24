@@ -353,16 +353,6 @@
     border-color: var(--border-strong);
     transform: translateY(-2px);
   }
-
-  /* Course / module gradient thumbnail */
-  .thumb-gradient {
-    background: radial-gradient(
-      120% 120% at 0% 0%,
-      color-mix(in srgb, var(--primary) 85%, white) 0%,
-      var(--primary) 45%,
-      color-mix(in srgb, var(--primary) 70%, black) 100%
-    );
-  }
 }
 
 html {
@@ -431,78 +421,6 @@ h4 {
     animation-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-/* Markdown lesson content */
-.markdown {
-  line-height: 1.75;
-  font-size: 1.0625rem;
-  color: var(--foreground);
-}
-.markdown > * + * {
-  margin-top: 1.1rem;
-}
-.markdown h1,
-.markdown h2,
-.markdown h3 {
-  font-weight: 700;
-  line-height: 1.3;
-  margin-top: 2rem;
-}
-.markdown h2 {
-  font-size: 1.45rem;
-}
-.markdown h3 {
-  font-size: 1.2rem;
-}
-.markdown ul,
-.markdown ol {
-  padding-left: 1.4rem;
-}
-.markdown ul {
-  list-style: disc;
-}
-.markdown ol {
-  list-style: decimal;
-}
-.markdown li + li {
-  margin-top: 0.4rem;
-}
-.markdown strong {
-  font-weight: 700;
-  color: var(--foreground);
-}
-.markdown code {
-  font-family: var(--font-mono), monospace;
-  background: var(--muted);
-  padding: 0.1rem 0.35rem;
-  border-radius: 0.25rem;
-  font-size: 0.85em;
-}
-.markdown a {
-  color: var(--primary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.markdown table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9rem;
-}
-.markdown th,
-.markdown td {
-  border: 1px solid var(--border);
-  padding: 0.5rem 0.75rem;
-  text-align: left;
-}
-.markdown th {
-  background: var(--surface-muted);
-  font-weight: 600;
-}
-.markdown blockquote {
-  border-left: 3px solid var(--primary);
-  padding-left: 1rem;
-  color: var(--muted-foreground);
 }
 
 /* ───────────────────────────────────────────────

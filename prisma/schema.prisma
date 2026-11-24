@@ -1,5 +1,6 @@
-// DPDP Learning Platform — Prisma schema
-// Postgres on Neon. See WORKFLOW.md §4 for the high-level model map.
+// Dataspace GovernanceOps AI — Prisma schema
+// Postgres. Multi-framework GRC (DPDP Act 2023, SEBI CSCRF, ISO 27001):
+// assessments, evidence, consent ledger, data-principal requests, billing.
 
 generator client {
   provider = "prisma-client-js"
@@ -250,20 +251,6 @@ model VerificationToken {
   @@map("verification")
 }
 
-// ─────────────────────────────────────────────────────────────
-// Content
-// ─────────────────────────────────────────────────────────────
-// Practical, applied exercises with a free-text submission + self-assessment.
-// Industry case study — analytical, read + reveal (no submission).
-// ─────────────────────────────────────────────────────────────
-// Entitlements & B2B licensing
-// ─────────────────────────────────────────────────────────────
-// ─────────────────────────────────────────────────────────────
-// Progress
-// ─────────────────────────────────────────────────────────────
-// ─────────────────────────────────────────────────────────────
-// Payments (per-course, one-time)
-// ─────────────────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────
 // Audit
 // ─────────────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-# Deployment Guide — DPDP Academy
+# Deployment Guide — Dataspace GovernanceOps AI
 
 The app is a single Next.js (App Router) project deployed through GitHub
 Actions and Coolify webhooks, but runs anywhere Node 24+ and a Postgres
@@ -8,11 +8,11 @@ database are available.
 
 | Service          | Purpose                | Env vars produced                                                   |
 | ---------------- | ---------------------- | ------------------------------------------------------------------- |
-| Neon             | Postgres database      | `DATABASE_URL`                                                       |
-| Razorpay         | Payments               | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `NEXT_PUBLIC_RAZORPAY_KEY_ID` |
+| Postgres         | Database               | `DATABASE_URL`                                                       |
+| Cashfree         | Payments (subscriptions)| `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_WEBHOOK_SECRET`, `NEXT_PUBLIC_CASHFREE_APP_ID` |
 | Google Cloud     | Google OAuth           | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                          |
-| ZeptoMail       | Transactional email    | `ZEPTOMAIL_API_KEY`, `EMAIL_FROM`                                   |
-| —                | Auth.js secret         | `AUTH_SECRET` (`openssl rand -base64 32`)                           |
+| ZeptoMail        | Transactional email    | `ZEPTOMAIL_API_KEY`, `EMAIL_FROM`                                    |
+| —                | Better Auth secret     | `AUTH_SECRET` (`openssl rand -base64 32`)                           |
 
 All keys are listed in [`.env.example`](.env.example). The app builds and runs
 without the optional ones — OAuth buttons and payments simply stay disabled, and
@@ -20,18 +20,21 @@ email/verification fall back to console logging (dev auto-verifies signups).
 
 ## 2. Configure OAuth redirect URIs
 
-- **Google**: `https://YOUR_DOMAIN/api/auth/callback/google`
+Google and Microsoft sign-in are enabled via Better Auth from the client
+credentials above; configure the provider redirect URIs to point at your
+deployment's auth callback so the OAuth flow completes.
 
-## 3. Razorpay webhook
+## 3. Cashfree webhook
 
-In the Razorpay dashboard add a webhook:
+In the Cashfree dashboard add a webhook pointing at:
 
-- URL: `https://YOUR_DOMAIN/api/payments/webhook`
-- Events: `payment.captured`, `order.paid`
-- Secret: same value as `RAZORPAY_WEBHOOK_SECRET`
+- URL: `https://YOUR_DOMAIN/api/payments/webhook/cashfree`
+- Events: the subscription and payment events your billing flow needs
 
-The checkout callback (`/api/payments/verify`) already fulfils orders on
-success; the webhook is an idempotent backup.
+- Secret: same value as `CASHFREE_WEBHOOK_SECRET`
+
+The checkout callback already activates the subscription on success; the
+webhook is an idempotent backup (the handler is guarded against replays).
 
 ## 4. Database
 
@@ -70,9 +73,9 @@ npm run db:seed:prod  # load the control library (no demo users)
 
 - [ ] `/` redirects to `/en`; `/hi` renders Hindi.
 - [ ] Sign up → verify email → log in.
-- [ ] Buy a course (Razorpay test mode) → access unlocks → invoice downloads.
-- [ ] Complete a module + pass the quiz → claim certificate → `/verify/[serial]`.
-- [ ] Admin can manage users, content, licenses, payments.
+- [ ] Subscribe (Cashfree test mode) → plan unlocks → invoice downloads.
+- [ ] Run an assessment → readiness score updates → export an audit-ready report.
+- [ ] Admin can manage users, orgs, licenses and payments.
 - [ ] `/api/account/export` and account deletion work.
 - [ ] GitHub Actions post-deploy health check returns `200` on `/api/health`.
 

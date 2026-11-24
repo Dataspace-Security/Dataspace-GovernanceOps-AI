@@ -1,14 +1,17 @@
-# DPDP Academy — Learning Platform
+# Dataspace GovernanceOps AI
 
-A full-stack **Next.js** platform that teaches India's **Digital Personal Data
-Protection Act, 2023** through reference-grade lessons, quizzes, role-play
-scenarios, a glossary and certificates. It includes a marketing site,
-per-course payments via **Razorpay**, email/password + Google/Microsoft SSO,
-role-based access (Learner / Admin / Super Admin), English + Hindi, and
-switchable themes/layouts.
+A cloud-based **governance, risk and compliance (GRC) workspace** for Indian
+enterprises. Organisations run structured assessments for the **DPDP Act,
+2023**, the **SEBI Cyber Security and Cyber Resilience Framework** and
+**ISO/IEC 27001:2022** from one shared control library, and collect
+evidence, manage consent ledgers and data-principal requests, track
+governance registers, and produce audit-ready reports — with an AI
+compliance consultant alongside.
 
-See [WORKFLOW.md](WORKFLOW.md) for the architecture spec and [TASKS.md](TASKS.md)
-for the delivery checklist.
+Includes a marketing site, subscription billing via **Cashfree**,
+email/password + Google/Microsoft SSO (Better Auth), role-based workspaces
+(Member / Admin / Consultant / Super Admin / External Auditor), English +
+Hindi, and switchable themes/layouts.
 
 ## Tech stack
 
@@ -16,9 +19,9 @@ for the delivery checklist.
 | --------- | ------------------------------------------------- |
 | Framework | Next.js 16 (App Router) + TypeScript              |
 | Styling   | Tailwind CSS v4 + CSS-variable design tokens      |
-| Database  | PostgreSQL (Neon) via Prisma                      |
-| Auth      | Auth.js (NextAuth) — Credentials + Google + Azure |
-| Payments  | Razorpay (per-course, one-time)                   |
+| Database  | PostgreSQL via Prisma                             |
+| Auth      | Better Auth — Credentials + Google + Microsoft    |
+| Payments  | Cashfree (subscription billing)                   |
 | i18n      | next-intl (`/en`, `/hi`)                          |
 
 ## Getting started
@@ -27,7 +30,7 @@ for the delivery checklist.
 npm install
 cp .env.example .env        # fill in real values when available
 npx prisma generate
-npx prisma db push          # needs a real DATABASE_URL (Neon)
+npx prisma db push          # needs a real DATABASE_URL (Postgres)
 npm run dev                 # http://localhost:3000 → redirects to /en
 ```
 
@@ -35,14 +38,14 @@ npm run dev                 # http://localhost:3000 → redirects to /en
 
 ```
 src/
-  app/[locale]/   Localised routes (marketing, learner app, admin)
+  app/[locale]/   Localised routes (marketing, workspaces, admin)
   app/api/        Server route handlers
+  app/embed/      Public embeddable widgets (consent, DPR, notices)
   components/     UI + providers (theme/layout/appearance)
   i18n/           next-intl routing, navigation, request config
   lib/            prisma client, helpers
 messages/         en.json / hi.json UI strings
 prisma/           schema.prisma (+ seed)
-content/          reference-grade DPDP content
 ```
 
 ## Appearance system
@@ -68,5 +71,6 @@ npm run db:push      # push schema to DB
 npm run db:studio    # prisma studio
 ```
 
-> **Disclaimer:** This platform delivers awareness training based on the DPDP
-> Act, 2023 and the 2025 Draft Rules. It is **not legal advice**.
+> **Disclaimer:** This platform supports compliance work and provides
+> structured guidance for the frameworks above. Its outputs (readiness
+> scores, gap lists, policy drafts) are not legal advice.

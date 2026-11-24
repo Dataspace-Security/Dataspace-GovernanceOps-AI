@@ -14,7 +14,6 @@ const navItems = [
     label: "Framework Licensing",
     superOnly: true,
   },
-  { href: "/admin/content", label: "Content" },
   { href: "/admin/library", label: "Control library" },
   { href: "/admin/regwatch", label: "Regulatory Watch" },
   { href: "/admin/payments", label: "Payments" },
