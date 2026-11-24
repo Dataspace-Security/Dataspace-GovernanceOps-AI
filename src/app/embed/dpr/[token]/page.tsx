@@ -33,7 +33,7 @@ export default async function EmbedDprPage({
         <p className="text-muted-foreground mt-1 text-sm">
           Exercise your rights under the DPDP Act, 2023.
         </p>
-        <DprForm token={token} />
+        <DprForm token={token} embed />
       </div>
     </Section>
   );

@@ -14,7 +14,23 @@ const TYPES = [
   ["grievance", "Raise a grievance"],
 ] as const;
 
-export function DprForm({ token }: { token: string }) {
+/**
+ * `embed` = the widget renders inside a customer's page (third-party iframe).
+ * FE-03 (docs/review/2026-11-22): the double-submit CSRF cookie is unavailable
+ * there (Safari/iOS/Brave/Incognito block third-party cookies; SameSite=Lax
+ * withholds it for cross-site requests), so the embed variant calls the
+ * cookie-free, token-scoped /embed/api/dpr routes and does not send the
+ * CSRF header or any credentials. The in-app variant keeps cookie-CSRF.
+ * The embed variant also notifies with alert() — the embed page mounts no
+ * <Toaster>, so toast calls would be silently discarded.
+ */
+export function DprForm({
+  token,
+  embed = false,
+}: {
+  token: string;
+  embed?: boolean;
+}) {
   const [type, setType] = useState<string>("access");
   const [principalName, setName] = useState("");
   const [principalEmail, setEmail] = useState("");
@@ -25,22 +41,36 @@ export function DprForm({ token }: { token: string }) {
   const [otp, setOtp] = useState("");
   const [done, setDone] = useState(false);
 
+  const notify = embed
+    ? {
+        success: (m: string) => alert(m),
+        error: (m: string) => alert(m),
+      }
+    : toast;
+
+  const api = embed ? "/embed/api/dpr" : "/api/dpr";
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
-      const res = await fetch(`/api/dpr/${token}`, {
+      const res = await fetch(`${api}/${token}`, {
         method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+        // Same-origin (in-app): include the session cookie + CSRF header.
+        // Third-party (embed): no cookies — the token is the credential.
+        credentials: embed ? "omit" : "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(embed ? {} : csrfHeaders()),
+        },
         body: JSON.stringify({ type, principalName, principalEmail, details }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed");
       setVerificationId(data.verificationId);
-      toast.success("Verification code sent");
+      notify.success("Verification code sent");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed");
+      notify.error(err instanceof Error ? err.message : "Failed");
     } finally {
       setBusy(false);
     }
@@ -50,10 +80,13 @@ export function DprForm({ token }: { token: string }) {
     e.preventDefault();
     setBusy(true);
     try {
-      const res = await fetch(`/api/dpr/${token}/verify`, {
+      const res = await fetch(`${api}/${token}/verify`, {
         method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+        credentials: embed ? "omit" : "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(embed ? {} : csrfHeaders()),
+        },
         body: JSON.stringify({ verificationId, otp }),
       });
       const data = await res.json();
@@ -66,9 +99,9 @@ export function DprForm({ token }: { token: string }) {
         throw new Error(data.error ?? "Failed");
       }
       setDone(true);
-      toast.success("Request submitted");
+      notify.success("Request submitted");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed");
+      notify.error(err instanceof Error ? err.message : "Failed");
     } finally {
       setBusy(false);
     }

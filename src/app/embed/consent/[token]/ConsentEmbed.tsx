@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Check, X, ShieldCheck } from "lucide-react";
 import { Card, StatusChip } from "@/components/ui";
-import { csrfHeaders } from "@/lib/csrf";
 
 type Purpose = {
   id: string;
@@ -34,10 +33,17 @@ export function ConsentEmbed({
     }
     setBusy(`${purposeId}:${granted}`);
     try {
-      const res = await fetch(`/api/consent/${token}`, {
+      // FE-03 (docs/review/2026-11-22): this widget renders inside a
+      // customer's page (third-party iframe), where the double-submit CSRF
+      // cookie is unavailable (Safari/iOS/Brave/Incognito block third-party
+      // cookies; SameSite=Lax withholds it for cross-site requests). The
+      // token-scoped /embed/api/consent route is cookie-free — it
+      // authenticates by the share token, is rate-limited per IP and CORS-
+      // enabled — so it must be called without any cookie/CSRF header.
+      const res = await fetch(`/embed/api/consent/${token}`, {
         method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+        credentials: "omit",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ subjectRef: email, purposeId, granted }),
       });
       if (!res.ok) {
