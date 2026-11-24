@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import createMiddleware from "next-intl/middleware";
+import type { Role } from "@prisma/client";
 import { routing } from "./i18n/routing";
+import { auth } from "@/auth";
 import {
   generateCsrfToken,
   getCsrfToken,
@@ -9,35 +11,18 @@ import {
 } from "./lib/csrf";
 import { addCors, corsPreflight } from "./lib/cors";
 import { apiRateLimit, clientIp } from "./lib/rateLimit";
+import {
+  auditorWallDecision,
+  isAuditorBlockedPath,
+  isRateLimitExemptPath,
+} from "./lib/proxy-wall";
 
 const intlMiddleware = createMiddleware(routing);
 
-// Member-only workspace prefixes an external auditor (read-only, /auditor portal
-// only) must never reach. This is the global wall - it covers every page
-// regardless of which auth helper that page happens to call. API routes are
-// guarded separately (requireOrg redirects auditors; canEditAssessment denies
-// them). `/account` and `/auditor` are intentionally NOT listed.
-const AUDITOR_BLOCKED = [
-  "/frameworks",
-  "/sebi",
-  "/dashboard",
-  "/controls",
-  "/compliance",
-  "/governance",
-  "/audit-readiness",
-  "/trust",
-  "/ai",
-  "/reports",
-  "/approvals",
-  "/consultant",
-  "/board",
-  "/billing",
-  "/admin",
-  "/action-center",
-  "/group",
-  "/store",
-  "/franchise",
-];
+// The member-only workspace prefixes (the external-auditor wall) live in
+// src/lib/proxy-wall.ts, imported above (AUDITOR_BLOCKED /
+// isAuditorBlockedPath / auditorWallDecision). REL-01: the proxy reads the
+// session in-process and applies the fail-closed decision there.
 
 // Better Auth auth route prefixes - exempt from our double-submit CSRF because
 // Better Auth handles its own CSRF for those routes.
@@ -102,35 +87,60 @@ function isCsrfExemptApiPath(pathname: string): boolean {
 }
 
 /**
- * Resolve the current Better Auth session by calling its internal session
- * endpoint. This is the only reliable way to get user role in the proxy
- * because Better Auth stores the session token in a DB-backed cookie
- * (session_data is an encrypted cache, not a plain JWT).
+ * REL-01: resolve the current Better Auth session role IN-PROCESS instead of
+ * HTTP-calling the app's own /api/internal/session-role endpoint on every
+ * request. The self-fetch shared one rate-limit bucket (100/min, so ~5–10
+ * page views per minute per replica), had no timeout, and FAILED OPEN — a
+ * transient 429/throw (or the `X-Forwarded-Proto: https` → `https://localhost`
+ * URL bug) silently disabled the auditor wall.
+ *
+ * Better Auth stores the session token in a DB-backed cookie (session_data is
+ * an encrypted cache, not a plain JWT), so the role must be resolved from the
+ * cookie. `auth.api.getSession` does exactly what the internal route did,
+ * but in-process: no loopback request, no shared bucket, no missing timeout.
+ * A session cookie that fails to resolve is reported so the wall can fail
+ * closed (see auditorWallDecision) rather than skip the redirect.
  */
-const INTERNAL_ROUTE_PREFIX = "/api/internal/";
+const SESSION_COOKIE_MARKERS = [
+  "better-auth.session_token",
+  "__Secure-better-auth.session_token",
+];
 
-async function getSessionRole(req: NextRequest): Promise<string | null> {
-  // Guard: if the current request IS an internal route, skip to avoid
-  // recursion (the internal route handler calls auth.api.getSession
-  // directly, it doesn't need the proxy to enrich it further).
-  const pathname = req.nextUrl.pathname;
-  if (pathname.startsWith(INTERNAL_ROUTE_PREFIX)) return null;
+async function getSessionRole(req: NextRequest): Promise<{
+  role: Role | null;
+  sessionUnreadable: boolean;
+}> {
+  // API routes are guarded separately (requireOrg / requireRole / role-scope);
+  // the page wall below only applies to non-API requests.
+  if (isProtectedApiPath(req.nextUrl.pathname)) {
+    return { role: null, sessionUnreadable: false };
+  }
+
+  // The register's performance complaint was "runs for every page, RSC
+  // navigation, prefetch and widget view, signed in or not". Anonymous
+  // requests (no session cookie) need no I/O at all: the wall only ever
+  // denies an unreadable *session*, and there is none here.
+  const cookieHeader = req.headers.get("cookie") ?? "";
+  const hasSessionCookie = SESSION_COOKIE_MARKERS.some((m) =>
+    cookieHeader.includes(m),
+  );
+  if (!hasSessionCookie) return { role: null, sessionUnreadable: false };
 
   try {
-    const url = new URL(req.url);
-    const sessionRes = await fetch(
-      new URL(INTERNAL_ROUTE_PREFIX + "session-role", url.origin).toString(),
-      {
-        headers: { cookie: req.headers.get("cookie") ?? "" },
-        // Edge runtime: no-cache to get fresh role after org changes.
-        cache: "no-store",
-      },
-    );
-    if (!sessionRes.ok) return null;
-    const data = await sessionRes.json().catch(() => ({}));
-    return data?.role ?? null;
+    const result = await auth.api.getSession({
+      headers: new Headers({ cookie: cookieHeader }),
+    });
+    // A cookie was sent but the session did not resolve: unreadable
+    // (expired, malformed, or a transient DB blip). On a member-only page
+    // the wall fails closed on that — it must NOT read as "no session".
+    const role: Role | null = result?.user
+      ? ((result.user.role as Role | undefined) ?? null)
+      : null;
+    return { role, sessionUnreadable: !result?.user };
   } catch {
-    return null;
+    // A read failure on a request that carried a session cookie is treated
+    // as an unreadable session so the auditor wall fails closed.
+    return { role: null, sessionUnreadable: true };
   }
 }
 
@@ -162,8 +172,11 @@ export default async function proxy(req: NextRequest) {
     return corsPreflight(req.headers.get("origin") ?? "");
   }
 
-  // Global API rate limit (per-IP, covers all API routes)
-  if (isApi) {
+  // Global API rate limit (per-IP, covers all API routes).
+  // REL-02/REL-01: the health endpoint (uptime monitors arrive without an
+  // X-Forwarded-For, so they would share one bucket and throttle each other)
+  // and internal app routes are exempt.
+  if (isApi && !isRateLimitExemptPath(stripLocale(pathname))) {
     const ip = clientIp(req);
     const rl = apiRateLimit(ip);
     if (!rl.ok) {
@@ -193,17 +206,24 @@ export default async function proxy(req: NextRequest) {
     }
   }
 
-  // Auditor page blocking
+  // Auditor page blocking (REL-01). The session is resolved in-process
+  // (getSessionRole above) and the decision is fail-closed: a member-only
+  // workspace path reached by an external auditor goes to /auditor, and the
+  // same path reached by a session that carried a cookie but could not be
+  // read is denied — the old self-fetch wall silently skipped this redirect
+  // on every transient error.
   if (!isApi) {
-    const role = await getSessionRole(req);
-    if (role === "EXTERNAL_AUDITOR") {
-      const path = stripLocale(pathname);
-      if (AUDITOR_BLOCKED.some((p) => path === p || path.startsWith(p + "/"))) {
-        const url = req.nextUrl.clone();
-        url.pathname = `/${localeOf(pathname)}/auditor`;
-        url.search = "";
-        return NextResponse.redirect(url);
-      }
+    const { role, sessionUnreadable } = await getSessionRole(req);
+    const wall = auditorWallDecision({
+      blocked: isAuditorBlockedPath(stripLocale(pathname)),
+      role,
+      sessionUnreadable,
+    });
+    if (wall.action === "redirect") {
+      const url = req.nextUrl.clone();
+      url.pathname = `/${localeOf(pathname)}${wall.to}`;
+      url.search = "";
+      return NextResponse.redirect(url);
     }
   }
 
