@@ -12,22 +12,48 @@ import {
   type EvidenceDraft,
   type ControlItem,
 } from "./registry";
+import { chooseEvidenceSource, simulatedEvidenceAllowed } from "./simulated";
 
 /**
- * Run one connector's sync: collect evidence (live API when connected, manual
- * CSV drafts, or synthesised mock), map it to the org's active assessment
- * controls, write Evidence rows tagged with the provider, and record a SyncRun.
- * Mock mode makes no external calls — safe in CI/e2e.
+ * API-14 (docs/review/2026-11-22): thrown when a sync has no real evidence
+ * source — the live pull failed (or the connector is not connected) and the
+ * synthesised fallback is disabled (always, in production). The SyncRun is
+ * recorded as an error and NO evidence is written: a compliance product must
+ * not record evidence that was never collected.
+ */
+export class NoEvidenceSourceError extends Error {
+  constructor(providerKey: string) {
+    super(
+      `No evidence source for ${providerKey}: live collection is not connected and the simulated fallback is disabled.`,
+    );
+    this.name = "NoEvidenceSourceError";
+  }
+}
+
+/**
+ * Run one connector's sync: collect evidence (manual CSV drafts, or a live
+ * API pull when the connector is genuinely connected), map it to the org's
+ * active assessment controls, write Evidence rows tagged with the provider,
+ * and record a SyncRun.
  *
- * Evidence flows to every in-progress assessment (so a multi-framework org gets
- * each program covered), falling back to the most recent assessment when none
- * are in progress.
+ * Synthesised "mock" evidence is a dev/demo-only fallback, gated by
+ * `CONNECTOR_MOCK=1` and never available in production (API-14). When there
+ * is no source, the run is recorded as an error and nothing is written.
+ *
+ * Evidence flows to every in-progress assessment (so a multi-framework org
+ * gets each program covered), falling back to the most recent assessment when
+ * none are in progress.
  */
 export async function runConnectorSync(
   orgId: string,
   providerKey: string,
   drafts?: EvidenceDraft[],
-): Promise<{ itemsCreated: number; dropped: number; syncRunId: string }> {
+): Promise<{
+  itemsCreated: number;
+  dropped: number;
+  syncRunId: string;
+  simulated: boolean;
+}> {
   const provider = getProvider(providerKey);
   if (!provider) throw new Error(`Unknown provider: ${providerKey}`);
 
@@ -42,11 +68,31 @@ export async function runConnectorSync(
   });
 
   try {
-    // Resolve the evidence source once per connector: explicit CSV drafts win;
-    // else a live API pull when the connector is genuinely connected; else the
-    // provider's mock evidence so the automation UX/worker stays exercisable.
-    const source =
-      drafts ?? (await collectLiveEvidence(connector)) ?? provider.mockEvidence;
+    // Resolve the evidence source once per connector (API-14): explicit CSV
+    // drafts win; else a live API pull when the connector is genuinely
+    // connected; else the synthesised fallback ONLY when explicitly allowed
+    // (dev/demo, never production). A failed live pull no longer silently
+    // falls back to fabricated evidence.
+    const live =
+      drafts !== undefined ? null : await collectLiveEvidence(connector);
+    const source = chooseEvidenceSource({
+      drafts,
+      live,
+      providerMockEvidence: provider.mockEvidence,
+      simulatedAllowed: simulatedEvidenceAllowed(process.env),
+    });
+    if (source.kind === "unavailable") {
+      const err = new NoEvidenceSourceError(providerKey);
+      await prisma.syncRun.update({
+        where: { id: run.id },
+        data: {
+          status: "error",
+          error: err.message,
+          finishedAt: new Date(),
+        },
+      });
+      throw err;
+    }
 
     const targets = await resolveTargetAssessments(orgId);
 
@@ -56,7 +102,8 @@ export async function runConnectorSync(
       const res = await syncEvidenceToAssessment(
         assessmentId,
         providerKey,
-        source,
+        source.drafts,
+        source.simulated,
       );
       itemsCreated += res.created;
       dropped = Math.max(dropped, res.unmapped); // worst-case across assessments
@@ -73,8 +120,11 @@ export async function runConnectorSync(
       }),
     ]);
 
-    return { itemsCreated, dropped, syncRunId: run.id };
+    return { itemsCreated, dropped, syncRunId: run.id, simulated: source.simulated };
   } catch (e) {
+    // NoEvidenceSourceError already recorded the run; re-throw for the
+    // caller (the cron handler records it per connector).
+    if (e instanceof NoEvidenceSourceError) throw e;
     await prisma.syncRun.update({
       where: { id: run.id },
       data: {
@@ -90,8 +140,11 @@ export async function runConnectorSync(
 /**
  * Pull real evidence from the provider's API (P1-1). Only for a genuinely
  * connected OAuth connector with a Bearer-token adapter; refreshes an expired
- * access token first (P3-6). Returns null on any miss so the caller falls back
- * to mock — live collection must never break a sync.
+ * access token first (P3-6). Returns null on any miss.
+ *
+ * API-14: a miss no longer falls back to mock evidence — the caller
+ * (chooseEvidenceSource) decides whether a synthesised source is allowed. A
+ * live-collection failure is an error run, not fabricated evidence.
  */
 async function collectLiveEvidence(connector: {
   id: string;
@@ -162,6 +215,7 @@ async function syncEvidenceToAssessment(
   assessmentId: string,
   providerKey: string,
   source: EvidenceDraft[],
+  simulated: boolean,
 ): Promise<{ created: number; unmapped: number }> {
   const items = await prisma.assessmentItem.findMany({
     where: { assessmentId, applicable: true },
@@ -196,13 +250,18 @@ async function syncEvidenceToAssessment(
   });
   const seen = new Set(existing.map((e) => e.fileName ?? ""));
 
+  // API-14: a simulated source must be a dev/demo placeholder only. It is
+  // recorded with isSimulated=true and NEVER advances a control's status,
+  // recompute the assessment, or progress remediation tasks — so it cannot
+  // inflate a readiness score or flow into scoring.
+  const canAdvance = !simulated;
+
   let created = 0;
   let advanced = 0;
   const touchedItemIds = new Set<string>();
   for (const { itemId, draft } of mapped) {
     if (seen.has(draft.label)) continue; // already collected — skip duplicate
     seen.add(draft.label);
-    touchedItemIds.add(itemId);
     await prisma.evidence.create({
       data: {
         assessmentItemId: itemId,
@@ -212,11 +271,15 @@ async function syncEvidenceToAssessment(
         note: draft.note,
         status: "uploaded",
         source: providerKey,
+        isSimulated: simulated,
       },
     });
     created++;
 
-    // Arriving evidence advances a not-yet-started control to partial.
+    if (!canAdvance) continue;
+
+    // Arriving (real) evidence advances a not-yet-started control to partial.
+    touchedItemIds.add(itemId);
     const current = statusById.get(itemId);
     if (current) {
       const next = nextStatusOnEvidence(current);
@@ -230,10 +293,10 @@ async function syncEvidenceToAssessment(
     }
   }
 
-  // Recompute the assessment once if any control advanced.
+  // Recompute the assessment once if any control advanced (real evidence only).
   if (advanced > 0) await recomputeAssessment(assessmentId);
 
-  // Auto-progress the remediation tasks for any control that got evidence.
+  // Auto-progress the remediation tasks for any control that got real evidence.
   for (const itemId of touchedItemIds) {
     await reconcileTaskForItem(itemId, null);
   }

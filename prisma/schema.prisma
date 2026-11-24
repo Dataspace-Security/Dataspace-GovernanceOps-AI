@@ -794,6 +794,11 @@ model Evidence {
   uploadedBy       String?
   source           String         @default("manual") // manual | <connector provider key>
   uploadedAt       DateTime       @default(now())
+  // API-14 (docs/review/2026-11-22): true when this row was written from a
+  // connector's synthesised "mock" evidence (dev/demo only). Simulated rows
+  // must be excluded from scores and regulator-facing exports so they can
+  // never inflate readiness.
+  isSimulated      Boolean        @default(false)
 
   @@index([assessmentItemId])
 }

@@ -197,8 +197,11 @@ export async function getAuditPack(orgId: string, opts: AuditPackOptions = {}) {
     : "All frameworks";
 
   // Evidence count by control category, framework-scoped via control mappings.
+  // API-14: synthesised (simulated) connector evidence is excluded from the
+  // pack — a regulator-facing export must not count evidence that was never
+  // collected.
   const evidence = await prisma.evidence.findMany({
-    where: { item: { assessment: { orgId } } },
+    where: { item: { assessment: { orgId } }, isSimulated: false },
     select: {
       item: {
         select: {

@@ -148,7 +148,10 @@ export async function getAuditorEvidence(
   assessmentId: string,
 ): Promise<AuditorEvidence[]> {
   const rows = await prisma.evidence.findMany({
-    where: { item: { assessmentId } },
+    // API-14: the auditor portal is a regulator-facing read — synthesised
+    // (simulated) connector evidence is excluded so it can't be shown to an
+    // external auditor as if it were collected.
+    where: { item: { assessmentId }, isSimulated: false },
     orderBy: { uploadedAt: "desc" },
     take: 200,
     select: {

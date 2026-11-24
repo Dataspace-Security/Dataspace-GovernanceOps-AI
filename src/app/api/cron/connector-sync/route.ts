@@ -16,8 +16,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  // API-14: only genuinely-connected connectors have a live evidence source.
+  // `mock`-status connectors are dev/demo placeholders with no credentials,
+  // so a scheduled sync of them would just record error runs — skip them.
   const connectors = await prisma.connector.findMany({
-    where: { status: { in: ["connected", "mock"] } },
+    where: { status: "connected" },
     select: { orgId: true, provider: true },
   });
 

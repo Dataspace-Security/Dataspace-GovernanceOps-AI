@@ -5,6 +5,12 @@ import type { ItemStatus } from "@prisma/client";
  * OAuth credentials they run in **mock mode**: `mockEvidence` is synthesised
  * into Evidence rows so the automation UX, worker and tests are exercisable
  * with no external secrets. Real OAuth is wired per-provider when creds land.
+ *
+ * API-14 (docs/review/2026-11-22): the synthetic fallback is a
+ * dev/demo-only convenience. It is gated by `chooseEvidenceSource` /
+ * `simulatedEvidenceAllowed` (CONNECTOR_MOCK=1, never in production), the
+ * rows it writes are marked `isSimulated`, and they are excluded from
+ * scoring and regulator-facing exports.
  */
 
 export type ConnectorKind = "evidence" | "ticketing" | "manual";

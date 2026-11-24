@@ -23,6 +23,10 @@ export async function listOrgConnectorEvidence(
     where: {
       source: { not: "manual" },
       item: { assessment: { orgId } },
+      // API-14: the attach-to-control picker offers real evidence only;
+      // synthesised (simulated) connector rows are hidden so they can't be
+      // attached to ISO controls and flow into an ISMS record.
+      isSimulated: false,
     },
     orderBy: { uploadedAt: "desc" },
     take: limit,
@@ -57,6 +61,9 @@ export async function getOrgConnectorEvidence(
       id: evidenceId,
       source: { not: "manual" },
       item: { assessment: { orgId } },
+      // API-14: a simulated row is not attachable evidence — resolving it
+      // would let a synthesised connector row become an ISMS record.
+      isSimulated: false,
     },
     select: {
       id: true,

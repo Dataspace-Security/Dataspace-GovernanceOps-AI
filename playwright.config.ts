@@ -28,6 +28,11 @@ export default defineConfig({
     // Deterministic OTP for the DPR two-phase intake spec. The server only
     // honours this when email sending is disabled (no ZEPTOMAIL_API_KEY), so it
     // can never weaken a real deployment.
-    env: { E2E_FIXED_OTP: "000000" },
+    //
+    // API-14: the connectors' synthetic "mock" evidence is gated behind
+    // CONNECTOR_MOCK (never enabled in production). The e2e golden paths
+    // exercise the integrations demo flow, so the test server opts in here —
+    // these env vars are passed straight to the web-server process.
+    env: { E2E_FIXED_OTP: "000000", CONNECTOR_MOCK: "1" },
   },
 });

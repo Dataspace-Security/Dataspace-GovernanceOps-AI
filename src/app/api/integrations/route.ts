@@ -4,7 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { hasRole } from "@/lib/utils";
 import { getProvider, type EvidenceDraft } from "@/lib/connectors/registry";
-import { runConnectorSync } from "@/lib/connectors/sync";
+import {
+  runConnectorSync,
+  NoEvidenceSourceError,
+} from "@/lib/connectors/sync";
 
 const schema = z.object({
   action: z.enum(["connect", "disconnect", "sync", "import"]),
@@ -67,8 +70,25 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  // sync | import → run a connector sync (mock evidence, or CSV drafts).
+  // sync | import → run a connector sync (manual CSV drafts, or a live API
+  // pull when connected). API-14: when there is no real source (not
+  // connected and the simulated fallback is disabled — always in
+  // production) the run is recorded as an error and nothing is written.
   const drafts = action === "import" && csv ? parseCsv(csv) : undefined;
-  const result = await runConnectorSync(orgId, provider, drafts);
-  return NextResponse.json({ ok: true, ...result });
+  try {
+    const result = await runConnectorSync(orgId, provider, drafts);
+    return NextResponse.json({ ok: true, ...result });
+  } catch (e) {
+    if (e instanceof NoEvidenceSourceError) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: e.message,
+          simulated: false,
+        },
+        { status: 409 },
+      );
+    }
+    throw e;
+  }
 }
