@@ -35,9 +35,25 @@ export function Drawer({
   ariaLabel?: string;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // FE-02: read the latest onClose through a ref so the focus/keydown effect
+  // does NOT re-run on every parent render. 32 of 33 call sites pass an
+  // inline `onClose` (new identity each render); if the effect depended on
+  // `onClose`, every keystroke in a drawer form re-ran the effect — its
+  // cleanup jumped focus to the trigger and it re-fired `panel.focus()`, so
+  // the input lost focus after each character.
+  const onCloseRef = useRef(onClose);
+  // Keep the ref current after every render (writing a ref inside render
+  // trips the react-hooks/refs rule). By the time a keydown fires the ref
+  // holds the latest onClose.
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
 
   useEffect(() => {
     if (!open) return;
+    // Capture the trigger BEFORE we move focus in, so we can restore it on
+    // close. This runs only on the open->close transition (dep [open]), not
+    // on re-renders while open.
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
     // Move focus into the dialog so it is announced and keys are captured.
@@ -52,7 +68,7 @@ export function Drawer({
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== "Tab") return;
@@ -76,10 +92,10 @@ export function Drawer({
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      // Restore focus to the trigger that opened the drawer.
+      // Restore focus to the trigger that opened the drawer (close only).
       previouslyFocused?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
