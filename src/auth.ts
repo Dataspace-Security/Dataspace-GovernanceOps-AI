@@ -52,6 +52,13 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 // ── Email OTP plugin options ────────────────────────────────────
 const emailOTPOpts = {
   expiresIn: 600,
+  // AUTHZ-05: store better-auth's own OTPs (sign-in / verification /
+  // password-reset — they share this `verification` table) as hashes, and
+  // never write the code to the application log. The code reaches the user
+  // only in the email body; the send-fallback console log in `sendEmail`
+  // (dev, no provider) shows the full email — that is the intended local
+  // dev-visibility path and is not present in production.
+  storeOTP: "hashed" as const,
   sendVerificationOTP: async ({
     email,
     otp,
@@ -61,8 +68,6 @@ const emailOTPOpts = {
     otp: string;
     type: string;
   }) => {
-    // Same dev-visibility convention as signup/invite codes.
-    console.log(`[AUTH:OTP] ${email} ${type} code: ${otp}`);
     const { subject, html } =
       type === "forget-password"
         ? passwordResetOtpEmail(otp)

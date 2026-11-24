@@ -55,22 +55,22 @@ describe("POST /api/auth/lookup", () => {
     expect(await res.json()).toEqual({ status: "password", verified: true });
   });
 
-  it("returns 'invited' for admin-created accounts that never set a password", async () => {
+  it("returns 'invited' for admin-created accounts that never set a password, without disclosing who/what (AUTHZ-12)", async () => {
     mockFindUnique.mockResolvedValue({
       name: "Priya",
-      role: "MEMBER",
+      role: "ADMIN",
       emailVerified: true,
       passwordHash: "$2b$12$placeholder",
       org: { name: "Acme" },
       accounts: [],
     });
     const res = await post({ email: "priya@acme.com" });
+    // AUTHZ-12: only the step indicator. The org name / role / user name must
+    // NOT be revealed to anonymous callers — that was target-selection
+    // data for the AUTHZ-02 invite-code brute force.
     expect(await res.json()).toEqual({
       status: "invited",
       verified: true,
-      orgName: "Acme",
-      role: "MEMBER",
-      name: "Priya",
     });
   });
 

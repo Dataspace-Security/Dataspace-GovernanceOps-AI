@@ -25,13 +25,17 @@ const schema = z.object({ email: z.string().trim().email() });
 
 export type LookupStatus = "new" | "password" | "invited" | "oauth";
 
+/**
+ * AUTHZ-12: the response carries only the step indicator, never the
+ * invitee's name / role / organisation. Those were previously returned for
+ * the "invited" state and let an anonymous caller map which addresses are
+ * takeover-ready and which hold ADMIN — the target-selection feed for
+ * AUTHZ-02. Org/role are shown by the UI only after the invite is
+ * verified (the invite token + code), not by the lookup.
+ */
 export interface LookupResponse {
   status: LookupStatus;
   verified?: boolean;
-  /** Only for "invited". */
-  orgName?: string | null;
-  role?: string;
-  name?: string | null;
 }
 
 export async function POST(req: Request) {
@@ -60,11 +64,8 @@ export async function POST(req: Request) {
     const user = await prisma.user.findUnique({
       where: { email },
       select: {
-        name: true,
-        role: true,
         emailVerified: true,
         passwordHash: true,
-        org: { select: { name: true } },
         accounts: { select: { providerId: true, password: true }, take: 10 },
       },
     });
@@ -82,14 +83,12 @@ export async function POST(req: Request) {
     }
 
     // No credential row: either an admin-invited account (placeholder hash,
-    // never signed in) or a pure OAuth account.
+    // never signed in) or a pure OAuth account. AUTHZ-12: respond with only
+    // the step — no org/role/name disclosure to anonymous callers.
     if (user.passwordHash) {
       return NextResponse.json({
         status: "invited",
         verified: user.emailVerified,
-        orgName: user.org?.name ?? null,
-        role: user.role,
-        name: user.name,
       } satisfies LookupResponse);
     }
 

@@ -44,13 +44,12 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
   const [state, dispatch] = useAuthFlow({ step: "checking" });
   const [oauthName, setOauthName] = useState(initial?.name ?? "");
   const [orgNamePrefill, setOrgNamePrefill] = useState("");
-  const [invitedTo, setInvitedTo] = useState<{
-    orgName?: string | null;
-    role?: string;
-  }>();
   // What the OTP step is proving: a fresh signup or an invite acceptance.
   const [pending, setPending] = useState<Pending>(null);
   const inviteDetails = useRef<DetailsValues | null>(null);
+  // AUTHZ-02: the 256-bit invite link token from the invitation email
+  // (?token=). Required by /api/auth/invite/otp and /invite/accept.
+  const inviteToken = useRef<string | null>(null);
   const redirectTimer = useRef<number>(undefined);
 
   const go = useCallback(
@@ -115,6 +114,8 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
     const params = new URLSearchParams(window.location.search);
     const email = initial?.email ?? params.get("email") ?? "";
     const step = params.get("step");
+    const token = params.get("token");
+    if (token) inviteToken.current = token;
     // queueMicrotask keeps the state updates out of the synchronous effect body
     // (React 19 lint rule) while still routing before the first paint settles.
     queueMicrotask(() => {
@@ -165,9 +166,11 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
         toastSuccess(t("newUserToast"));
         return sendLoginOtp(email);
       case "invited":
+        // AUTHZ-12: the lookup no longer tells us who the invitee is or which
+        // org/role — only that an invited account exists. The details step
+        // shows a generic hint; the org/role become visible once the invite
+        // (token + code) is completed and the user reaches the workspace.
         setPending("invited");
-        setInvitedTo({ orgName: res.data.orgName, role: res.data.role });
-        setOauthName(res.data.name ?? "");
         return go("details");
       case "oauth":
         return fail(t("useOAuth"), { email: t("useOAuth") });
@@ -217,7 +220,10 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
   async function startInviteAcceptance(values: DetailsValues) {
     dispatch({ type: "LOADING", loading: true });
     inviteDetails.current = values;
-    const res = await api.sendInviteOtp(state.email);
+    const res = await api.sendInviteOtp(
+      state.email,
+      inviteToken.current ?? undefined,
+    );
     if (!res.ok) return fail(res.error);
     dispatch({ type: "HOLD_PASSWORD", password: values.password });
     toastSuccess(t("otpSentShort"));
@@ -263,6 +269,7 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
       const res = await api.acceptInvite({
         email: state.email,
         otp,
+        token: inviteToken.current ?? undefined,
         name: d.name,
         password: d.password,
         consent: d.consent,
@@ -296,7 +303,7 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
     }
     const res =
       pending === "invited"
-        ? await api.sendInviteOtp(state.email)
+        ? await api.sendInviteOtp(state.email, inviteToken.current ?? undefined)
         : await api.resendOtp(state.email);
     if (!res.ok) {
       toastError(res.error);
@@ -393,7 +400,6 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
           mode="invited"
           email={state.email}
           initialName={oauthName}
-          invitedTo={invitedTo}
           loading={state.loading}
           fieldErrors={state.fieldErrors}
           onSubmit={startInviteAcceptance}

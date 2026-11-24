@@ -121,8 +121,12 @@ export async function POST(req: Request) {
 
   const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   // Land the invitee in the unified /login flow, which detects the invited
-  // account and walks them through password + consent + email code.
-  const signupLink = `${base}/login?email=${encodeURIComponent(email)}`;
+  // account and walks them through password + consent + email code. The
+  // `token` (this 256-bit link secret) is required with the code on the
+  // invite endpoints (AUTHZ-02), so it must travel to the client.
+  const signupLink = `${base}/login?email=${encodeURIComponent(
+    email,
+  )}&token=${token}`;
 
   // Send invitation email
   // sendEmail logs the message to the console when no provider is configured,

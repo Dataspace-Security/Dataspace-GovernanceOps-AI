@@ -93,13 +93,22 @@ export function completeOnboarding(input: OnboardingInput) {
   return post<{ ok: true; orgId: string }>("/api/auth/onboarding", input);
 }
 
-export function sendInviteOtp(email: string) {
-  return post<{ ok: true }>("/api/auth/invite/otp", { email });
+/**
+ * AUTHZ-02: the 256-bit invite link token (from the invitation email) is
+ * required alongside the code. Without a valid, unexpired, email-bound
+ * token the code is never issued / accepted.
+ */
+export function sendInviteOtp(email: string, inviteToken?: string) {
+  return post<{ ok: true }>("/api/auth/invite/otp", {
+    email,
+    token: inviteToken ?? "",
+  });
 }
 
 export interface AcceptInviteInput {
   email: string;
   otp: string;
+  token?: string;
   name: string;
   password: string;
   consent: boolean;

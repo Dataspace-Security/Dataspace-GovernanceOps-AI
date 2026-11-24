@@ -1,18 +1,18 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { sendEmail, verificationEmailOtp } from "@/lib/mail";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
+import { issueOtp } from "@/lib/otp";
 
 const schema = z.object({ email: z.string().email() });
-const TOKEN_TTL_MS = 1000 * 60 * 60 * 24;
 
-function generateOtp(): string {
-  const buf = new Uint32Array(1);
-  crypto.getRandomValues(buf);
-  return String(buf[0]! % 1_000_000).padStart(6, "0");
-}
-
+/**
+ * Re-send a mailbox-ownership code for a real, still-unverified account.
+ *
+ * AUTHZ-02 / AUTHZ-05: the code is now issued through the shared helper, so it
+ * is stored hashed, valid for 10 minutes, capped at 5 attempts, and is never
+ * written to the application log (it reaches the user only in the email body).
+ */
 export async function POST(req: Request) {
   const limit = rateLimit(`resend:${clientIp(req)}`, 3, 60_000);
   if (!limit.ok) {
@@ -28,26 +28,20 @@ export async function POST(req: Request) {
   }
   const email = parsed.data.email.toLowerCase();
 
+  // A per-address cap too: the per-IP limit is bypassable by rotating exit
+  // addresses (and by client-influenced X-Forwarded-For, REL-02).
+  const emailLimit = rateLimit(`resend-email:${email}`, 5, 60_000);
+  if (!emailLimit.ok) {
+    return NextResponse.json(
+      { error: "Too many requests. Please wait a minute." },
+      { status: 429 },
+    );
+  }
+
   const user = await prisma.user.findUnique({ where: { email } });
   // Only (re)send for a real, still-unverified account.
   if (user && !user.emailVerified) {
-    const otp = generateOtp();
-    console.log(`[AUTH:OTP] ${email} verification code: ${otp}`);
-
-    await prisma.$transaction(async (tx) => {
-      await tx.verificationToken.deleteMany({ where: { identifier: email } });
-      await tx.verificationToken.create({
-        data: {
-          identifier: email,
-          token: otp,
-          userId: user.id,
-          expires: new Date(Date.now() + TOKEN_TTL_MS),
-        },
-      });
-    });
-    const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-    const { subject, html } = verificationEmailOtp(otp, base);
-    await sendEmail({ to: email, subject, html }).catch(() => null);
+    await issueOtp(email, user.id);
   }
 
   return NextResponse.json({ ok: true });

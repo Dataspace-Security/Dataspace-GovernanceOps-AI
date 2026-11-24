@@ -238,6 +238,9 @@ model VerificationToken {
   expires    DateTime
   userId     String?
   user       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Brute-force counter for short-lived codes (AUTHZ-02): the code is
+  // invalidated once this reaches OTP_MAX_ATTEMPTS.
+  attempts   Int      @default(0)
   // Better Auth also stores its own OTPs here (verification.modelName in
   // src/auth.ts) and expects createdAt / updatedAt.
   createdAt  DateTime @default(now())
