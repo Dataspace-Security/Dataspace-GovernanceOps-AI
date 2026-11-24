@@ -85,6 +85,11 @@ function runQualityChecks(includeSecurityAudit) {
   const tcResult = runCommand("npm run typecheck", "TypeScript type check");
   stepTimes.TypeCheck = tcResult.time;
 
+  // Fail fast if a route handler has leaked outside the sanctioned API trees
+  // (src/app/api, src/app/embed/api). AUTHZ-01 regression guard.
+  const routesResult = runCommand("npm run check:routes", "Route location check");
+  stepTimes["RouteLocations"] = routesResult.time;
+
   const testResult = runCommand("npm run test", "Unit tests");
   stepTimes.Test = testResult.time;
 
