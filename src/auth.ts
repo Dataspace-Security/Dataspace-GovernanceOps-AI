@@ -95,12 +95,16 @@ export const auth = betterAuth({
   account: {
     accountLinking: {
       enabled: true,
-      // Google asserts the email is verified, so a Google login may attach to
-      // an existing local user with the same email even when that user never
-      // completed our own email verification (legacy/seeded accounts). Better
-      // Auth marks the user verified on link. Emails must still match.
+      // AUTHZ-03 (docs/review/2026-11-22): an unverified local account may NOT
+      // be implicitly linked to a trusted OAuth provider. With the better-auth
+      // default (requireLocalEmailVerified: true, the explicit `false` below
+      // used to override it), a Google sign-in to `victim@corp.com` refuses to
+      // attach to an unverified attacker-created local account instead of
+      // handing the attacker the victim's Google-linked session. Verified
+      // users are unaffected: Better Auth marks the user verified on a
+      // completed link, and legacy/seed accounts are created verified.
+      // Emails must still match exactly.
       trustedProviders: ["google"],
-      requireLocalEmailVerified: false,
       allowDifferentEmails: false,
     },
   },
@@ -147,7 +151,14 @@ export const auth = betterAuth({
   ],
   emailAndPassword: {
     enabled: true,
-    requireEmailVerification: false,
+    // AUTHZ-03 (docs/review/2026-11-22): a fresh email/password sign-up no
+    // longer mints an immediately-usable session. better-auth marks the
+    // session as needing email verification; the sign-in flow (and the
+    // invite/OTP paths, which mark `emailVerified` on completion) still
+    // work, and unverified sessions cannot drive the app. This closes the
+    // "register victim@corp.com, then steal it when the victim signs in
+    // with Google" pre-account takeover.
+    requireEmailVerification: true,
     password: {
       hash: async (password) => bcrypt.hash(password, 12),
       // New accounts use bcrypt; accounts created before that keep Better Auth's
