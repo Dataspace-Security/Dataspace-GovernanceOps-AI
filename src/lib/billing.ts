@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { PlanKey } from "@prisma/client";
 import { grantIsActive } from "@/lib/billing-status";
+import { trialFinalizationOutcome } from "@/lib/billing-trial-finalize";
 import { normalizeCustomerPhone } from "@/lib/payments/customer-phone";
 
 /**
@@ -222,7 +223,10 @@ export async function activateSubscription(
 }
 
 /** Length of one billing period from `from`. */
-export function addBillingPeriod(from: Date, cycle: "monthly" | "annual"): Date {
+export function addBillingPeriod(
+  from: Date,
+  cycle: "monthly" | "annual",
+): Date {
   const end = new Date(from);
   if (cycle === "annual") end.setFullYear(end.getFullYear() + 1);
   else end.setMonth(end.getMonth() + 1);
@@ -278,28 +282,29 @@ export async function renewSubscriptionPeriod(
 }
 
 /**
- * When a trial ends: if a paid plan was purchased during the trial, start it
- * now; otherwise fall back to Free.
+ * When a trial ends: activate the pending plan only when a real Autopay
+ * mandate for that plan exists (a paid plan purchased during the trial).
+ * A `pendingPlanKey` that has no matching mandate — for example a downgrade
+ * scheduled during the trial, or any legacy poisoned row — must NOT activate
+ * a paid plan; the org falls to Free. (API-01, docs/review/2026-11-22.)
  */
 export async function finalizeExpiredTrial(orgId: string) {
   const sub = await prisma.subscription.findUnique({ where: { orgId } });
   if (!sub) return null;
 
-  const pending = sub.pendingPlanKey;
-  if (
-    pending &&
-    pending !== "free" &&
-    (pending === "starter" ||
-      pending === "professional" ||
-      pending === "enterprise")
-  ) {
+  const outcome = trialFinalizationOutcome({
+    pendingPlanKey: sub.pendingPlanKey,
+    cashfreeSubscriptionId: sub.cashfreeSubscriptionId,
+  });
+
+  if (outcome.activate) {
     const cycle =
       sub.billingCycle === "annual" || sub.billingCycle === "monthly"
         ? sub.billingCycle
         : "monthly";
     return activateSubscription(
       orgId,
-      pending,
+      outcome.planKey,
       cycle,
       sub.provider ?? "cashfree",
       {

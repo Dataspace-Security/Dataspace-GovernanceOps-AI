@@ -82,8 +82,10 @@ export async function PATCH(
   }
 
   // Pass compExpiresAt explicitly (incl. null) so re-granting without an expiry
-  // clears any prior one.
-  await activateSubscription(orgId, plan.key, billingCycle, undefined, {
+  // clears any prior one. A manual comp grant is marked provider="manual" (no
+  // Autopay mandate) so that period-end enforcement can tell it apart from a
+  // paid mandate-based subscription (API-01 / DB-04 follow-up).
+  await activateSubscription(orgId, plan.key, billingCycle, "manual", {
     compExpiresAt: expiresAt,
     startImmediately: true,
   });

@@ -2,6 +2,7 @@ import { requireRoleOrNull } from "@/lib/session";
 import type { SubscriptionStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { finalizeExpiredTrial, getOrgPlan } from "@/lib/billing";
+import { trialFinalizationOutcome } from "@/lib/billing-trial-finalize";
 import { getTrialInfo } from "@/lib/trial";
 import { buildInvoiceNumber } from "@/lib/invoices";
 import { writeAudit } from "@/lib/audit";
@@ -95,6 +96,7 @@ export default async function BillingPage() {
           status: true,
           trialEndsAt: true,
           pendingPlanKey: true,
+          cashfreeSubscriptionId: true,
         },
       });
       if (
@@ -103,9 +105,16 @@ export default async function BillingPage() {
         staleTrial.trialEndsAt.getTime() <= new Date().getTime()
       ) {
         await finalizeExpiredTrial(orgId);
+        // Classify by the actual outcome: a pending paid plan activates only
+        // with a matching Autopay mandate; otherwise the trial simply expires
+        // to Free (API-01).
+        const staleOutcome = trialFinalizationOutcome({
+          pendingPlanKey: staleTrial.pendingPlanKey,
+          cashfreeSubscriptionId: staleTrial.cashfreeSubscriptionId,
+        });
         await writeAudit(
           user.id,
-          staleTrial.pendingPlanKey
+          staleOutcome.activate
             ? "billing.trial_ended_plan_activated"
             : "billing.trial_expired",
           orgId,
@@ -129,7 +138,9 @@ export default async function BillingPage() {
           status: true,
           billingCycle: true,
           currentPeriodEnd: true,
-          plan: { select: { name: true, priceMonthly: true, priceAnnual: true } },
+          plan: {
+            select: { name: true, priceMonthly: true, priceAnnual: true },
+          },
         },
       });
       const pendingPlanKey = rawSub?.pendingPlanKey ?? null;
@@ -151,9 +162,13 @@ export default async function BillingPage() {
           : null;
       // Next Autopay debit = current period end at the plan's cycle price,
       // only while the mandate is live.
-      const renewalCycle = rawSub?.billingCycle === "annual" ? "annual" : "monthly";
+      const renewalCycle =
+        rawSub?.billingCycle === "annual" ? "annual" : "monthly";
       const nextRenewal =
-        plan.key !== "free" && plan.status === "active" && rawSub?.cashfreeSubscriptionId && plan.currentPeriodEnd
+        plan.key !== "free" &&
+        plan.status === "active" &&
+        rawSub?.cashfreeSubscriptionId &&
+        plan.currentPeriodEnd
           ? {
               at: plan.currentPeriodEnd.toISOString().slice(0, 10),
               amountPaise:

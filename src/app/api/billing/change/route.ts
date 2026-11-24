@@ -51,6 +51,24 @@ export async function POST(req: Request) {
     !!current.trialEndsAt &&
     current.trialEndsAt.getTime() > now.getTime();
 
+  // API-01: during a trial the org has no paid plan and no Autopay mandate.
+  // Scheduling a "downgrade" would write pendingPlanKey with no mandate, and
+  // at trial end the org would be granted a paid plan for free, forever.
+  // Downgrades are only meaningful once a paid period is running; reject
+  // them while the trial is active.
+  if (
+    isTrialing &&
+    classifyPlanChange(current.planKey, parsed.data.planKey) === "downgrade"
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Downgrades take effect at your next billing period. You are in a free trial, so there is no paid plan to schedule a downgrade from. Purchase a plan or let the trial end first.",
+      },
+      { status: 422 },
+    );
+  }
+
   const currentPlanKey = current.planKey;
   const blocked = planChangeBlockedReason(
     currentPlanKey,
@@ -100,15 +118,24 @@ export async function POST(req: Request) {
   // current mandate at period end; the lower plan needs its own mandate,
   // which the billing page offers once the current period closes.
   let mandateCancelled = false;
-  if (!isTrialing && current.provider === "cashfree" && current.cashfreeSubscriptionId) {
+  if (
+    !isTrialing &&
+    current.provider === "cashfree" &&
+    current.cashfreeSubscriptionId
+  ) {
     try {
-      await manageCashfreeSubscription(current.cashfreeSubscriptionId, "CANCEL");
+      await manageCashfreeSubscription(
+        current.cashfreeSubscriptionId,
+        "CANCEL",
+      );
       mandateCancelled = true;
     } catch (error) {
       return NextResponse.json(
         {
           error:
-            error instanceof Error ? error.message : "Could not update the Autopay mandate",
+            error instanceof Error
+              ? error.message
+              : "Could not update the Autopay mandate",
         },
         { status: 502 },
       );
@@ -177,9 +204,16 @@ export async function DELETE(req: Request) {
 
   // Scheduling the downgrade stopped Autopay; keeping the plan turns it back on.
   let mandateReactivated = false;
-  if (current.status === "canceled" && current.provider === "cashfree" && current.cashfreeSubscriptionId) {
+  if (
+    current.status === "canceled" &&
+    current.provider === "cashfree" &&
+    current.cashfreeSubscriptionId
+  ) {
     try {
-      await manageCashfreeSubscription(current.cashfreeSubscriptionId, "ACTIVATE");
+      await manageCashfreeSubscription(
+        current.cashfreeSubscriptionId,
+        "ACTIVATE",
+      );
       mandateReactivated = true;
     } catch (error) {
       return NextResponse.json(

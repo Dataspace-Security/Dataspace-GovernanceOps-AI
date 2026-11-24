@@ -4,6 +4,7 @@ import { writeAudit } from "@/lib/audit";
 import { sendEmail, trialEndingSoonEmail, trialEndedEmail } from "@/lib/mail";
 import { TRIAL_DURATION_DAYS } from "@/lib/billing-constants";
 import { finalizeExpiredTrial } from "@/lib/billing";
+import { trialFinalizationOutcome } from "@/lib/billing-trial-finalize";
 
 /**
  * POST /api/cron/expire-trials
@@ -104,6 +105,7 @@ export async function POST(req: Request) {
       orgId: true,
       planKey: true,
       pendingPlanKey: true,
+      cashfreeSubscriptionId: true,
       trialEndsAt: true,
       org: { select: { name: true, billingEmail: true } },
     },
@@ -112,14 +114,20 @@ export async function POST(req: Request) {
   let activatedFromPurchase = 0;
 
   for (const sub of expired) {
-    const hadPendingPaid =
-      !!sub.pendingPlanKey && sub.pendingPlanKey !== "free";
+    // A pending paid plan activates only if a matching Autopay mandate exists;
+    // anything else (e.g. a downgrade scheduled during the trial) falls to
+    // Free (API-01). Classify by the actual outcome, not just the pending key.
+    const outcome = trialFinalizationOutcome({
+      pendingPlanKey: sub.pendingPlanKey,
+      cashfreeSubscriptionId: sub.cashfreeSubscriptionId,
+    });
+    const activatesPaidPlan = outcome.activate;
 
     await finalizeExpiredTrial(sub.orgId);
 
     await writeAudit(
       null,
-      hadPendingPaid
+      activatesPaidPlan
         ? "billing.trial_ended_plan_activated"
         : "billing.trial_expired",
       sub.orgId,
@@ -131,7 +139,7 @@ export async function POST(req: Request) {
       },
     );
 
-    if (hadPendingPaid) {
+    if (activatesPaidPlan) {
       activatedFromPurchase++;
     } else {
       expiredCount++;
@@ -180,4 +188,3 @@ async function resolveOrgEmails(
   }
   return [...set];
 }
-
