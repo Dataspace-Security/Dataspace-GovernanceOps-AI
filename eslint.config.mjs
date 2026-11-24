@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Nested git worktrees (local-only, gitignored): each holds a full copy of
+    // this repo plus its own node_modules, so linting from the primary tree
+    // would descend into them. Not present in CI checkouts.
+    ".claude/**",
   ]),
   // Core-web-vitals turns on `react/no-unescaped-entities` as an error,
   // but the codebase has apostrophes in JSX text throughout. Downgrade to
