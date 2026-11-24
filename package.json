@@ -33,6 +33,7 @@
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:prod": "tsx prisma/seed-prod.ts",
     "db:dev:migrate": "node scripts/migrate-and-grant.dev.mjs",
     "db:deploy": "prisma migrate deploy"
   },

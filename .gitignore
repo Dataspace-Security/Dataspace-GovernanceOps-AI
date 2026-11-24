@@ -55,3 +55,6 @@ next-env.d.ts
 .ccm/
 home-artboard-ent.*
 marketing/reels/
+
+# per-run generated demo password (SEC-01) — never commit
+prisma/.secrets/

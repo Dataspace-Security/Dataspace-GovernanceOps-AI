@@ -203,7 +203,7 @@ tenant-scoped + audited (if mutating) + responsive + passes CI + demoable.
 > **Notes for next sprints:**
 > - **`Role` enum gained `CONSULTANT`** (ranked between LEARNER and ADMIN). roleRank updated. Pure RBAC in `src/lib/consultant-rbac.ts` (no auth imports → unit-testable); DB helpers in `src/lib/consultant.ts`.
 > - Consultants act on **client orgs via `ClientEngagement`** (not their own org); every consultant route runs `canAccessClient` (Super Admin bypasses). This is the tenant-isolation boundary.
-> - Demo: **`consultant@dataspace.test` / Password123!`** (role CONSULTANT) with 3 client engagements (Orbit/Zenith/Pinnacle).
+> - Demo: **`consultant@dataspace.test`** (role CONSULTANT) with 3 client engagements (Orbit/Zenith/Pinnacle). Seed password is generated per run — see `prisma/.secrets/demo-password.txt` (SEC-01).
 > - "Assign training" reuses `POST /api/assignments`; client orgs need members for it to target — bulk-seat provisioning of client users is a later enhancement.
 > - White-label report reuses `buildReportModel(assessmentId, clientOrgId)` (works because the assessment's `orgId` *is* the client org, gated by the engagement check).
 

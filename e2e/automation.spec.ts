@@ -1,11 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
+import { demoPassword } from "./demo-auth";
 
 // Seeded admin on an Enterprise-tier org (governance + monitoring unlocked).
-const ADMIN = { email: "admin@acme.test", password: "Password123!" };
+// The password is generated per seed run (SEC-01) — see e2e/demo-auth.ts.
+const ADMIN = { email: "admin@acme.test", password: demoPassword() };
 // Seeded consultant with 3 client engagements (see prisma/seed.ts).
 const CONSULTANT = {
   email: "consultant@dataspace.test",
-  password: "Password123!",
+  password: demoPassword(),
 };
 
 async function login(page: Page, email: string, password: string) {

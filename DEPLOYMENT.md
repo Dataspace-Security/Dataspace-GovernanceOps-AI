@@ -36,19 +36,18 @@ success; the webhook is an idempotent backup.
 ## 4. Database
 
 ```bash
-npm run db:push      # create tables from prisma/schema.prisma
-npm run db:seed      # load the course, glossary and demo users
+npm run db:migrate    # apply Prisma migrations
+npm run db:seed:prod  # load the control library (no demo users)
 ```
 
-`db:seed` is idempotent (it replaces the flagship course each run).
+`db:seed:prod` runs `prisma/seed-prod.ts`, which seeds the control library
+(DPDP, SEBI, ISO) and nothing else. It is idempotent.
 
-### Demo logins (password: `Password123!`)
-
-| Role        | Email                  |
-| ----------- | ---------------------- |
-| Super Admin | `superadmin@dpdp.test` |
-| Learner     | `learner@dpdp.test`    |
-| Org Admin   | `admin@acme.test`      |
+> **Do not run `npm run db:seed` (the full seed with demo users) against a
+> production database.** `prisma/seed.ts` refuses to run against any
+> non-local `DATABASE_URL` or a production `NODE_ENV` unless
+> `ALLOW_NON_LOCAL_SEED=true` is set (SEC-01, `docs/review/2026-11-22`).
+> Demo accounts are for local development only.
 
 ## 5. Deploy with GitHub Actions + Coolify
 
@@ -56,8 +55,10 @@ npm run db:seed      # load the course, glossary and demo users
 2. Push to `prod` to deploy to production.
 3. Add all env vars from `.env.example` to the Coolify environments.
 4. Keep the GitHub Actions secrets `COOLIFY_WEBHOOK_URL` and `COOLIFY_TOKEN` configured in the appropriate GitHub environment.
-5. Run `npm run db:push` and `npm run db:seed` once against the production DB
-   (locally with the prod `DATABASE_URL`, or via a one-off job).
+5. Run `npm run db:migrate` and `npm run db:seed:prod` once against the
+   production DB (locally with the prod `DATABASE_URL`, or via a one-off job).
+   Never run the full demo-user seed (`db:seed`) against production — it is
+   guarded to refuse non-local targets (SEC-01).
 6. Configure the Coolify deploy webhook URL in `COOLIFY_WEBHOOK_URL` and an API token with deploy permission in `COOLIFY_TOKEN`.
 7. Set `STAGING_DEPLOY_APP_URL` for the `staging` environment and
    `PROD_DEPLOY_APP_URL` for the `production` environment so CI can poll

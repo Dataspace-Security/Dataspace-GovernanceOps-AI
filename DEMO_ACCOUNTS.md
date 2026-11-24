@@ -1,8 +1,15 @@
 # Demo Accounts — GovernanceOps AI
 
-Production URL: https://governanceops.dataspacesecurity.com
+These `*.test` addresses are **development/seed accounts only** — created by
+`prisma/seed.ts` against a local development database. They are not
+provisioned in production (see DEPLOYMENT.md).
 
-All accounts use the same password: **`Password123!`**
+The shared demo password is generated on each seed run and written to the
+gitignored file `prisma/.secrets/demo-password.txt` (or the `DEMO_PASSWORD` env
+var, if set). It is intentionally not committed to the repository.
+
+> Production: to create real platform accounts, sign up through the app or ask
+> the platform owner. Do not use the seed accounts against a live database.
 
 ---
 

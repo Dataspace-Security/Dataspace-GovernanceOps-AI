@@ -1,5 +1,9 @@
+import fs from "node:fs";
+import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import dotenv from "dotenv";
+import { assertSeedTargetAllowed, demoPasswordFrom } from "./seed-guard";
 import {
   seedGovernanceOps,
   seedSebiCscrfStandalone,
@@ -7,6 +11,37 @@ import {
   seedRegUpdates,
   seedBenchmarks,
 } from "./seed-governanceops";
+
+// Make DATABASE_URL available when the seed runs directly (`npm run db:seed`)
+// instead of through a script that exports it. Never overrides real env vars.
+dotenv.config();
+dotenv.config({ path: ".env.local" });
+
+// The dev bootstrap (scripts/migrate-and-grant.dev.mjs) can pass the target
+// database explicitly as --database-url=...
+const argvDbUrl = process.argv
+  .find((a) => a.startsWith("--database-url="))
+  ?.slice("--database-url=".length);
+
+// SEC-01 (docs/review/2026-11-22): this seed creates demo users — including a
+// SUPER_ADMIN — with a known password. Refuse to run it against any remote
+// database or a production environment unless the operator explicitly opts in
+// with ALLOW_NON_LOCAL_SEED=true.
+assertSeedTargetAllowed(argvDbUrl ?? process.env.DATABASE_URL);
+
+// The demo password is generated per run (or read from DEMO_PASSWORD), never a
+// hard-coded literal. It is written to a gitignored file so local tooling and
+// the e2e specs can log in without a shared committed secret.
+const DEMO_PASSWORD_FILE = path.resolve(
+  __dirname,
+  ".secrets",
+  "demo-password.txt",
+);
+
+function writeDemoPasswordFile(password: string) {
+  fs.mkdirSync(path.dirname(DEMO_PASSWORD_FILE), { recursive: true });
+  fs.writeFileSync(DEMO_PASSWORD_FILE, password + "\n", { mode: 0o600 });
+}
 
 const prisma = new PrismaClient();
 
@@ -60,8 +95,8 @@ async function seedConsentPurposes() {
   }
 }
 
-async function seedUsers() {
-  const password = await bcrypt.hash("Password123!", 12);
+async function seedUsers(demoPassword: string) {
+  const password = await bcrypt.hash(demoPassword, 12);
 
   // Platform owner — Super Admin
   await prisma.user.upsert({
@@ -119,8 +154,8 @@ async function seedUsers() {
 }
 
 // Consultant + a few client orgs with engagements (managed-compliance demo).
-async function seedConsultant() {
-  const password = await bcrypt.hash("Password123!", 12);
+async function seedConsultant(demoPassword: string) {
+  const password = await bcrypt.hash(demoPassword, 12);
   const consultant = await prisma.user.upsert({
     where: { email: "consultant@dataspace.test" },
     update: {
@@ -206,8 +241,8 @@ async function seedIsoEntitlements(orgIds: string[]) {
 // roleRank, the consultant portal via isConsultant/canAccessClient), and the
 // org's Consultant subscription is a superset plan, so every plan feature is
 // unlocked too. One login that can see and do everything.
-async function seedDemoAllAccess(clientOrgIds: string[]) {
-  const password = await bcrypt.hash("Password123!", 12);
+async function seedDemoAllAccess(clientOrgIds: string[], demoPassword: string) {
+  const password = await bcrypt.hash(demoPassword, 12);
 
   const org = await prisma.organization.upsert({
     where: { id: "seed-org-demo" },
@@ -281,6 +316,9 @@ async function seedDemoAllAccess(clientOrgIds: string[]) {
 }
 
 async function main() {
+  const { password: demoPassword, generated } = demoPasswordFrom();
+  writeDemoPasswordFile(demoPassword);
+
   console.info("Seeding consent purposes…");
   await seedConsentPurposes();
   // Plans must exist before any Subscription can reference them.
@@ -290,7 +328,7 @@ async function main() {
     `GovernanceOps seeded: ${grc.controls} controls · ${grc.questions} questions · ${grc.mappings} DPDP mappings · ${grc.dependencies} dependencies · ${grc.plans} plans · ${grc.catalogs} catalogs.`,
   );
   console.info("Seeding demo users & subscriptions…");
-  await seedUsers();
+  await seedUsers(demoPassword);
   // SEBI CSCRF is a standalone framework with its own native SEBI-* controls —
   // it is NOT crosswalked onto the DPDP control library (the two are independent
   // products). Seed only the standalone control set.
@@ -310,13 +348,12 @@ async function main() {
   console.info(`Regulatory Watch updates seeded: ${reg.updates}.`);
   const benchmarks = await seedBenchmarks(prisma, "2026-Q2");
   console.info(`Benchmark snapshots: ${benchmarks}.`);
-  const clientCount = await seedConsultant();
+  const clientCount = await seedConsultant(demoPassword);
   console.info(`Consultant + ${clientCount} client engagements seeded.`);
-  await seedDemoAllAccess([
-    "seed-client-orbit",
-    "seed-client-zenith",
-    "seed-client-pinnacle",
-  ]);
+  await seedDemoAllAccess(
+    ["seed-client-orbit", "seed-client-zenith", "seed-client-pinnacle"],
+    demoPassword,
+  );
   console.info("Full-access demo user seeded: demo@dataspace.test");
 
   // SEBI CSCRF is a standalone product, no longer bundled with any DPDP plan.
@@ -331,8 +368,12 @@ async function main() {
   console.info(
     "ISO 27001:2022 entitlements seeded for: seed-org-acme, seed-org-demo",
   );
+  // Do not print the demo password to logs (SEC-01): it is in the gitignored
+  // file written above.
   console.info(
-    "Done. Demo logins (password: Password123!): demo@dataspace.test (all access), superadmin@dpdp.test, admin@acme.test",
+    `Done. Demo logins (password ${
+      generated ? "generated and written to" : "written to"
+    } ${path.relative(process.cwd(), DEMO_PASSWORD_FILE)}): demo@dataspace.test (all access), superadmin@dpdp.test, admin@acme.test, consultant@dataspace.test`,
   );
 }
 

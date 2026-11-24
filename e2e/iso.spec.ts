@@ -1,8 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
+import { demoPassword } from "./demo-auth";
 
 // Seeded demo admin (see prisma/seed.ts). Acme is an Enterprise org entitled to
 // iso_27001 and seeded with ISO data, so the whole ISO workspace renders.
-const ADMIN = { email: "admin@acme.test", password: "Password123!" };
+// The password is generated per seed run (SEC-01) — see e2e/demo-auth.ts.
+const ADMIN = { email: "admin@acme.test", password: demoPassword() };
 
 async function login(page: Page, email: string, password: string) {
   await page.goto("/en/login");

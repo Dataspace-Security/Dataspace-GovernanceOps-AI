@@ -4,7 +4,19 @@
 // The SEBI shot uses the Dataspace Demo org (healthy CSCRF posture seeded by
 // scripts/seed-demo-sebi-healthy.ts); the rest use Acme.
 import { chromium } from "playwright";
-import { mkdirSync } from "fs";
+import { existsSync, mkdirSync, readFileSync } from "fs";
+
+// Demo password is generated per seed run (SEC-01) — read it from the
+// gitignored file prisma/.secrets/demo-password.txt or the DEMO_PASSWORD env.
+function demoPassword() {
+  const explicit = process.env.DEMO_PASSWORD?.trim();
+  if (explicit) return explicit;
+  const file = new URL("../prisma/.secrets/demo-password.txt", import.meta.url);
+  if (existsSync(file)) return readFileSync(file, "utf8").trim();
+  throw new Error(
+    "demo password not found — run `npm run db:seed` first or set DEMO_PASSWORD",
+  );
+}
 
 const BASE = "http://localhost:3000";
 const OUT = "public/marketing";
@@ -42,7 +54,7 @@ for (const session of SESSIONS) {
 
   await page.goto(`${BASE}/en/login`, { waitUntil: "networkidle" });
   await page.fill('input[type="email"]', session.email);
-  await page.fill('input[type="password"]', "Password123!");
+  await page.fill('input[type="password"]', demoPassword());
   await page.getByRole("button", { name: /^log in$/i }).click();
   await page.waitForURL((u) => !u.pathname.includes("login"), {
     timeout: 15000,
