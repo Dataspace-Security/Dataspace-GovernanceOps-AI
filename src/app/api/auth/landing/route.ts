@@ -26,7 +26,9 @@ export async function GET() {
       landing,
       user: { email: user.email, name: user.name ?? null, role: user.role },
     };
-    return NextResponse.json(body, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(body, {
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch (err) {
     console.error("[AUTH:LANDING] failed", err);
     return NextResponse.json(

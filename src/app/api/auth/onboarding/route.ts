@@ -73,7 +73,10 @@ export async function POST(req: Request) {
     });
     const existingOrgId = user.orgId ?? currentUser?.orgId;
     if (existingOrgId) {
-      if (currentUser?.role !== "ADMIN" && currentUser?.role !== "SUPER_ADMIN") {
+      if (
+        currentUser?.role !== "ADMIN" &&
+        currentUser?.role !== "SUPER_ADMIN"
+      ) {
         return NextResponse.json(
           { error: "Only an admin can complete onboarding" },
           { status: 403 },
@@ -92,7 +95,11 @@ export async function POST(req: Request) {
           },
         }),
       ]);
-      return NextResponse.json({ ok: true, orgId: existingOrgId, updated: true });
+      return NextResponse.json({
+        ok: true,
+        orgId: existingOrgId,
+        updated: true,
+      });
     }
 
     // Create org + Free subscription + link user in one transaction.

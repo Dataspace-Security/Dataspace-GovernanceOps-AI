@@ -70,7 +70,11 @@ export function grantIsActive(
   }
   // A paid Autopay plan only stays active while renewals keep landing.
   // Manual / comp grants (no mandate) are governed by compExpiresAt instead.
-  if (sub.status === "active" && sub.cashfreeSubscriptionId && sub.currentPeriodEnd) {
+  if (
+    sub.status === "active" &&
+    sub.cashfreeSubscriptionId &&
+    sub.currentPeriodEnd
+  ) {
     const end = new Date(sub.currentPeriodEnd).getTime();
     const graceEnd = end + RENEWAL_GRACE_DAYS * 24 * 60 * 60 * 1000;
     if (Number.isFinite(end) && graceEnd <= now.getTime()) return false;

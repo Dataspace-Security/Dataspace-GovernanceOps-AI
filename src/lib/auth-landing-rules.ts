@@ -15,12 +15,7 @@ import { homePathForRole, isOrgScopedRole, roleRank } from "@/lib/utils";
  * inputs from the session + DB.
  */
 export type LandingArea =
-  | "platform"
-  | "group"
-  | "org"
-  | "store"
-  | "consultant"
-  | "auditor";
+  "platform" | "group" | "org" | "store" | "consultant" | "auditor";
 
 export type Landing =
   /** Email not proven yet — stay in the auth flow at the OTP step. */
@@ -48,8 +43,15 @@ export interface LandingInput {
 }
 
 export function decideLanding(input: LandingInput): Landing {
-  const { role, orgId, storeLocationId, emailVerified, groupCap, orgName, orgBillingPhone } =
-    input;
+  const {
+    role,
+    orgId,
+    storeLocationId,
+    emailVerified,
+    groupCap,
+    orgName,
+    orgBillingPhone,
+  } = input;
 
   if (!emailVerified) return { kind: "verify" };
 

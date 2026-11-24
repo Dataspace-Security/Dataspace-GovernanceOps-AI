@@ -14,8 +14,10 @@ export type ApiResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; status: number; fieldErrors?: FieldErrors };
 
-const NETWORK_ERROR = "Can't reach the server. Check your connection and try again.";
-const RATE_LIMIT_ERROR = "Too many attempts. Please wait a moment and try again.";
+const NETWORK_ERROR =
+  "Can't reach the server. Check your connection and try again.";
+const RATE_LIMIT_ERROR =
+  "Too many attempts. Please wait a moment and try again.";
 const GENERIC_ERROR = "Something went wrong. Please try again.";
 
 interface ErrorBody {
@@ -41,7 +43,11 @@ async function request<T>(
     res = await fetch(path, {
       credentials: "include",
       ...init,
-      headers: { "Content-Type": "application/json", ...csrfHeaders(), ...init.headers },
+      headers: {
+        "Content-Type": "application/json",
+        ...csrfHeaders(),
+        ...init.headers,
+      },
     });
   } catch {
     return { ok: false, error: NETWORK_ERROR, status: 0 };

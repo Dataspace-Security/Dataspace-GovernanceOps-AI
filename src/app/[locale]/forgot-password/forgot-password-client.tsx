@@ -21,7 +21,11 @@ const OTP_LENGTH = 6;
 const MIN_PASSWORD = 8;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function ForgotPasswordClient({ initialEmail = "" }: { initialEmail?: string }) {
+export function ForgotPasswordClient({
+  initialEmail = "",
+}: {
+  initialEmail?: string;
+}) {
   const t = useTranslations("Auth");
   const [step, setStep] = useState<Step>("request");
   const [email, setEmail] = useState(initialEmail);
@@ -38,7 +42,9 @@ export function ForgotPasswordClient({ initialEmail = "" }: { initialEmail?: str
     });
     if (error) {
       const message =
-        error.status === 429 ? t("tooManyAttempts") : (error.message ?? t("errorGeneric"));
+        error.status === 429
+          ? t("tooManyAttempts")
+          : (error.message ?? t("errorGeneric"));
       toastError(message);
       return false;
     }
@@ -80,7 +86,11 @@ export function ForgotPasswordClient({ initialEmail = "" }: { initialEmail?: str
     if (Object.keys(next).length > 0) return;
 
     setLoading(true);
-    const { error } = await authClient.emailOtp.resetPassword({ email, otp, password });
+    const { error } = await authClient.emailOtp.resetPassword({
+      email,
+      otp,
+      password,
+    });
     setLoading(false);
     if (error) {
       const message = error.message ?? t("couldNotVerify");
@@ -115,8 +125,12 @@ export function ForgotPasswordClient({ initialEmail = "" }: { initialEmail?: str
         <p className="text-primary mb-1.5 text-xs font-bold tracking-wider uppercase">
           {t("eyebrow")}
         </p>
-        <h1 className="text-3xl font-extrabold tracking-tight">{titles[step]}</h1>
-        <p className="text-muted-foreground mt-1.5 text-sm">{subtitles[step]}</p>
+        <h1 className="text-3xl font-extrabold tracking-tight">
+          {titles[step]}
+        </h1>
+        <p className="text-muted-foreground mt-1.5 text-sm">
+          {subtitles[step]}
+        </p>
       </div>
 
       {step === "request" && (
@@ -143,7 +157,11 @@ export function ForgotPasswordClient({ initialEmail = "" }: { initialEmail?: str
 
       {step === "reset" && (
         <form onSubmit={handleReset} className="space-y-4" noValidate>
-          <EmailChip email={email} disabled={loading} onChange={() => setStep("request")} />
+          <EmailChip
+            email={email}
+            disabled={loading}
+            onChange={() => setStep("request")}
+          />
           <Field
             id="otp"
             label={t("resetCodeLabel")}
@@ -152,7 +170,9 @@ export function ForgotPasswordClient({ initialEmail = "" }: { initialEmail?: str
             maxLength={OTP_LENGTH}
             placeholder="000000"
             value={otp}
-            onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH))}
+            onChange={(e) =>
+              setOtp(e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH))
+            }
             disabled={loading}
             error={errors.otp}
             className="h-14 text-center font-mono text-2xl tracking-[0.5em]"
@@ -196,7 +216,10 @@ export function ForgotPasswordClient({ initialEmail = "" }: { initialEmail?: str
 
       {step !== "done" && (
         <p className="mt-6 text-center text-sm">
-          <Link href="/login" className="text-primary font-medium hover:underline">
+          <Link
+            href="/login"
+            className="text-primary font-medium hover:underline"
+          >
             &larr; {t("backToLogin")}
           </Link>
         </p>

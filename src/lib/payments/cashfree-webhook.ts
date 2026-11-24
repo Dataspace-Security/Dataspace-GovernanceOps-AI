@@ -277,7 +277,10 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
       orgRef: parsed.orgRef,
       orderId: order.order_id,
     });
-    return NextResponse.json({ ok: false, error: "org_not_found" }, { status: 404 });
+    return NextResponse.json(
+      { ok: false, error: "org_not_found" },
+      { status: 404 },
+    );
   }
   const entitlementMode = parsed.mode === "trial" ? "trial" : "purchase";
   const entitlementStatus = parsed.mode === "trial" ? "trialing" : "active";
@@ -507,7 +510,8 @@ async function handleNativeSubscriptionEvent(
   const mandate = parseMandateId(merchantId || sub.cashfreeSubscriptionId);
   const planKey = mandate?.planKey ?? sub.pendingPlanKey ?? sub.planKey;
   const cycle =
-    mandate?.billingCycle ?? (sub.billingCycle === "annual" ? "annual" : "monthly");
+    mandate?.billingCycle ??
+    (sub.billingCycle === "annual" ? "annual" : "monthly");
   const isRenewalDebit =
     eventType === "SUBSCRIPTION_PAYMENT_SUCCESS" &&
     String(payment.payment_type ?? "").toUpperCase() !== "AUTH";
@@ -554,7 +558,9 @@ async function handleNativeSubscriptionEvent(
   }
 
   const paymentId = payment.payment_id ?? payment.cf_payment_id;
-  const amountPaise = rupeesToPaise(payment.payment_amount ?? payment.amount ?? 0);
+  const amountPaise = rupeesToPaise(
+    payment.payment_amount ?? payment.amount ?? 0,
+  );
   if (isRenewalDebit && paymentId && amountPaise > 0) {
     // Idempotent per Cashfree payment id: a redelivered event must not
     // extend the period twice.

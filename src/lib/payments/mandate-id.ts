@@ -28,10 +28,15 @@ export function buildMandateId(args: {
 }): string {
   const cycle = args.billingCycle === "annual" ? "yr" : "mo";
   const unique = args.unique ?? Date.now().toString(36);
-  return `sub_${args.planKey}_${cycle}_${args.orgId.slice(-8)}_${unique}`.slice(0, 50);
+  return `sub_${args.planKey}_${cycle}_${args.orgId.slice(-8)}_${unique}`.slice(
+    0,
+    50,
+  );
 }
 
-export function parseMandateId(id: string | null | undefined): ParsedMandateId | null {
+export function parseMandateId(
+  id: string | null | undefined,
+): ParsedMandateId | null {
   if (!id) return null;
   const parts = id.split("_");
   if (parts[0] !== "sub" || parts.length < 4) return null;

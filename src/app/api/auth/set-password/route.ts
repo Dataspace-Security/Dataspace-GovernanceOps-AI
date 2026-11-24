@@ -46,7 +46,9 @@ export async function POST(req: Request) {
         error: "Validation failed",
         issues: {
           fieldErrors: {
-            password: ["This password has appeared in a known data breach. Please choose a different one."],
+            password: [
+              "This password has appeared in a known data breach. Please choose a different one.",
+            ],
           },
         },
       },
@@ -61,7 +63,10 @@ export async function POST(req: Request) {
     });
     if (existing) {
       return NextResponse.json(
-        { error: "This account already has a password. Use “Forgot password” to change it." },
+        {
+          error:
+            "This account already has a password. Use “Forgot password” to change it.",
+        },
         { status: 409 },
       );
     }
@@ -81,7 +86,12 @@ export async function POST(req: Request) {
         },
       }),
     ]);
-    await writeAudit(user.id, AUTH_AUDIT.passwordSet, undefined, requestMeta(req.headers));
+    await writeAudit(
+      user.id,
+      AUTH_AUDIT.passwordSet,
+      undefined,
+      requestMeta(req.headers),
+    );
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("[AUTH:SET_PASSWORD] failed", { userId: user.id, err });

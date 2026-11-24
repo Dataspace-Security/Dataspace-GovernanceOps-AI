@@ -87,9 +87,17 @@ export async function POST(req: Request) {
   }
 
   // Moving to Free from a paid plan is a cancellation, not a purchase.
-  if (planKey === "free" && existingSub && fromRank > 0 && existingSub.status !== "canceled") {
+  if (
+    planKey === "free" &&
+    existingSub &&
+    fromRank > 0 &&
+    existingSub.status !== "canceled"
+  ) {
     return NextResponse.json(
-      { error: "To move to Free, cancel your subscription; access continues until the period ends." },
+      {
+        error:
+          "To move to Free, cancel your subscription; access continues until the period ends.",
+      },
       { status: 422 },
     );
   }
@@ -97,7 +105,13 @@ export async function POST(req: Request) {
   // Lower tiers must use Schedule downgrade (no payment) — including during
   // trial. Once the mandate is cancelled the org may buy any tier again.
   const canBuyLower = existingSub?.status === "canceled";
-  if (existingSub && !canBuyLower && fromRank > 0 && toRank > 0 && toRank < fromRank) {
+  if (
+    existingSub &&
+    !canBuyLower &&
+    fromRank > 0 &&
+    toRank > 0 &&
+    toRank < fromRank
+  ) {
     return NextResponse.json(
       {
         error:
@@ -153,7 +167,9 @@ export async function POST(req: Request) {
   if (!isAvailable && price > 0 && process.env.NODE_ENV === "production") {
     console.error("[billing/subscribe] payment provider not configured");
     return NextResponse.json(
-      { error: "Payments are temporarily unavailable. Please try again later." },
+      {
+        error: "Payments are temporarily unavailable. Please try again later.",
+      },
       { status: 503 },
     );
   }

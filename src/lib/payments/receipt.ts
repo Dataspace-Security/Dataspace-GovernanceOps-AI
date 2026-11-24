@@ -43,7 +43,8 @@ export function parseReceipt(receipt: string): ParsedReceipt | null {
     const orgRef = parts[parts.length - 2]!;
     const mode = parts[parts.length - 3]!;
     const frameworkKey = parts.slice(1, parts.length - 3).join("_");
-    if (!orgRef || !frameworkKey || (mode !== "trial" && mode !== "buy")) return null;
+    if (!orgRef || !frameworkKey || (mode !== "trial" && mode !== "buy"))
+      return null;
     return { kind: "framework", orgRef, frameworkKey, mode };
   }
 

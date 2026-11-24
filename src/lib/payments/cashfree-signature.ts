@@ -47,7 +47,10 @@ export function timingSafeEqualStrings(a: string, b: string): boolean {
 
 export type VerifyResult =
   | { ok: true }
-  | { ok: false; reason: "no_secret" | "no_signature" | "stale_timestamp" | "mismatch" };
+  | {
+      ok: false;
+      reason: "no_secret" | "no_signature" | "stale_timestamp" | "mismatch";
+    };
 
 /**
  * Verifies a delivery against every configured secret (webhook secret and
@@ -71,7 +74,10 @@ export function verifyWebhookSignature(
     sawSignature = true;
 
     const eventTime = timestampToMs(timestamp);
-    if (!Number.isFinite(eventTime) || Math.abs(now - eventTime) > TIMESTAMP_TOLERANCE_MS) {
+    if (
+      !Number.isFinite(eventTime) ||
+      Math.abs(now - eventTime) > TIMESTAMP_TOLERANCE_MS
+    ) {
       continue;
     }
     sawFreshTimestamp = true;

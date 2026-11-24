@@ -25,13 +25,22 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
         <footer className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 text-[11px]">
           <PoweredBy />
           <nav aria-label="Legal" className="flex items-center gap-4">
-            <Link href="/privacy" className="hover:text-foreground hover:underline">
+            <Link
+              href="/privacy"
+              className="hover:text-foreground hover:underline"
+            >
               Privacy
             </Link>
-            <Link href="/terms" className="hover:text-foreground hover:underline">
+            <Link
+              href="/terms"
+              className="hover:text-foreground hover:underline"
+            >
               Terms
             </Link>
-            <Link href="/contact" className="hover:text-foreground hover:underline">
+            <Link
+              href="/contact"
+              className="hover:text-foreground hover:underline"
+            >
               Contact
             </Link>
           </nav>

@@ -21,7 +21,13 @@ export type ActionView = "active" | "closed" | "all";
 
 export type ActionCenterData = {
   rows: ActionRow[];
-  counts: { critical: number; high: number; med: number; low: number; total: number };
+  counts: {
+    critical: number;
+    high: number;
+    med: number;
+    low: number;
+    total: number;
+  };
 };
 
 /** Pure: the Prisma status filter for a view ("active" = not closed). */

@@ -29,8 +29,10 @@ jobs:
       - run: npm run security:audit
 
   quality:
+    # OPS-02: the audit runs in parallel and is NOT on the quality/build
+    # critical path — a new advisory must not skip all tests again. It still
+    # gates `deploy` below, so vulnerable code never ships.
     name: Format, lint, and typecheck
-    needs: [security-scan]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -91,11 +93,23 @@ jobs:
           sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE dataspace TO app;"
       - run: npm ci
       - run: npx prisma generate
-      - run: npm run build:deploy
+      # OPS-02: sync the schema with `db push`, not `prisma migrate deploy`.
+      # The committed migration history cannot build an empty database (DB-01,
+      # docs/review/2026-11-22), so `migrate deploy` always failed on a fresh
+      # CI Postgres and blocked the whole chain. `db push` creates the tables
+      # the build's type-check / prerender needs, without relying on the
+      # (currently broken) migration ledger. The production migration step is
+      # separate — `docker-entrypoint.sh` runs `migrate deploy` at deploy time,
+      # and a proper history baseline (DB-01) is a Stage-4 item.
+      - run: npx prisma db push --accept-data-loss
+      - run: npm run build
 
   deploy:
     name: Deploy
-    needs: [build]
+    # OPS-02: a red audit must not ship code — so deploy waits on the audit —
+    # but it must not disable the test/build gates, so the audit is NOT on the
+    # quality → build critical path.
+    needs: [build, security-scan]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10

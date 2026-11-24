@@ -21,11 +21,17 @@ interface AuthFlowProps {
 // Give success toasts time to render before the full-page navigation.
 const POST_AUTH_REDIRECT_MS = 600;
 
-const QUERY_FLAG_MESSAGES: Record<string, { kind: "success" | "error"; key: string }> = {
+const QUERY_FLAG_MESSAGES: Record<
+  string,
+  { kind: "success" | "error"; key: string }
+> = {
   "verified=success": { kind: "success", key: "verifiedSuccess" },
   "verified=expired": { kind: "error", key: "verifiedExpired" },
   "verified=invalid": { kind: "error", key: "verifiedInvalid" },
-  "error=OAuthAccountNotLinked": { kind: "error", key: "errorAccountNotLinked" },
+  "error=OAuthAccountNotLinked": {
+    kind: "error",
+    key: "errorAccountNotLinked",
+  },
   "error=OAuthCallback": { kind: "error", key: "errorOAuthCallback" },
   "error=AccessDenied": { kind: "error", key: "errorAccessDenied" },
 };
@@ -38,7 +44,10 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
   const [state, dispatch] = useAuthFlow({ step: "checking" });
   const [oauthName, setOauthName] = useState(initial?.name ?? "");
   const [orgNamePrefill, setOrgNamePrefill] = useState("");
-  const [invitedTo, setInvitedTo] = useState<{ orgName?: string | null; role?: string }>();
+  const [invitedTo, setInvitedTo] = useState<{
+    orgName?: string | null;
+    role?: string;
+  }>();
   // What the OTP step is proving: a fresh signup or an invite acceptance.
   const [pending, setPending] = useState<Pending>(null);
   const inviteDetails = useRef<DetailsValues | null>(null);
@@ -146,7 +155,11 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
           // Enforce the password policy now, while the field is still on
           // screen — not after the email has already been verified.
           const check = await api.checkPassword(password);
-          if (!check.ok) return fail(check.error, check.fieldErrors ?? { password: check.error });
+          if (!check.ok)
+            return fail(
+              check.error,
+              check.fieldErrors ?? { password: check.error },
+            );
           dispatch({ type: "HOLD_PASSWORD", password });
         }
         toastSuccess(t("newUserToast"));
@@ -164,7 +177,9 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
           // unverified account proves its email via an OTP sign-in. Send these
           // (rare, legacy) accounts through password sign-in + our own
           // verification code instead so their password survives.
-          return fail(t("verifyWithPasswordFirst"), { email: t("verifyWithPasswordFirst") });
+          return fail(t("verifyWithPasswordFirst"), {
+            email: t("verifyWithPasswordFirst"),
+          });
         }
         return method === "password"
           ? signInWithPassword(email, password ?? "")
@@ -211,7 +226,10 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
 
   async function signInHeldPassword(password: string | null) {
     if (!password) return finish();
-    const { error } = await authClient.signIn.email({ email: state.email, password });
+    const { error } = await authClient.signIn.email({
+      email: state.email,
+      password,
+    });
     if (error) {
       // Verified but sign-in failed — let them log in manually.
       return go("login");
@@ -222,7 +240,10 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
   async function handleOtp(otp: string) {
     dispatch({ type: "LOADING", loading: true });
     if (pending === "otp-login") {
-      const { error } = await authClient.signIn.emailOtp({ email: state.email, otp });
+      const { error } = await authClient.signIn.emailOtp({
+        email: state.email,
+        otp,
+      });
       if (error) {
         const message = error.message ?? t("invalidOtp");
         return fail(message, { otp: message });
@@ -247,7 +268,8 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
         consent: d.consent,
         termsAccepted: d.termsAccepted,
       });
-      if (!res.ok) return fail(res.error, res.fieldErrors ?? { otp: res.error });
+      if (!res.ok)
+        return fail(res.error, res.fieldErrors ?? { otp: res.error });
       toastSuccess(t("inviteAccepted"));
       return signInHeldPassword(d.password);
     }
@@ -336,14 +358,22 @@ export function AuthFlow({ locale, initial }: AuthFlowProps) {
         <p className="text-primary mb-1.5 text-xs font-bold tracking-wider uppercase">
           {t("eyebrow")}
         </p>
-        <h1 className="text-3xl font-extrabold tracking-tight">{titles[state.step]}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight">
+          {titles[state.step]}
+        </h1>
         {subtitles[state.step] && (
-          <p className="text-muted-foreground mt-1.5 text-sm">{subtitles[state.step]}</p>
+          <p className="text-muted-foreground mt-1.5 text-sm">
+            {subtitles[state.step]}
+          </p>
         )}
       </div>
 
       {(state.step === "checking" || state.step === "done") && (
-        <div className="flex justify-center py-8" role="status" aria-live="polite">
+        <div
+          className="flex justify-center py-8"
+          role="status"
+          aria-live="polite"
+        >
           <div className="border-border border-t-primary h-8 w-8 animate-spin rounded-full border-4" />
           <span className="sr-only">{t("loading")}</span>
         </div>

@@ -13,11 +13,15 @@ describe("parseReceipt", () => {
       frameworkKey: "iso_27001",
       mode: "trial",
     });
-    expect(parseReceipt("fwk_dpdp_buy_2hh60m0x_k9z1")).toMatchObject({ frameworkKey: "dpdp" });
+    expect(parseReceipt("fwk_dpdp_buy_2hh60m0x_k9z1")).toMatchObject({
+      frameworkKey: "dpdp",
+    });
   });
 
   it("parses legacy subscription order receipts", () => {
-    expect(parseReceipt("sub_professional_mo_cmunja44s0000i89s2hh60m0x_k9z1")).toEqual({
+    expect(
+      parseReceipt("sub_professional_mo_cmunja44s0000i89s2hh60m0x_k9z1"),
+    ).toEqual({
       kind: "subscription",
       planKey: "professional",
       billingCycle: "monthly",

@@ -19,8 +19,12 @@ const schema = z.object({
   otp: z.string().length(6),
   name: z.string().trim().min(1, "Your name is required").max(120),
   password: passwordRule,
-  consent: z.literal(true, { message: "You must accept the privacy notice to continue" }),
-  termsAccepted: z.literal(true, { message: "You must accept the terms of service to continue" }),
+  consent: z.literal(true, {
+    message: "You must accept the privacy notice to continue",
+  }),
+  termsAccepted: z.literal(true, {
+    message: "You must accept the terms of service to continue",
+  }),
 });
 
 const BCRYPT_ROUNDS = 12;
@@ -50,7 +54,9 @@ export async function POST(req: Request) {
         error: "Validation failed",
         issues: {
           fieldErrors: {
-            password: ["This password has appeared in a known data breach. Please choose a different one."],
+            password: [
+              "This password has appeared in a known data breach. Please choose a different one.",
+            ],
           },
         },
       },
@@ -87,7 +93,10 @@ export async function POST(req: Request) {
     }
     if (user.accounts.length > 0) {
       return NextResponse.json(
-        { error: "This account is already set up. Please sign in with your password." },
+        {
+          error:
+            "This account is already set up. Please sign in with your password.",
+        },
         { status: 409 },
       );
     }
@@ -128,10 +137,15 @@ export async function POST(req: Request) {
         reason: consentResult.reason,
       });
     }
-    await writeAudit(user.id, AUTH_AUDIT.inviteAccepted, user.orgId ?? undefined, {
-      ...requestMeta(req.headers),
-      role: user.role,
-    });
+    await writeAudit(
+      user.id,
+      AUTH_AUDIT.inviteAccepted,
+      user.orgId ?? undefined,
+      {
+        ...requestMeta(req.headers),
+        role: user.role,
+      },
+    );
 
     return NextResponse.json({ ok: true });
   } catch (err) {

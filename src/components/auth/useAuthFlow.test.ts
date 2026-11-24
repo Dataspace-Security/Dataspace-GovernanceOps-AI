@@ -47,7 +47,9 @@ describe("authFlowReducer", () => {
     );
     expect(held.password).toBe("secret");
     expect(held.email).toBe("a@b.co");
-    expect(authFlowReducer(held, { type: "CLEAR_PASSWORD" }).password).toBeNull();
+    expect(
+      authFlowReducer(held, { type: "CLEAR_PASSWORD" }).password,
+    ).toBeNull();
   });
 
   it("RESET returns to the login step with no password", () => {

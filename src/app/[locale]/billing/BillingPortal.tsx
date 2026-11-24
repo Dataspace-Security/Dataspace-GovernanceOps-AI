@@ -751,20 +751,22 @@ export function BillingPortal({
                     ? "None"
                     : "Manual / complimentary"}
               </p>
-              {current.mandateRef && current.status === "active" && !isOnTrial && (
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => {
-                    setPendingPlanKey(current.key);
-                    setReauthorize(true);
-                    setShowPhoneDialog(true);
-                  }}
-                  className="text-primary mt-1 text-xs font-medium underline-offset-2 hover:underline disabled:opacity-50"
-                >
-                  Update payment method
-                </button>
-              )}
+              {current.mandateRef &&
+                current.status === "active" &&
+                !isOnTrial && (
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => {
+                      setPendingPlanKey(current.key);
+                      setReauthorize(true);
+                      setShowPhoneDialog(true);
+                    }}
+                    className="text-primary mt-1 text-xs font-medium underline-offset-2 hover:underline disabled:opacity-50"
+                  >
+                    Update payment method
+                  </button>
+                )}
             </div>
           </div>
         </Card>
@@ -776,8 +778,9 @@ export function BillingPortal({
           <div>
             <strong>Your renewal payment failed.</strong>
             <p className="mt-0.5 opacity-90">
-              Cashfree could not collect the {current.name} renewal. Access continues for a
-              few days — set up a new Autopay mandate to keep your plan.
+              Cashfree could not collect the {current.name} renewal. Access
+              continues for a few days — set up a new Autopay mandate to keep
+              your plan.
             </p>
           </div>
           <Button
@@ -796,7 +799,7 @@ export function BillingPortal({
 
       {/* Paid plan ended without a renewal */}
       {current?.lapsed && (
-        <div className="rounded-card border-amber-500/30 bg-amber-50 flex flex-wrap items-center justify-between gap-3 border px-4 py-3 text-sm text-amber-900 dark:bg-amber-950/20 dark:text-amber-100">
+        <div className="rounded-card flex flex-wrap items-center justify-between gap-3 border border-amber-500/30 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950/20 dark:text-amber-100">
           <div>
             <strong>
               Your {current.lapsed.planName} plan ended on{" "}
@@ -811,7 +814,12 @@ export function BillingPortal({
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => plansRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            onClick={() =>
+              plansRef.current?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+              })
+            }
           >
             Choose a plan
           </Button>
@@ -964,7 +972,9 @@ export function BillingPortal({
             <span className="font-medium">
               Downgrade to {current.pendingPlanName} scheduled
             </span>
-            {current.status === "canceled" ? " — Autopay for your current plan stops; it " : " — "}
+            {current.status === "canceled"
+              ? " — Autopay for your current plan stops; it "
+              : " — "}
             {"takes effect on "}
             {isOnTrial && trialInfo?.endsAt
               ? (formatTrialEndDate(trialInfo.endsAt) ?? "trial end")
@@ -989,10 +999,16 @@ export function BillingPortal({
                     const data = await res.json().catch(() => ({}));
                     throw new Error(data.error ?? "Could not cancel downgrade");
                   }
-                  toast.success("Downgrade cancelled — your current plan continues.");
+                  toast.success(
+                    "Downgrade cancelled — your current plan continues.",
+                  );
                   router.refresh();
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Could not cancel downgrade.");
+                  toast.error(
+                    e instanceof Error
+                      ? e.message
+                      : "Could not cancel downgrade.",
+                  );
                 } finally {
                   setBusy(null);
                 }
@@ -1006,67 +1022,71 @@ export function BillingPortal({
         )}
 
       {/* Cancel subscription — paid plans only (not during free trial) */}
-      {current && current.key !== "free" && !isOnTrial && !pendingIsDowngrade && current.status !== "past_due" && (
-        <div className="rounded-card border-border border px-4 py-3 text-sm">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <span className="font-medium">
-                {current.status === "canceled"
-                  ? "Cancellation scheduled"
-                  : "Subscription management"}
-              </span>
-              <p className="text-muted-foreground mt-0.5">
-                {current.status === "canceled"
-                  ? `Your ${current.name} plan will end on ${current.currentPeriodEnd ?? "your billing period end"}. Access continues until then.`
-                  : `Cancel your ${current.name} plan at any time. Access continues until your current billing period ends.`}
-              </p>
-            </div>
-            {current.status === "canceled" ? (
-              <>
-                <Badge variant="warning" className="shrink-0">
-                  Cancellation scheduled
-                </Badge>
+      {current &&
+        current.key !== "free" &&
+        !isOnTrial &&
+        !pendingIsDowngrade &&
+        current.status !== "past_due" && (
+          <div className="rounded-card border-border border px-4 py-3 text-sm">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <span className="font-medium">
+                  {current.status === "canceled"
+                    ? "Cancellation scheduled"
+                    : "Subscription management"}
+                </span>
+                <p className="text-muted-foreground mt-0.5">
+                  {current.status === "canceled"
+                    ? `Your ${current.name} plan will end on ${current.currentPeriodEnd ?? "your billing period end"}. Access continues until then.`
+                    : `Cancel your ${current.name} plan at any time. Access continues until your current billing period ends.`}
+                </p>
+              </div>
+              {current.status === "canceled" ? (
+                <>
+                  <Badge variant="warning" className="shrink-0">
+                    Cancellation scheduled
+                  </Badge>
+                  <Button
+                    variant="secondary"
+                    onClick={resumeSubscription}
+                    disabled={busy === "resume"}
+                    className="shrink-0"
+                  >
+                    {busy === "resume" ? "Resuming…" : "Resume plan"}
+                  </Button>
+                </>
+              ) : showCancelConfirm ? (
+                <div className="flex shrink-0 items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={confirmCancel}
+                    disabled={busy === "cancel"}
+                  >
+                    {busy === "cancel" ? "Cancelling…" : "Yes, cancel"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setShowCancelConfirm(false)}
+                    disabled={busy === "cancel"}
+                  >
+                    Keep plan
+                  </Button>
+                </div>
+              ) : (
                 <Button
-                  variant="secondary"
-                  onClick={resumeSubscription}
-                  disabled={busy === "resume"}
+                  variant="danger"
+                  onClick={cancelSubscription}
+                  disabled={busy === "cancel"}
                   className="shrink-0"
                 >
-                  {busy === "resume" ? "Resuming…" : "Resume plan"}
+                  {busy === "cancel" ? "Working…" : "Cancel plan"}
                 </Button>
-              </>
-            ) : showCancelConfirm ? (
-              <div className="flex shrink-0 items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="danger"
-                  onClick={confirmCancel}
-                  disabled={busy === "cancel"}
-                >
-                  {busy === "cancel" ? "Cancelling…" : "Yes, cancel"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setShowCancelConfirm(false)}
-                  disabled={busy === "cancel"}
-                >
-                  Keep plan
-                </Button>
-              </div>
-            ) : (
-              <Button
-                variant="danger"
-                onClick={cancelSubscription}
-                disabled={busy === "cancel"}
-                className="shrink-0"
-              >
-                {busy === "cancel" ? "Working…" : "Cancel plan"}
-              </Button>
-            )}
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
       {/* Billing cycle toggle */}
       {plans.length > 0 && (

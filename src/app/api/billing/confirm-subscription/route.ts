@@ -94,7 +94,8 @@ export async function POST(req: Request) {
   }
 
   const cycle =
-    mandate?.billingCycle ?? (sub.billingCycle === "annual" ? "annual" : "monthly");
+    mandate?.billingCycle ??
+    (sub.billingCycle === "annual" ? "annual" : "monthly");
   // Idempotent: the billing page retries this call; a plan that is already
   // active on an unexpired period must not have its period extended again.
   if (isAlreadyActiveFor(sub, targetPlanKey, new Date())) {

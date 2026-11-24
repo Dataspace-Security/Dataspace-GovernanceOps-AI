@@ -19,14 +19,18 @@ export function PaymentHistory() {
     fetch("/api/billing/history", { credentials: "include" })
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error ?? "Could not load payment history");
+        if (!res.ok)
+          throw new Error(data.error ?? "Could not load payment history");
         return (data.payments ?? []) as PaymentHistoryRow[];
       })
       .then((payments) => {
         if (!cancelled) setRows(payments);
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Could not load payment history");
+        if (!cancelled)
+          setError(
+            e instanceof Error ? e.message : "Could not load payment history",
+          );
       });
     return () => {
       cancelled = true;
@@ -65,12 +69,17 @@ export function PaymentHistory() {
                     {new Date(row.date).toLocaleDateString()}
                   </td>
                   <td className="p-3">
-                    <Badge variant={eventVariant(row.event)}>{eventLabel(row.event)}</Badge>
+                    <Badge variant={eventVariant(row.event)}>
+                      {eventLabel(row.event)}
+                    </Badge>
                   </td>
                   <td className="p-3">
                     {row.planName}
                     {row.billingCycle ? (
-                      <span className="text-muted-foreground"> · {row.billingCycle}</span>
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {row.billingCycle}
+                      </span>
                     ) : null}
                   </td>
                   <td className="text-muted-foreground p-3 whitespace-nowrap">
@@ -78,8 +87,12 @@ export function PaymentHistory() {
                       ? `${new Date(row.periodStart).toLocaleDateString()} – ${new Date(row.periodEnd).toLocaleDateString()}`
                       : "—"}
                   </td>
-                  <td className="p-3 capitalize">{row.method ?? row.provider}</td>
-                  <td className="p-3 text-right tabular-nums">{formatPrice(row.amount)}</td>
+                  <td className="p-3 capitalize">
+                    {row.method ?? row.provider}
+                  </td>
+                  <td className="p-3 text-right tabular-nums">
+                    {formatPrice(row.amount)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -94,16 +107,23 @@ function eventLabel(event: string): string {
   const e = event.toLowerCase();
   if (e.includes("refund") || e.includes("chargeback")) return "Refund";
   if (e.includes("payment_success") || e.includes("captured")) return "Payment";
-  if (e.includes("webhook_activated") || e.includes("authorized") || e.includes("confirm"))
+  if (
+    e.includes("webhook_activated") ||
+    e.includes("authorized") ||
+    e.includes("confirm")
+  )
     return "Mandate authorised";
   if (e.includes("deferred")) return "Scheduled";
   if (e.includes("invoice")) return "Invoice";
   return event.replace(/^billing\./, "").replace(/[._]/g, " ");
 }
 
-function eventVariant(event: string): "success" | "warning" | "neutral" | "danger" {
+function eventVariant(
+  event: string,
+): "success" | "warning" | "neutral" | "danger" {
   const e = event.toLowerCase();
-  if (e.includes("refund") || e.includes("chargeback") || e.includes("failed")) return "danger";
+  if (e.includes("refund") || e.includes("chargeback") || e.includes("failed"))
+    return "danger";
   if (e.includes("payment_success") || e.includes("captured")) return "success";
   if (e.includes("deferred") || e.includes("pending")) return "warning";
   return "neutral";

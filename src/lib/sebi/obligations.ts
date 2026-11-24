@@ -223,7 +223,13 @@ export const SEBI_OBLIGATIONS: ObligationDef[] = [
     cadence: "annual",
     // Every RE files this — including self-certification REs, which are exempt
     // from PR.IP.S14 (the third-party audit) but not from the declaration.
-    appliesTo: ["mii", "qualified", "mid_size", "small_size", "self_certification"],
+    appliesTo: [
+      "mii",
+      "qualified",
+      "mid_size",
+      "small_size",
+      "self_certification",
+    ],
     standardCodes: ["PR.IP.S14"],
     clause: "1(p)",
     owner: "MD/CEO",

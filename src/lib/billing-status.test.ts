@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { grantsPaidPlan, grantIsActive, RENEWAL_GRACE_DAYS } from "./billing-status";
+import {
+  grantsPaidPlan,
+  grantIsActive,
+  RENEWAL_GRACE_DAYS,
+} from "./billing-status";
 
 describe("grantsPaidPlan", () => {
   it("grants the paid plan only while active or trialing", () => {
@@ -126,7 +130,11 @@ describe("grantIsActive (Autopay renewal lapse)", () => {
   it("keeps a real mandate active during the renewal grace window", () => {
     expect(
       grantIsActive(
-        { status: "active", currentPeriodEnd: periodEnd, cashfreeSubscriptionId: "sub_x" },
+        {
+          status: "active",
+          currentPeriodEnd: periodEnd,
+          cashfreeSubscriptionId: "sub_x",
+        },
         now,
       ),
     ).toBe(true);
@@ -136,7 +144,11 @@ describe("grantIsActive (Autopay renewal lapse)", () => {
     const longAgo = new Date(now.getTime() - (RENEWAL_GRACE_DAYS + 1) * day);
     expect(
       grantIsActive(
-        { status: "active", currentPeriodEnd: longAgo, cashfreeSubscriptionId: "sub_x" },
+        {
+          status: "active",
+          currentPeriodEnd: longAgo,
+          cashfreeSubscriptionId: "sub_x",
+        },
         now,
       ),
     ).toBe(false);
@@ -145,7 +157,14 @@ describe("grantIsActive (Autopay renewal lapse)", () => {
   it("never lapses manual / comp grants on currentPeriodEnd (they use compExpiresAt)", () => {
     const longAgo = new Date(now.getTime() - 400 * day);
     expect(
-      grantIsActive({ status: "active", currentPeriodEnd: longAgo, cashfreeSubscriptionId: null }, now),
+      grantIsActive(
+        {
+          status: "active",
+          currentPeriodEnd: longAgo,
+          cashfreeSubscriptionId: null,
+        },
+        now,
+      ),
     ).toBe(true);
   });
 });
@@ -155,13 +174,21 @@ describe("grantIsActive (past_due grace)", () => {
   const now = new Date("2026-10-01T00:00:00Z");
   it("keeps access while a failed renewal is inside the grace window", () => {
     expect(
-      grantIsActive({ status: "past_due", currentPeriodEnd: new Date(now.getTime() - day) }, now),
+      grantIsActive(
+        { status: "past_due", currentPeriodEnd: new Date(now.getTime() - day) },
+        now,
+      ),
     ).toBe(true);
   });
   it("lapses a failed renewal after the grace window", () => {
     expect(
       grantIsActive(
-        { status: "past_due", currentPeriodEnd: new Date(now.getTime() - (RENEWAL_GRACE_DAYS + 1) * day) },
+        {
+          status: "past_due",
+          currentPeriodEnd: new Date(
+            now.getTime() - (RENEWAL_GRACE_DAYS + 1) * day,
+          ),
+        },
         now,
       ),
     ).toBe(false);

@@ -8,7 +8,14 @@ interface FieldProps extends React.InputHTMLAttributes<HTMLInputElement> {
 }
 
 /** Labelled input with inline validation message (aria-wired). */
-export function Field({ id, label, error, hint, className, ...props }: FieldProps) {
+export function Field({
+  id,
+  label,
+  error,
+  hint,
+  className,
+  ...props
+}: FieldProps) {
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
   return (
     <div>

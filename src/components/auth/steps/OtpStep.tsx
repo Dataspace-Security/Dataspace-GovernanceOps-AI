@@ -67,7 +67,9 @@ export function OtpStep({
         maxLength={OTP_LENGTH}
         placeholder="000000"
         value={otp}
-        onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH))}
+        onChange={(e) =>
+          setOtp(e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH))
+        }
         disabled={busy}
         error={error}
         className="h-14 text-center font-mono text-2xl tracking-[0.5em]"

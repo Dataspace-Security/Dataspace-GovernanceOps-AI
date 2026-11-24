@@ -8,3 +8,12 @@ messages
 
 test-results
 playwright-report
+
+# Local-only working dirs — never committed, absent from CI checkouts.
+.claude
+_to_delete
+e2e-artifacts
+tmp
+test-results
+screenshots
+.DS_Store

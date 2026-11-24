@@ -67,7 +67,10 @@ export function DetailsStep({
 
   const errors = { ...localErrors, ...fieldErrors };
 
-  function update<K extends keyof DetailsValues>(key: K, value: DetailsValues[K]) {
+  function update<K extends keyof DetailsValues>(
+    key: K,
+    value: DetailsValues[K],
+  ) {
     setValues((v) => ({ ...v, [key]: value }));
     // Clear that field's message as the user fixes it.
     setLocalErrors(({ [key]: _omit, ...rest }) => rest);
@@ -172,7 +175,11 @@ export function DetailsStep({
         onChange={(v) => update("consent", v)}
       >
         {t("consent")}{" "}
-        <Link href="/privacy" className="text-primary underline" target="_blank">
+        <Link
+          href="/privacy"
+          className="text-primary underline"
+          target="_blank"
+        >
           {t("privacyNotice")}
         </Link>
         .
@@ -215,7 +222,10 @@ function Checkbox({
 }) {
   return (
     <div>
-      <label htmlFor={id} className="flex items-start gap-2.5 text-xs leading-relaxed">
+      <label
+        htmlFor={id}
+        className="flex items-start gap-2.5 text-xs leading-relaxed"
+      >
         <input
           id={id}
           type="checkbox"

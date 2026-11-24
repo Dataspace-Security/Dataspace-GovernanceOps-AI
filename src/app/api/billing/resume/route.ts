@@ -48,13 +48,22 @@ export async function POST() {
   const now = new Date();
   if (!sub.cashfreeSubscriptionId) {
     return NextResponse.json(
-      { error: "There is no payment mandate to resume. Choose a plan to subscribe." },
+      {
+        error:
+          "There is no payment mandate to resume. Choose a plan to subscribe.",
+      },
       { status: 422 },
     );
   }
-  if (!sub.currentPeriodEnd || sub.currentPeriodEnd.getTime() <= now.getTime()) {
+  if (
+    !sub.currentPeriodEnd ||
+    sub.currentPeriodEnd.getTime() <= now.getTime()
+  ) {
     return NextResponse.json(
-      { error: "The billing period has ended. Choose a plan to subscribe again." },
+      {
+        error:
+          "The billing period has ended. Choose a plan to subscribe again.",
+      },
       { status: 422 },
     );
   }

@@ -52,10 +52,15 @@ export function LoginStep({
     const value = email.trim();
     const next: FieldErrors = {};
     if (!EMAIL_RE.test(value)) next.email = t("invalidEmail");
-    if (method === "password" && !password) next.password = t("passwordRequired");
+    if (method === "password" && !password)
+      next.password = t("passwordRequired");
     setLocalErrors(next);
     if (Object.keys(next).length > 0) return;
-    onSubmit({ email: value, method, password: method === "password" ? password : undefined });
+    onSubmit({
+      email: value,
+      method,
+      password: method === "password" ? password : undefined,
+    });
   }
 
   return (
@@ -129,7 +134,9 @@ export function LoginStep({
 
       <p className="text-muted-foreground mt-6 border-t pt-4 text-center text-xs">
         {t("newUserHint")}{" "}
-        <span className="text-primary font-medium">{t("newUserHintAction")}</span>
+        <span className="text-primary font-medium">
+          {t("newUserHintAction")}
+        </span>
       </p>
     </>
   );
@@ -165,7 +172,11 @@ function MethodTabs({
     { key: "otp", label: t("otpTab"), Icon: MailCheck },
   ];
   return (
-    <div role="tablist" aria-label={t("loginMethod")} className="grid grid-cols-2 gap-2">
+    <div
+      role="tablist"
+      aria-label={t("loginMethod")}
+      className="grid grid-cols-2 gap-2"
+    >
       {tabs.map(({ key, label, Icon }) => {
         const active = method === key;
         return (

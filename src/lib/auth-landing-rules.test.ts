@@ -13,18 +13,22 @@ const base: LandingInput = {
 
 describe("decideLanding", () => {
   it("keeps unverified users in the flow regardless of role", () => {
-    expect(decideLanding({ ...base, emailVerified: false })).toEqual({ kind: "verify" });
+    expect(decideLanding({ ...base, emailVerified: false })).toEqual({
+      kind: "verify",
+    });
     expect(
       decideLanding({ ...base, role: "SUPER_ADMIN", emailVerified: false }),
     ).toEqual({ kind: "verify" });
   });
 
   it("sends org-less roles to their own portals without onboarding", () => {
-    expect(decideLanding({ ...base, role: "CONSULTANT", orgId: null })).toEqual({
-      kind: "go",
-      path: "/consultant",
-      area: "consultant",
-    });
+    expect(decideLanding({ ...base, role: "CONSULTANT", orgId: null })).toEqual(
+      {
+        kind: "go",
+        path: "/consultant",
+        area: "consultant",
+      },
+    );
     expect(
       decideLanding({ ...base, role: "EXTERNAL_AUDITOR", orgId: null }),
     ).toEqual({ kind: "go", path: "/auditor", area: "auditor" });
@@ -50,7 +54,11 @@ describe("decideLanding", () => {
   });
 
   it("routes members and plain admins to the org workspace", () => {
-    expect(decideLanding(base)).toEqual({ kind: "go", path: "/frameworks", area: "org" });
+    expect(decideLanding(base)).toEqual({
+      kind: "go",
+      path: "/frameworks",
+      area: "org",
+    });
     expect(decideLanding({ ...base, role: "ADMIN" })).toEqual({
       kind: "go",
       path: "/frameworks",
@@ -72,7 +80,11 @@ describe("decideLanding", () => {
 
   it("routes store managers to their store, or blocks when none is assigned", () => {
     expect(
-      decideLanding({ ...base, role: "STORE_MANAGER", storeLocationId: "st_1" }),
+      decideLanding({
+        ...base,
+        role: "STORE_MANAGER",
+        storeLocationId: "st_1",
+      }),
     ).toEqual({ kind: "go", path: "/store", area: "store" });
     expect(decideLanding({ ...base, role: "STORE_MANAGER" })).toEqual({
       kind: "blocked",
@@ -81,7 +93,9 @@ describe("decideLanding", () => {
   });
 
   it("treats the platform super admin as its own area", () => {
-    expect(decideLanding({ ...base, role: "SUPER_ADMIN", groupCap: 5 })).toEqual({
+    expect(
+      decideLanding({ ...base, role: "SUPER_ADMIN", groupCap: 5 }),
+    ).toEqual({
       kind: "go",
       path: "/frameworks",
       area: "platform",

@@ -50,7 +50,10 @@ export async function recordLoginFailure(
   });
   // Unknown email: nothing to count, but still worth an audit line.
   if (!user) {
-    await writeAudit(null, AUTH_AUDIT.loginFailed, email, { ...meta, reason: "unknown_email" });
+    await writeAudit(null, AUTH_AUDIT.loginFailed, email, {
+      ...meta,
+      reason: "unknown_email",
+    });
     return;
   }
 
@@ -60,7 +63,9 @@ export async function recordLoginFailure(
     where: { id: user.id },
     data: {
       failedLoginCount: lock ? 0 : failedLoginCount,
-      lockedUntil: lock ? new Date(Date.now() + LOCKOUT_MINUTES * 60_000) : undefined,
+      lockedUntil: lock
+        ? new Date(Date.now() + LOCKOUT_MINUTES * 60_000)
+        : undefined,
     },
   });
   await writeAudit(user.id, AUTH_AUDIT.loginFailed, email, {
@@ -81,7 +86,10 @@ export async function recordLoginSuccess(
   meta: RequestMeta & { method: "password" | "oauth" | "session" },
 ): Promise<void> {
   await prisma.user.updateMany({
-    where: { id: userId, OR: [{ failedLoginCount: { gt: 0 } }, { lockedUntil: { not: null } }] },
+    where: {
+      id: userId,
+      OR: [{ failedLoginCount: { gt: 0 } }, { lockedUntil: { not: null } }],
+    },
     data: { failedLoginCount: 0, lockedUntil: null },
   });
   await writeAudit(userId, AUTH_AUDIT.login, undefined, meta);
@@ -98,8 +106,14 @@ export function requestMeta(headers: Headers | undefined | null): RequestMeta {
 }
 
 /** A completed reset proves mailbox ownership: clear any lock and audit it. */
-export async function recordPasswordReset(email: string, meta: RequestMeta): Promise<void> {
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+export async function recordPasswordReset(
+  email: string,
+  meta: RequestMeta,
+): Promise<void> {
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true },
+  });
   if (!user) return;
   await prisma.user.update({
     where: { id: user.id },

@@ -816,8 +816,9 @@ function Checklist({
                   <h2 className="text-lg font-bold">{cat.name}</h2>
                   <span className="text-text-tertiary text-xs font-medium tabular-nums">
                     {
-                      cat.controls.flatMap((c) => c.items).filter((i) => i.answered)
-                        .length
+                      cat.controls
+                        .flatMap((c) => c.items)
+                        .filter((i) => i.answered).length
                     }{" "}
                     of {cat.controls.flatMap((c) => c.items).length} answered ·{" "}
                     {cat.controls.length} control
@@ -1285,7 +1286,9 @@ function ItemRow({
           </span>
         )}
         {!item.answered && !pending && (
-          <span className="text-muted-foreground text-xs">Not answered yet</span>
+          <span className="text-muted-foreground text-xs">
+            Not answered yet
+          </span>
         )}
       </div>
 

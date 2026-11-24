@@ -31,7 +31,10 @@ export async function POST(req: Request) {
   try {
     const user = await prisma.user.findUnique({
       where: { email },
-      select: { id: true, accounts: { where: { password: { not: null } }, take: 1 } },
+      select: {
+        id: true,
+        accounts: { where: { password: { not: null } }, take: 1 },
+      },
     });
     // Only accounts that have never set a credential qualify.
     if (user && user.accounts.length === 0) {
