@@ -8,11 +8,12 @@ node_modules
 out
 build
 
-# Environment files (actual secrets — keep only templates)
+# Environment files (actual secrets — keep only the placeholder template)
 .env
 .env.*
 !.env.example
-!.env.docker
+# SEC-03: .env.docker is a fill-in env template; it must NOT enter the build
+# context even redacted, since it names production service topology.
 
 # Git
 .git
