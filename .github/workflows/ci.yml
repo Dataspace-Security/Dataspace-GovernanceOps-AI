@@ -28,6 +28,36 @@ jobs:
       - run: npm ci
       - run: npm run security:audit
 
+  migration-drift:
+    # DB-01 / DB-17: verify the committed migration history can build an empty
+    # database and that the live schema matches the Prisma data model.
+    name: Migration drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: postgresql://app:password@127.0.0.1:5432/dataspace_drift?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install PostgreSQL
+        run: sudo apt-get update && sudo apt-get install -y postgresql
+      - name: Create drift database
+        run: |
+          sudo service postgresql start
+          sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'app'" | grep -q 1 || sudo -u postgres psql -c "CREATE ROLE app LOGIN PASSWORD 'password';"
+          sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'dataspace_drift'" | grep -q 1 || sudo -u postgres createdb -O app dataspace_drift
+          sudo -u postgres psql -c "ALTER ROLE app WITH LOGIN PASSWORD 'password';"
+          sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE dataspace_drift TO app;"
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Apply migrations and check for drift
+        run: |
+          npx prisma migrate deploy
+          npx prisma migrate diff --from-url=$DATABASE_URL --to-schema-datamodel prisma/schema.prisma
+
   quality:
     # OPS-02: the audit runs in parallel and is NOT on the quality/build
     # critical path — a new advisory must not skip all tests again. It still

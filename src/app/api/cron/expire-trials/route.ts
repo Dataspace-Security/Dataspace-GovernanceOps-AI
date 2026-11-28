@@ -1,28 +1,39 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { writeAudit } from "@/lib/audit";
-import { sendEmail, trialEndingSoonEmail, trialEndedEmail } from "@/lib/mail";
-import { TRIAL_DURATION_DAYS } from "@/lib/billing-constants";
-import { finalizeExpiredTrial } from "@/lib/billing";
-import { trialFinalizationOutcome } from "@/lib/billing-trial-finalize";
+import { NextResponse } from “next/server”;
+import { prisma } from “@/lib/prisma”;
+import { writeAudit } from “@/lib/audit”;
+import { sendEmail, trialEndingSoonEmail, trialEndedEmail } from “@/lib/mail”;
+import { TRIAL_DURATION_DAYS } from “@/lib/billing-constants”;
+import { finalizeExpiredTrial } from “@/lib/billing”;
+import { trialFinalizationOutcome } from “@/lib/billing-trial-finalize”;
+import { cronIdempotent, cronMarkDone, cronMarkError } from “@/lib/cron-idempotent”;
 
 /**
  * POST /api/cron/expire-trials
  *
+ * OPS-04: guarded by cronIdempotent so a double-fire or replica restart
+ * cannot run the handler twice for the same job window.
+ *
  * 1) Email orgs whose trial ends within ~24 hours (once per trial).
  * 2) Expire past-due trials:
- *    - If a paid plan was purchased during trial (`pendingPlanKey`) → activate it.
+ *    - If a paid plan was purchased during trial (pendingPlanKey) → activate it.
  *    - Otherwise → Free plan + send “trial ended” email.
  *
  * Keep trialEndsAt after expiry so the UI can show “trial ended” and block
  * a second free trial. Guard with CRON_SECRET.
  */
 export async function POST(req: Request) {
-  const auth = req.headers.get("authorization");
+  const auth = req.headers.get(“authorization”);
   const secret = process.env.CRON_SECRET;
   if (!secret || !auth || auth !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: “Unauthorized” }, { status: 401 });
   }
+
+  const idem = await cronIdempotent(“expire-trials”);
+  if (!idem.ok) {
+    return NextResponse.json({ error: “already running” }, { status: 409 });
+  }
+
+  try {
 
   const now = new Date();
   const inOneDay = new Date(now.getTime() + 24 * 60 * 60 * 1000);
@@ -167,6 +178,11 @@ export async function POST(req: Request) {
     endingSoonCandidates: endingSoon.length,
     expiredCandidates: expired.length,
   });
+  } finally {
+    if (idem.status === "started") {
+      await cronMarkDone("expire-trials");
+    }
+  }
 }
 
 async function resolveOrgEmails(

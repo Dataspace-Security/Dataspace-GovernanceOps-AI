@@ -2,15 +2,13 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { writeAudit } from "@/lib/audit";
 import { activateSubscription } from "@/lib/billing";
+import { cronIdempotent, cronMarkDone, cronMarkError } from "@/lib/cron-idempotent";
 
 /**
  * Expired grants: move the organisation to Free and cancel any Autopay mandate.
  *
- * API-10 / DB-11 (docs/review/2026-11-22): the old version only flipped
- * `status` to "canceled" — the org could still hold an active mandate and a
- * non-free planKey, so `grantIsActive` alone was the only thing keeping
- * access blocked. This version actually falls the subscription to Free and
- * cancels the Cashfree mandate so the row and the payment provider agree.
+ * OPS-04: guarded by cronIdempotent so a double-fire or a replica restart
+ * cannot run the handler twice for the same job window.
  *
  * Guard with CRON_SECRET.
  *
@@ -22,6 +20,13 @@ export async function POST(req: Request) {
   if (!secret || auth !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  const idem = await cronIdempotent("expire-grants");
+  if (!idem.ok) {
+    return NextResponse.json({ error: "already running" }, { status: 409 });
+  }
+
+  try {
 
   const now = new Date();
 
@@ -84,4 +89,9 @@ export async function POST(req: Request) {
     expired: results.length,
     results,
   });
+  } finally {
+    if (idem.status === "started") {
+      await cronMarkDone("expire-grants");
+    }
+  }
 }

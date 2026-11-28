@@ -298,6 +298,19 @@ model Passkey {
   @@index([userId])
 }
 
+// ── Cron idempotency (OPS-04) ─────────────────────────────────
+// Prevents double-execution when a job is triggered twice or a replica
+// receives the same scheduled event.
+
+model CronRun {
+  id        String   @id @default(cuid())
+  job       String   @db.Text
+  startedAt DateTime @default(now())
+  finishedAt DateTime?
+  status    String   @default("running") // running | done | error
+  @@unique([job])
+}
+
 model Member {
   id             String   @id @default(cuid())
   userId         String
