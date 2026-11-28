@@ -36,7 +36,7 @@ export async function GET(req: Request) {
       orgId_provider: { orgId: user.orgId, provider: decoded.provider },
     },
     update: {},
-    create: { orgId: user.orgId, provider: decoded.provider, status: "mock" },
+    create: { orgId: user.orgId, provider: decoded.provider, status: "active" },
   });
   await setConnectorTokens(connector.id, tokens);
 
