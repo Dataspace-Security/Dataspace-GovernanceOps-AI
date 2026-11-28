@@ -81,6 +81,9 @@ export async function POST(req: Request) {
     }),
   ]);
 
+  // AUTHZ-07: revoke all sessions when the password changes so stolen
+  // session tokens cannot be reused after a compromise.
+  await prisma.session.deleteMany({ where: { userId: user.id } });
+
   return NextResponse.json({ ok: true });
-import { hasPlanFeature } from "@/lib/billing";
 }

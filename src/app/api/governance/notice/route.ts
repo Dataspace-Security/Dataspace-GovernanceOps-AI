@@ -167,6 +167,23 @@ export async function PATCH(req: Request) {
       );
     }
 
+    // SEC-08: published notices must carry all nine translations.
+    const offeredCodes = new Set(
+      (await import("@/lib/governance/privacy-notice"))
+        .NOTICE_LANGUAGES.map((l) => l.code),
+    );
+    const storedCount = notice.texts.filter((t) =>
+      offeredCodes.has(t.language),
+    ).length;
+    if (storedCount < 9) {
+      return NextResponse.json(
+        {
+          error: `Published notices require all 9 translations (${storedCount}/9 present). Generate translations before publishing.`,
+        },
+        { status: 422 },
+      );
+    }
+
     // Generate & store all language translations once at publish time.
     const persist = await persistNoticeTranslations({
       noticeId: notice.id,
