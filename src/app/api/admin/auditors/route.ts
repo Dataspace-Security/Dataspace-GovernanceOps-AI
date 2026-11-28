@@ -41,6 +41,30 @@ export async function POST(req: Request) {
   const { email, name, frameworks } = parsed.data;
   const uniqueFrameworks = [...new Set(frameworks)];
 
+  // API-11: enforce seat limit before creating the auditor user.
+  const sub = await prisma.subscription.findUnique({
+    where: { orgId },
+    select: { planKey: true, seatsUsed: true },
+  });
+  if (sub) {
+    const plan = await prisma.plan.findUnique({
+      where: { key: sub.planKey },
+      select: { seatLimit: true },
+    });
+    const seatLimit = plan?.seatLimit ?? 1;
+    if (sub.seatsUsed >= seatLimit) {
+      return NextResponse.json(
+        {
+          error: `Seat limit reached (${seatLimit}). Upgrade your plan to add more members.`,
+          seatLimit,
+          seatsUsed: sub.seatsUsed,
+        },
+        { status: 403 },
+      );
+    }
+  }
+
+  let tempPassword: string | null = null;
   const existing = await prisma.user.findUnique({ where: { email } });
   if (
     existing &&

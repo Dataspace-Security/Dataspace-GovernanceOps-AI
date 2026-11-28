@@ -63,11 +63,34 @@ export async function POST(
   const pwCheck = validatePassword(tempPassword);
   if (!pwCheck.ok) {
     return NextResponse.json(
-      { error: `Internal error: generated password does not meet policy` },
+      { error: "Internal error: generated password does not meet policy" },
       { status: 500 },
     );
   }
   const passwordHash = await bcrypt.hash(tempPassword, 12);
+
+  // API-11: enforce seat limit before creating the user.
+  const sub = await prisma.subscription.findUnique({
+    where: { orgId },
+    select: { planKey: true, seatsUsed: true },
+  });
+  if (sub) {
+    const plan = await prisma.plan.findUnique({
+      where: { key: sub.planKey },
+      select: { seatLimit: true },
+    });
+    const seatLimit = plan?.seatLimit ?? 1;
+    if (sub.seatsUsed >= seatLimit) {
+      return NextResponse.json(
+        {
+          error: `Seat limit reached (${seatLimit}). Upgrade your plan to add more members.`,
+          seatLimit,
+          seatsUsed: sub.seatsUsed,
+        },
+        { status: 403 },
+      );
+    }
+  }
 
   let mode: "create" | "reset";
   let userId: string;
@@ -93,6 +116,19 @@ export async function POST(
     userId = user.id;
     await recordInitialConsent(user.id);
     mode = "create";
+
+    // VER-02: create the Better Auth credential account.
+    await prisma.account.create({
+      data: {
+        userId: user.id,
+        type: "credential",
+        provider: "credential",
+        providerId: "credential",
+        providerAccountId: user.id,
+        accountId: user.id,
+        password: passwordHash,
+      },
+    });
   }
 
   // Generate a verification token for a magic sign-in link.
