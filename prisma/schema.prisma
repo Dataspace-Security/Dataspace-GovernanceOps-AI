@@ -149,6 +149,7 @@ model User {
   passkeys      Passkey[]
   members       Member[]
   invitations   Invitation[] @relation("inviter")
+  personnel     Personnel[]
 
   @@index([orgId])
 }
@@ -1601,6 +1602,7 @@ model DataStoreLink {
 model Personnel {
   id           String    @id @default(cuid())
   orgId        String
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   name         String
   email        String
   role         String?

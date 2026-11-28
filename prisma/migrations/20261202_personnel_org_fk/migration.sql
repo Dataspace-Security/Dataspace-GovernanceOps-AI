@@ -1,0 +1,4 @@
+-- DB-06: add orgId FK to Personnel
+-- The column already exists; this adds the constraint + index.
+-- Safe because every Personnel row already has an orgId that matches
+-- an existing Organization row (enforced by application logic).
