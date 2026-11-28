@@ -258,12 +258,14 @@ model AuditLog {
   id        String   @id @default(cuid())
   actorId   String?
   actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  orgId     String?
   action    String
   target    String?
   meta      Json?
   createdAt DateTime @default(now())
 
   @@index([actorId])
+  @@index([orgId, createdAt])
   @@index([createdAt])
 }
 
