@@ -136,4 +136,5 @@ export async function DELETE(
   });
   await writeAudit(user.id, "sebi.vapt.report.remove", id, { orgId });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

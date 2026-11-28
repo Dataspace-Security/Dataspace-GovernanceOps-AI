@@ -55,4 +55,5 @@ export async function GET() {
       "Content-Disposition": `attachment; filename="governanceops-data-${user.id}.json"`,
     },
   });
+import { hasPlanFeature } from "@/lib/billing";
 }

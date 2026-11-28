@@ -34,4 +34,5 @@ export async function POST(req: Request) {
   await prisma.user.delete({ where: { id: user.id } });
 
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

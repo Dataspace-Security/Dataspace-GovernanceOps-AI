@@ -91,4 +91,5 @@ export async function PATCH(req: Request) {
   }
 
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

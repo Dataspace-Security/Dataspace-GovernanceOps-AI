@@ -306,4 +306,5 @@ export async function GET() {
       "Content-Disposition": `attachment; filename="iso-27001-readiness-report.pdf"`,
     },
   });
+import { hasPlanFeature } from "@/lib/billing";
 }

@@ -73,4 +73,5 @@ export async function POST() {
 
   await writeAudit(user.id, "iso.cert_plan.draft", orgId, { orgId, ai });
   return NextResponse.json({ plan, ai });
+import { hasPlanFeature } from "@/lib/billing";
 }

@@ -35,4 +35,5 @@ export async function GET() {
       "Content-Disposition": `attachment; filename="${NSE_BSE_FILENAMES.exception}"`,
     },
   });
+import { hasPlanFeature } from "@/lib/billing";
 }

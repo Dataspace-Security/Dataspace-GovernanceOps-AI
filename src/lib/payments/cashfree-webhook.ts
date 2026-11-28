@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
+  openMandatePeriod,
+  extendPaidPeriodForDebit,
+  recordFailedDebit,
   activateSubscription,
-  isAlreadyActiveFor,
-  renewSubscriptionPeriod,
+  cancelPreviousMandateIfConfirmed,
 } from "@/lib/billing";
 import { verifyWebhookSignature } from "@/lib/payments/cashfree-signature";
 import { parseMandateId } from "@/lib/payments/mandate-id";
@@ -327,6 +329,30 @@ async function processCashfreeWebhook(req: Request): Promise<Response> {
         ),
       );
     }
+
+    // API-27: create an invoice for the paid framework add-on purchase.
+    try {
+      const periodStart = new Date();
+      const periodEnd = new Date(periodStart);
+      periodEnd.setFullYear(periodEnd.getFullYear() + 1);
+      await prisma.invoice.create({
+        data: {
+          orgId: frameworkOrgId,
+          planKey: framework.key as never,
+          billingCycle: "annual",
+          status: "paid",
+          amountPaise: paymentAmountPaise,
+          currency: "INR",
+          periodStart,
+          periodEnd,
+          paidAt: new Date(),
+          cashfreeOrderId: String(order.cf_order_id ?? ""),
+          cashfreePaymentId: paymentId,
+        },
+      });
+    } catch (invoiceErr) {
+      console.error("[cashfree-webhook] framework invoice create failed", invoiceErr);
+    }
   }
 
   await prisma.paymentEvent.upsert({
@@ -358,15 +384,15 @@ async function handleRefundEvent(
   const order = event.data?.order;
   const payment = event.data?.payment;
   const cashfreeOrderId = order?.cf_order_id ? String(order.cf_order_id) : null;
+  // API-08: refund amount distinguishes partial from full refunds.
+  const refundAmount = payment?.payment_amount ?? order?.order_amount ?? 0;
 
   logStructured("info", "received refund/chargeback event", {
     type: event.type,
     cashfreeOrderId,
+    refundAmount,
   });
 
-  // Mark the invoice as void if we can find it by cf_order_id.
-  // If no matching invoice exists (e.g. a framework one-time purchase), we
-  // still ack with 200 — Cashfree doesn't need to retry.
   if (!cashfreeOrderId) {
     logStructured("warn", "refund event without cf_order_id", {
       type: event.type,
@@ -386,16 +412,52 @@ async function handleRefundEvent(
     return NextResponse.json({ ok: true, ignored: true });
   }
 
+  // API-08: a partial refund only voids the invoice; the subscription stays
+  // active. A full refund voids the invoice and cancels the mandate, then
+  // falls the org to Free. One-time framework purchases are only voided.
+  const isFullRefund = refundAmount >= invoice.amountPaise;
+  const isSubscription = isFullRefund
+    && (invoice.billingCycle !== "annual" || invoice.planKey === "free"
+      ? false
+      : await prisma.subscription.findFirst({
+          where: {
+            OR: [
+              { cashfreeSubscriptionId: { endsWith: invoice.cashfreeOrderId ?? "" } },
+            ],
+          },
+        }).then(s => s != null));
+
   await prisma.invoice.update({
     where: { id: invoice.id },
     data: { status: "void" },
   });
+
+  if (isSubscription) {
+    const sub = await prisma.subscription.findFirst({
+      where: { invoices: { some: { id: invoice.id } } },
+    });
+    if (sub?.cashfreeSubscriptionId) {
+      try {
+        const { manageCashfreeSubscription } = await import(
+          "@/lib/payments/cashfree-subscription"
+        );
+        await manageCashfreeSubscription(sub.cashfreeSubscriptionId, "CANCEL");
+      } catch {
+        // Best-effort; the voided invoice is the source of truth.
+      }
+    }
+    await activateSubscription(invoice.orgId, "free", "monthly", "manual", {
+      startImmediately: true,
+      compExpiresAt: null,
+    });
+  }
 
   try {
     await writeAudit(null, "billing.payment.refunded", invoice.orgId, {
       invoiceId: invoice.id,
       eventType: event.type,
       cashfreeOrderId,
+      subscriptionCancelled: isSubscription,
     });
   } catch (auditErr) {
     console.error("[cashfree-webhook] audit write failed", auditErr);
@@ -405,6 +467,7 @@ async function handleRefundEvent(
     invoiceId: invoice.id,
     orgId: invoice.orgId,
     type: event.type,
+    subscriptionCancelled: isSubscription,
   });
 
   return NextResponse.json({ ok: true, voided: invoice.id });
@@ -517,33 +580,58 @@ async function handleNativeSubscriptionEvent(
     String(payment.payment_type ?? "").toUpperCase() !== "AUTH";
 
   if (active && !isRenewalDebit) {
-    // Repeated auth callbacks must not push the period forward again.
-    const already = isAlreadyActiveFor(sub, planKey, new Date());
-    const activated = already
-      ? sub
-      : await activateSubscription(sub.orgId, planKey, cycle, "cashfree");
-    // Mandate / auth success can activate the plan before the first debit.
-    // Ensure an invoice exists so Billing is not empty until the charge webhook.
-    if (planKey !== "free" && !already) {
+    // API-03/API-04 (docs/review/2026-11-22): mandate authorisation is a
+    // refundable ₹1 charge — grant only a short provisional window (until the
+    // first real debit is due) and record nothing as paid. Activation is
+    // one-shot per mandate (activatedMandateId), so a replayed callback
+    // cannot mint another free cycle. The full paid period + paid invoice
+    // come from the successful debit webhook.
+    const mandateId = merchantId || sub.cashfreeSubscriptionId || "";
+    // API-13: capture the mandate amount from the authorization_details so
+    // each debit can be validated against the agreed amount.
+    const authAmountRaw =
+      typeof authorization.authorization_amount === "number"
+        ? authorization.authorization_amount
+        : null;
+    const mandateAmountPaise =
+      authAmountRaw != null ? Math.round(authAmountRaw * 100) : null;
+    const activated = await openMandatePeriod(
+      sub.orgId,
+      mandateId,
+      planKey,
+      cycle,
+      remote.nextScheduleDate
+        ? new Date(String(remote.nextScheduleDate))
+        : null,
+      mandateAmountPaise,
+    );
+    if (activated !== null) {
+      // API-05: the old mandate can now be cancelled — the new one has
+      // confirmed authorisation and the org has coverage.
+      await cancelPreviousMandateIfConfirmed(sub.orgId, mandateId);
+    }
+    if (activated === null) {
+      // One-shot: this mandate already opened a period — nothing to do.
+    } else if (planKey !== "free") {
       const deferred = activated.status === "trialing";
-      const period =
-        !deferred && activated.currentPeriodEnd
-          ? periodFromSubscriptionEnd(activated.currentPeriodEnd, cycle)
-          : undefined;
-      const merchantSubId =
-        merchantId || sub.cashfreeSubscriptionId || activated.id;
-      await recordSubscriptionInvoice({
-        orgId: sub.orgId,
-        subscriptionId: activated.id,
-        planKey,
-        billingCycle: cycle,
-        paymentId: `autopay_${merchantSubId}`,
-        deferred,
-        trialEndsAt: activated.trialEndsAt,
-        periodStart: period?.periodStart,
-        periodEnd: period?.periodEnd,
-        event: "billing.subscription.webhook_activated",
-      });
+      if (!deferred) {
+        const period =
+          activated.currentPeriodEnd && !deferred
+            ? periodFromSubscriptionEnd(activated.currentPeriodEnd, cycle)
+            : undefined;
+        await recordSubscriptionInvoice({
+          orgId: sub.orgId,
+          subscriptionId: activated.id,
+          planKey,
+          billingCycle: cycle,
+          paymentId: `autopay_${mandateId}`,
+          deferred,
+          trialEndsAt: activated.trialEndsAt,
+          periodStart: period?.periodStart,
+          periodEnd: period?.periodEnd,
+          event: "billing.subscription.webhook_activated",
+        });
+      }
     }
   } else if (terminal) {
     await prisma.subscription.update({
@@ -551,10 +639,10 @@ async function handleNativeSubscriptionEvent(
       data: { status: "canceled" },
     });
   } else if (pastDue) {
-    await prisma.subscription.update({
-      where: { id: sub.id },
-      data: { status: "past_due" },
-    });
+    // API-03 (docs/review/2026-11-22): a failed debit that has never paid
+    // must clamp the provisional period to the failure time so the org
+    // lapses; paid mandates keep their end for the renewal grace window.
+    await recordFailedDebit(sub.orgId, merchantId || sub.cashfreeSubscriptionId || "");
   }
 
   const paymentId = payment.payment_id ?? payment.cf_payment_id;
@@ -562,43 +650,42 @@ async function handleNativeSubscriptionEvent(
     payment.payment_amount ?? payment.amount ?? 0,
   );
   if (isRenewalDebit && paymentId && amountPaise > 0) {
-    // Idempotent per Cashfree payment id: a redelivered event must not
-    // extend the period twice.
-    const seen = await prisma.paymentEvent.findUnique({
-      where: { payment_id: String(paymentId) },
-      select: { id: true },
-    });
-    if (!seen) {
-      // First debit after authorisation covers the period that activation
-      // already opened; every later debit is a renewal that opens a new one.
-      const priorDebits = await prisma.paymentEvent.count({
-        where: {
-          orgId: sub.orgId,
-          event: { contains: "PAYMENT_SUCCESS" },
-          payment_id: { not: { startsWith: "autopay_" } },
-        },
-      });
-      const isFirstDebit =
-        priorDebits === 0 && sub.status === "active" && sub.planKey === planKey;
-      const renewed = isFirstDebit
-        ? await prisma.subscription.findUnique({ where: { id: sub.id } })
-        : await renewSubscriptionPeriod(sub.orgId, cycle);
-      const period =
-        renewed?.currentPeriodEnd != null
-          ? periodFromSubscriptionEnd(renewed.currentPeriodEnd, cycle)
+    // API-21: extendPaidPeriodForDebit claims the PaymentEvent inside the
+    // transaction — a redelivered event returns "alreadyProcessed" and the
+    // period is extended only once.  The invoice is written after the period
+    // move so it records the correct window.
+    const cfPaymentId = String(paymentId);
+    const mandateId = merchantId || sub.cashfreeSubscriptionId || "";
+    const result = await extendPaidPeriodForDebit({
+      orgId: sub.orgId,
+      mandateId,
+      cfPaymentId,
+      cycle,
+      amountPaise,
+      writePaidInvoice: async () => {
+        const updated = await prisma.subscription.findUnique({
+          where: { orgId: sub.orgId },
+          select: { currentPeriodEnd: true },
+        });
+        const invPeriod = updated?.currentPeriodEnd
+          ? periodFromSubscriptionEnd(updated.currentPeriodEnd, cycle)
           : undefined;
-      await recordSubscriptionInvoice({
-        orgId: sub.orgId,
-        subscriptionId: sub.id,
-        planKey,
-        billingCycle: cycle,
-        amountPaise,
-        paymentId: String(paymentId),
-        periodStart: period?.periodStart,
-        periodEnd: period?.periodEnd,
-        event: String(event.type ?? "SUBSCRIPTION_PAYMENT_SUCCESS"),
-      });
-    }
+        await recordSubscriptionInvoice({
+          orgId: sub.orgId,
+          subscriptionId: sub.id,
+          planKey,
+          billingCycle: cycle,
+          amountPaise,
+          paymentId: cfPaymentId,
+          periodStart: invPeriod?.periodStart,
+          periodEnd: invPeriod?.periodEnd,
+          event: String(event.type ?? "SUBSCRIPTION_PAYMENT_SUCCESS"),
+          method: String(payment.payment_method ?? ""),
+        });
+      },
+    });
+    // extendPaidPeriodForDebit returns "alreadyProcessed" on redelivery —
+    // ack with 200, the transaction inside already handled everything else.
   }
   await writeAudit(null, "billing.subscription.webhook", sub.orgId, {
     type: event.type,

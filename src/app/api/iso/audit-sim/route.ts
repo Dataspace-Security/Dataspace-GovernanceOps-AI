@@ -38,4 +38,5 @@ export async function POST(req: Request) {
   });
   await writeAudit(user.id, "iso.auditsim.respond", questionId, { orgId });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

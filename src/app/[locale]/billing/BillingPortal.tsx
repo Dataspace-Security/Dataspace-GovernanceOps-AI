@@ -1251,9 +1251,12 @@ export function BillingPortal({
                   if (
                     e.key === "Enter" &&
                     phoneInput.trim() &&
-                    pendingPlanKey
+                    pendingPlanKey &&
+                    !busy
                   ) {
-                    choose(pendingPlanKey, phoneInput.trim());
+                    e.preventDefault();
+                    e.stopPropagation();
+                    choose(pendingPlanKey, phoneInput.trim(), { reauthorize });
                   }
                 }}
                 className="border-border bg-background text-foreground focus:ring-primary/50 w-full rounded-lg border px-3.5 py-2.5 text-sm transition-all focus:ring-2 focus:outline-none"

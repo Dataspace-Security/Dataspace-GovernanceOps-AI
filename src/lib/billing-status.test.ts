@@ -154,13 +154,27 @@ describe("grantIsActive (Autopay renewal lapse)", () => {
     ).toBe(false);
   });
 
-  it("never lapses manual / comp grants on currentPeriodEnd (they use compExpiresAt)", () => {
+  it("lapses a manual / comp grant on currentPeriodEnd even without a mandate (close loophole)", () => {
     const longAgo = new Date(now.getTime() - 400 * day);
     expect(
       grantIsActive(
         {
           status: "active",
           currentPeriodEnd: longAgo,
+          cashfreeSubscriptionId: null,
+        },
+        now,
+      ),
+    ).toBe(false);
+  });
+
+  it("stays active within the current period for a manual grant", () => {
+    const future = new Date(now.getTime() + 30 * day);
+    expect(
+      grantIsActive(
+        {
+          status: "active",
+          currentPeriodEnd: future,
           cashfreeSubscriptionId: null,
         },
         now,

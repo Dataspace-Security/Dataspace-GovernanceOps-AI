@@ -53,4 +53,5 @@ export async function POST(req: Request) {
     parsed.data.purposeKey,
   );
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

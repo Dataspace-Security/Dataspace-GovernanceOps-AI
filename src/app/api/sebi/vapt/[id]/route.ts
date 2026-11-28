@@ -138,4 +138,5 @@ export async function DELETE(
   await prisma.sebiVaptEngagement.delete({ where: { id } });
   await writeAudit(user.id, "sebi.vapt.delete", id, { orgId });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

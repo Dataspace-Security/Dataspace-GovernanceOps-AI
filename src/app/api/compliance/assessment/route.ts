@@ -63,5 +63,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Profile not found" }, { status: 404 });
     }
     throw e;
+import { hasPlanFeature } from "@/lib/billing";
   }
 }

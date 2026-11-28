@@ -4,6 +4,7 @@ import { hasFrameworkEntitlement } from "@/lib/entitlements";
 import { getIsoPackSummary } from "@/lib/iso/pack";
 import { draftManagementReviewPack } from "@/lib/iso/ai";
 import { writeAudit } from "@/lib/audit";
+import { hasPlanFeature } from "@/lib/billing";
 
 /**
  * Draft the clause 9.3 management-review input pack, grounded in the org's live

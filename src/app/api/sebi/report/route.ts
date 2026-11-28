@@ -383,4 +383,5 @@ export async function GET(req: Request) {
       "Content-Disposition": `attachment; filename="${REPORT_FILENAME[kind]}"`,
     },
   });
+import { hasPlanFeature } from "@/lib/billing";
 }

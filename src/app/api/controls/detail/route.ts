@@ -102,4 +102,5 @@ export async function GET(req: Request) {
       })),
     })),
   });
+import { hasPlanFeature } from "@/lib/billing";
 }

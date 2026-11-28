@@ -389,6 +389,8 @@ export function FrameworkCatalog({
                     phoneInput.trim() &&
                     pendingCheckout
                   ) {
+                    e.preventDefault();
+                    e.stopPropagation();
                     checkout(
                       pendingCheckout.frameworkKey,
                       pendingCheckout.mode,

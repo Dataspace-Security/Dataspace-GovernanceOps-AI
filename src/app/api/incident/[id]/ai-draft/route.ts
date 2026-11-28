@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { hasRole } from "@/lib/utils";
 import { draftBreachNotice } from "@/lib/ai/operational";
+import { hasPlanFeature } from "@/lib/billing";
 
 const schema = z.object({ audience: z.enum(["board", "principals"]) });
 
@@ -13,6 +14,13 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const user = await requireUser();
+    if (user instanceof Response || !user.orgId) return user;
+  if (!(await hasPlanFeature(user.orgId, "ai"))) {
+    return NextResponse.json(
+      { error: "This feature requires a higher plan." },
+      { status: 403 },
+    );
+  }
   if (!user.orgId || !hasRole(user.role, "ADMIN")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }

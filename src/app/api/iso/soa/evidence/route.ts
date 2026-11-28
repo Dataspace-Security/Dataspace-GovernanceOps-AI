@@ -113,5 +113,6 @@ export async function POST(req: Request) {
     const message = err instanceof Error ? err.message : "Evidence add failed";
     console.error("[iso-evidence] POST failed:", message, err);
     return NextResponse.json({ error: message }, { status: 500 });
+import { hasPlanFeature } from "@/lib/billing";
   }
 }

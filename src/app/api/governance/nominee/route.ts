@@ -19,6 +19,10 @@ const schema = z.object({
 
 async function requireAdminOrg() {
   const user = await requireUser();
+  if (user instanceof Response) return user;
+  if (!user.orgId) return NextResponse.json({ error: "No organisation" }, { status: 400 });
+  if (!(await hasPlanFeature(user.orgId, "governance")))
+    return NextResponse.json({ error: "This feature requires a higher plan." }, { status: 403 });
   if (!user.orgId || !hasRole(user.role, "ADMIN")) return null;
   return user;
 }
@@ -67,4 +71,5 @@ export async function DELETE(req: Request) {
     data: { actorId: user.id, action: "nominee.delete", target: id },
   });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

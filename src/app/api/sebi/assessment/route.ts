@@ -38,5 +38,6 @@ export async function POST() {
       );
     }
     throw e;
+import { hasPlanFeature } from "@/lib/billing";
   }
 }

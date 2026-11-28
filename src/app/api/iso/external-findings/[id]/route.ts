@@ -49,4 +49,5 @@ export async function PATCH(
     status: parsed.data.status,
   });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

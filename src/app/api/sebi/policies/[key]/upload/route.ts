@@ -97,4 +97,5 @@ export async function POST(
     fileName: file.name,
   });
   return NextResponse.json({ id: doc.id, fileName: file.name });
+import { hasPlanFeature } from "@/lib/billing";
 }

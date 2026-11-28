@@ -139,4 +139,5 @@ export async function DELETE(
   await prisma.sebiCciFiling.delete({ where: { id } });
   await writeAudit(user.id, "sebi.ccifiling.delete", id, { orgId });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

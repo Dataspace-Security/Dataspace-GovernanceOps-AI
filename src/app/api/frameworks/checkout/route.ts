@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/session";
 import { getProvider } from "@/lib/payments";
-import { grantFrameworkEntitlement } from "@/lib/entitlements";
+import { grantFrameworkEntitlement, isEntitlementActive } from "@/lib/entitlements";
 import { FRAMEWORK_PRODUCTS } from "@/lib/framework-catalog";
 import { writeAudit } from "@/lib/audit";
 
@@ -27,6 +27,10 @@ function findProduct(key: string) {
  */
 export async function POST(req: Request) {
   const user = await requireRole("ADMIN");
+  if (user instanceof Response) return user;
+  if (!user.orgId) return NextResponse.json({ error: "No organisation" }, { status: 400 });
+  if (!(await hasPlanFeature(user.orgId, "governance")))
+    return NextResponse.json({ error: "This feature requires a higher plan." }, { status: 403 });
   if (!user.orgId) {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });
   }
@@ -55,6 +59,27 @@ export async function POST(req: Request) {
 
   const isTrial = mode === "trial";
   const price = isTrial ? 0 : product.priceInr * 100;
+
+  // API-02: one trial per org per framework. Reject duplicate trial requests
+  // — the org already holds an active or trialing entitlement.
+  if (isTrial) {
+    const existing = await prisma.frameworkEntitlement.findUnique({
+      where: { orgId_frameworkKey: { orgId: user.orgId, frameworkKey } },
+      select: { status: true, expiresAt: true },
+    });
+    if (existing && isEntitlementActive(existing)) {
+      return NextResponse.json(
+        {
+          error:
+            "You already have an active or trial access to this framework. " +
+            "Upgrade to the full plan from your billing page when ready.",
+          frameworkKey,
+          existingStatus: existing.status,
+        },
+        { status: 409 },
+      );
+    }
+  }
 
   // Use Cashfree for paid framework purchases.
   const adapter = await getProvider("cashfree");
@@ -122,6 +147,8 @@ export async function POST(req: Request) {
       frameworkKey,
       mode,
       devActivated: false,
+      // API-27: return the payment session so the frontend can complete checkout.
+      checkoutData: order.checkoutData,
     });
   }
 
@@ -146,4 +173,5 @@ export async function POST(req: Request) {
     },
   );
   return NextResponse.json({ frameworkKey, mode: source, devActivated: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

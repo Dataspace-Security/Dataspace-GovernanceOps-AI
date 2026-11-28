@@ -5,6 +5,7 @@ import { hasFrameworkEntitlement } from "@/lib/entitlements";
 import { ISO_27001_ANNEX_A } from "@/lib/iso/catalog";
 import { draftSoaJustification } from "@/lib/iso/ai";
 import { writeAudit } from "@/lib/audit";
+import { hasPlanFeature } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 

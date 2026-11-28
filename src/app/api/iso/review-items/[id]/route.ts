@@ -37,4 +37,5 @@ export async function PATCH(
   });
   await writeAudit(user.id, "iso.review.item.update", id, { orgId });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

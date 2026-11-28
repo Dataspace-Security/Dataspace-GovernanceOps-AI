@@ -78,4 +78,5 @@ function contactInbox(): string {
   const configured = process.env.CONTACT_INBOX?.trim();
   if (configured) return parseFromAddress(configured).address;
   return SUPPORT_EMAIL;
+import { hasPlanFeature } from "@/lib/billing";
 }

@@ -69,4 +69,5 @@ export async function DELETE(
   }
   await writeAudit(user.id, "compliance.evidence.delete", id, {});
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

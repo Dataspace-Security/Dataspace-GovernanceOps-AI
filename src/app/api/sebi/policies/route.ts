@@ -16,4 +16,5 @@ export async function GET() {
   }
   const register = await getPolicyRegister(orgId);
   return NextResponse.json(register);
+import { hasPlanFeature } from "@/lib/billing";
 }

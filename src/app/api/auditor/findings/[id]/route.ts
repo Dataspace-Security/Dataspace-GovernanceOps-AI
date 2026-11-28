@@ -87,4 +87,5 @@ export async function DELETE(
     framework: auth.finding.framework,
   });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

@@ -11,4 +11,5 @@ export async function GET() {
     select: { key: true, name: true },
   });
   return NextResponse.json({ frameworks });
+import { hasPlanFeature } from "@/lib/billing";
 }

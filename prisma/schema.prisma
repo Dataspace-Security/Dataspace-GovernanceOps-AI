@@ -504,6 +504,29 @@ model Subscription {
   provider               String?            @default("cashfree")
   // Non-null when a downgrade is scheduled and pending activation at period end.
   pendingPlanKey         PlanKey?
+  // Billing activation model (API-03/04/06, docs/review/2026-11-22):
+  // Mandate authorisation grants only a short provisional window and records
+  // nothing as paid. These two fields make activation one-shot per mandate
+  // and let a debit be recognised as the first (paid) charge of its mandate
+  // instead of a renewal.
+  // The mandate (Cashfree subscription id) this row's period was last
+  // activated for. Reset to null when a new mandate activates; when it
+  // already equals the incoming mandate, re-activation is refused so a
+  // replayed authorisation callback cannot mint another free period.
+  activatedMandateId     String?
+  // The real Cashfree cf_payment_id of the last successful debit for the
+  // current mandate. Null until the first paid debit lands; lets the webhook
+  // tell "first debit" (open a fresh paid period) from "renewal" (extend).
+  lastDebitPaymentId     String?
+  // API-05 (docs/review/2026-11-22): when the org has a new mandate being
+  // authorised, the old mandate is stored here until the new one is confirmed.
+  // This lets the old Autopay keep running (avoiding a coverage gap) and lets
+  // us cancel it only after the replacement is live.
+  previousCashfreeSubscriptionId String?
+  // API-13 (docs/review/2026-11-22): the recurring amount (paise) Cashfree
+  // authorised for this mandate, captured at activation time. Used to
+  // validate debits against the agreed mandate amount and the plan price.
+  mandateAmountPaise     Int?
   createdAt              DateTime           @default(now())
   invoices               Invoice[]
 }

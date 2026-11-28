@@ -24,4 +24,5 @@ export async function GET() {
     ]),
   ].filter((k) => known.has(k));
   return NextResponse.json({ frameworks });
+import { hasPlanFeature } from "@/lib/billing";
 }

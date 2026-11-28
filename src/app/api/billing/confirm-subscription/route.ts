@@ -2,14 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireRole, ForbiddenError } from "@/lib/session";
-import { activateSubscription, isAlreadyActiveFor } from "@/lib/billing";
+import { openMandatePeriod, cancelPreviousMandateIfConfirmed } from "@/lib/billing";
 import { parseMandateId } from "@/lib/payments/mandate-id";
 import { fetchCashfreeSubscription } from "@/lib/payments/cashfree-subscription";
 import { writeAudit } from "@/lib/audit";
-import {
-  periodFromSubscriptionEnd,
-  recordSubscriptionInvoice,
-} from "@/lib/invoices/record";
 
 const schema = z.object({ subscriptionId: z.string().min(3).max(80) });
 
@@ -96,9 +92,23 @@ export async function POST(req: Request) {
   const cycle =
     mandate?.billingCycle ??
     (sub.billingCycle === "annual" ? "annual" : "monthly");
-  // Idempotent: the billing page retries this call; a plan that is already
-  // active on an unexpired period must not have its period extended again.
-  if (isAlreadyActiveFor(sub, targetPlanKey, new Date())) {
+
+  // API-03 / API-04 (docs/review/2026-11-22): authorisation is a ₹1
+  // refundable charge — it grants only a short *provisional* window (until
+  // the first real debit is due) and records nothing as paid. The full paid
+  // period and the paid invoice come from the successful debit webhook.
+  // Activation is one-shot per mandate (activatedMandateId), so a replayed
+  // callback or a failed-renewal retry cannot mint another free cycle.
+  const activated = await openMandatePeriod(
+    user.orgId,
+    parsed.data.subscriptionId,
+    targetPlanKey,
+    cycle,
+    remote.nextScheduleDate ? new Date(remote.nextScheduleDate) : null,
+    remote.authorizationAmountPaise ?? null,
+  );
+  // One-shot: this mandate already opened a period — nothing changed.
+  if (activated === null) {
     return NextResponse.json({
       ok: true,
       status: sub.status,
@@ -106,32 +116,14 @@ export async function POST(req: Request) {
       alreadyActive: true,
     });
   }
-  const activated = await activateSubscription(
-    user.orgId,
-    targetPlanKey,
-    cycle,
-    "cashfree",
-  );
-  const deferred = activated.status === "trialing";
-  const period =
-    !deferred && activated.currentPeriodEnd
-      ? periodFromSubscriptionEnd(activated.currentPeriodEnd, cycle)
-      : undefined;
 
-  await recordSubscriptionInvoice({
-    orgId: user.orgId,
-    subscriptionId: activated.id,
-    planKey: targetPlanKey,
-    billingCycle: cycle,
-    paymentId: `autopay_${parsed.data.subscriptionId}`,
-    deferred,
-    trialEndsAt: activated.trialEndsAt,
-    periodStart: period?.periodStart,
-    periodEnd: period?.periodEnd,
-    event: deferred
-      ? "billing.confirm_subscription_deferred"
-      : "billing.confirm_subscription",
-  });
+  // API-05: cancel the previous mandate now that the new one is confirmed.
+  await cancelPreviousMandateIfConfirmed(user.orgId, parsed.data.subscriptionId);
+
+  const deferred = activated.status === "trialing";
+  // No invoice here: the deferred (purchase during trial) case is still
+  // deferred; the paid case is invoiced by the debit webhook with the real
+  // amount. The old "paid-at-list-price" invoice on authorisation is gone.
 
   await writeAudit(user.id, "billing.subscription.authorized", user.orgId, {
     subscriptionId: parsed.data.subscriptionId,

@@ -1,4 +1,4 @@
-import { randomBytes } from "crypto";
+import { randomBytes } from "node:crypto";
 
 /**
  * Option B — franchise self-serve enablement. A provisioned franchise sub-tenant
@@ -9,7 +9,7 @@ import { randomBytes } from "crypto";
  * the assessment; HQ keeps read-only oversight.
  */
 
-/** 12-char URL-safe temporary password (~72 bits). */
+/** Policy-compliant temporary password (AUTHZ-09). */
 export function generateTempPassword(): string {
-  return randomBytes(9).toString("base64url");
+  return randomBytes(9).toString("base64url") + "A1!";
 }

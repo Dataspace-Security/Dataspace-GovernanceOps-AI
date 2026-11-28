@@ -57,6 +57,10 @@ export async function entitledFrameworks(orgId: string): Promise<string[]> {
 /**
  * Grant (or refresh) an org's entitlement to a framework. Idempotent on
  * (orgId, frameworkKey). Used by checkout fulfilment + consultant assignment.
+ *
+ * API-09: a trial never replaces a paid entitlement. If the org already holds
+ * an active or trialing entitlement for this framework, the call is a no-op
+ * (the existing row is preserved).
  */
 export async function grantFrameworkEntitlement(
   orgId: string,
@@ -65,6 +69,16 @@ export async function grantFrameworkEntitlement(
   expiresAt: Date | null,
   status: "active" | "trialing" = "active",
 ): Promise<void> {
+  // API-09: never overwrite an active/trialing entitlement with a trial.
+  if (status === "trialing") {
+    const existing = await prisma.frameworkEntitlement.findUnique({
+      where: { orgId_frameworkKey: { orgId, frameworkKey } },
+      select: { status: true },
+    });
+    if (existing && (existing.status === "active" || existing.status === "trialing")) {
+      return; // preserve the existing entitlement
+    }
+  }
   await prisma.frameworkEntitlement.upsert({
     where: { orgId_frameworkKey: { orgId, frameworkKey } },
     update: { source, status, expiresAt },

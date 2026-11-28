@@ -34,4 +34,5 @@ export async function POST() {
     elevated: m.high + m.critical,
   });
   return NextResponse.json({ ok: true, snapshot: m }, { status: 201 });
+import { hasPlanFeature } from "@/lib/billing";
 }

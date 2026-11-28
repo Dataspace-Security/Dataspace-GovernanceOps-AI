@@ -380,4 +380,5 @@ export async function GET() {
       "Content-Disposition": `attachment; filename="sebi-auditor-evidence-pack.zip"`,
     },
   });
+import { hasPlanFeature } from "@/lib/billing";
 }

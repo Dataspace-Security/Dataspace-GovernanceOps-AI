@@ -39,4 +39,5 @@ export async function POST(req: Request) {
 
   await writeAudit(user.id, "sebi.soc_efficacy.create", review.id, { orgId });
   return NextResponse.json({ ok: true, id: review.id });
+import { hasPlanFeature } from "@/lib/billing";
 }

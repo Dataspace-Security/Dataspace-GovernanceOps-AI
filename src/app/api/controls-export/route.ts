@@ -12,6 +12,10 @@ import { controlsRegisterCsv } from "@/lib/compliance/registers";
  */
 export async function GET(req: Request) {
   const user = await requireUser();
+  if (user instanceof Response) return user;
+  if (!user.orgId) return NextResponse.json({ error: "No organisation" }, { status: 400 });
+  if (!(await hasPlanFeature(user.orgId, "governance")))
+    return NextResponse.json({ error: "This feature requires a higher plan." }, { status: 403 });
   if (!user.orgId) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -27,4 +31,5 @@ export async function GET(req: Request) {
       "Content-Disposition": `attachment; filename="${filename}"`,
     },
   });
+import { hasPlanFeature } from "@/lib/billing";
 }

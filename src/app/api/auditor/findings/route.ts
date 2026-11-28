@@ -46,4 +46,5 @@ export async function POST(req: Request) {
     severity,
   });
   return NextResponse.json({ ok: true, id: finding.id }, { status: 201 });
+import { hasPlanFeature } from "@/lib/billing";
 }

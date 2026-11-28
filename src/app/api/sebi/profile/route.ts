@@ -92,4 +92,5 @@ export async function POST(req: Request) {
   });
 
   return NextResponse.json({ profileId: profile.id, categorySource });
+import { hasPlanFeature } from "@/lib/billing";
 }

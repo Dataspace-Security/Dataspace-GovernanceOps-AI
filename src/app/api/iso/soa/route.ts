@@ -49,4 +49,5 @@ export async function PATCH(req: Request) {
   });
   await writeAudit(user.id, "iso.soa.update", controlCode, { orgId });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

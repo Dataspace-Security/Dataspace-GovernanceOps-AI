@@ -11,6 +11,7 @@ import { sendEmail, invitationEmail } from "@/lib/mail";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
 import type { Role } from "@prisma/client";
+import { validatePassword } from "@/lib/password-policy";
 
 const inviteSchema = z.object({
   email: z.string().email(),
@@ -32,6 +33,10 @@ const inviteSchema = z.object({
  */
 export async function POST(req: Request) {
   const user = await requireRole("ADMIN");
+  if (user instanceof Response) return user;
+  if (!user.orgId) return NextResponse.json({ error: "No organisation" }, { status: 400 });
+  if (!(await hasPlanFeature(user.orgId, "governance")))
+    return NextResponse.json({ error: "This feature requires a higher plan." }, { status: 403 });
   if (!user.orgId) {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });
   }
@@ -40,18 +45,25 @@ export async function POST(req: Request) {
   const writeGuard = guardWrite(req, "orgs:members:invite", user.id, 20);
   if (writeGuard) return writeGuard;
 
-  // Check seat limit from subscription
+  // Check seat limit from subscription (API-11)
   const sub = await prisma.subscription.findUnique({
     where: { orgId: user.orgId },
   });
   if (sub) {
+    const plan = await prisma.plan.findUnique({
+      where: { key: sub.planKey },
+      select: { seatLimit: true },
+    });
     const memberCount = await prisma.user.count({
       where: { orgId: user.orgId, role: { not: "SUPER_ADMIN" } },
     });
-    if (memberCount >= sub.seatsUsed) {
+    const seatLimit = plan?.seatLimit ?? 1;
+    if (memberCount >= seatLimit) {
       return NextResponse.json(
         {
-          error: `Seat limit reached (${sub.seatsUsed}). Upgrade your plan to add more members.`,
+          error: `Seat limit reached (${seatLimit}). Upgrade your plan to add more members.`,
+          seatLimit,
+          seatsUsed: memberCount,
         },
         { status: 403 },
       );
@@ -92,8 +104,18 @@ export async function POST(req: Request) {
     );
   }
 
-  // Generate a random password (user will set their own via the magic link)
-  const tempPassword = randomBytes(16).toString("hex");
+  // Generate a policy-compliant temporary password (user sets their own on
+  // first login via the magic link). 8+ chars with upper, lower, digit, special.
+  const tempPassword =
+    randomBytes(16).toString("hex") +
+    "A1!" +
+    randomBytes(4).toString("hex");
+  if (!validatePassword(tempPassword).ok) {
+    return NextResponse.json(
+      { error: "Internal error generating password" },
+      { status: 500 },
+    );
+  }
   const passwordHash = await bcrypt.hash(tempPassword, 12);
 
   const created = await prisma.user.create({
@@ -165,6 +187,10 @@ export async function POST(req: Request) {
  */
 export async function GET() {
   const user = await requireRole("MEMBER");
+  if (user instanceof Response) return user;
+  if (!user.orgId) return NextResponse.json({ error: "No organisation" }, { status: 400 });
+  if (!(await hasPlanFeature(user.orgId, "governance")))
+    return NextResponse.json({ error: "This feature requires a higher plan." }, { status: 403 });
   if (!user.orgId) {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });
   }
@@ -189,4 +215,5 @@ export async function GET() {
     : members.filter((m) => m.role !== "SUPER_ADMIN");
 
   return NextResponse.json({ members: filtered });
+import { hasPlanFeature } from "@/lib/billing";
 }

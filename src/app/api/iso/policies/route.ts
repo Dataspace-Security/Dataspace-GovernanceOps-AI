@@ -101,4 +101,5 @@ export async function POST(req: Request) {
     { ok: true, id: doc.id, source, generatedMode },
     { status: existing ? 200 : 201 },
   );
+import { hasPlanFeature } from "@/lib/billing";
 }

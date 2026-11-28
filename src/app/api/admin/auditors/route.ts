@@ -72,6 +72,19 @@ export async function POST(req: Request) {
           emailVerified: true, // credentials sign-in needs a verified email
         },
       });
+      // VER-02: create the credential account so Better Auth can authenticate
+      // the auditor with email + password.
+      await tx.account.create({
+        data: {
+          userId: created.id,
+          type: "credential",
+          provider: "credential",
+          providerId: "credential",
+          providerAccountId: created.id,
+          accountId: created.id,
+          password: await bcrypt.hash(tempPassword, 12),
+        },
+      });
       userId = created.id;
     }
     // Set scopes to exactly the chosen frameworks.

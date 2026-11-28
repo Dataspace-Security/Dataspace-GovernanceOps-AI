@@ -133,4 +133,5 @@ export async function POST() {
 
   await writeAudit(user.id, "iso.manual.draft", orgId, { orgId, ai });
   return NextResponse.json({ ok: true, doc, ai });
+import { hasPlanFeature } from "@/lib/billing";
 }

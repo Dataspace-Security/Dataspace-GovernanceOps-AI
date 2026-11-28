@@ -4,6 +4,7 @@ import { requireOrg } from "@/lib/compliance/tenant";
 import { hasFrameworkEntitlement } from "@/lib/entitlements";
 import { suggestRiskTreatment } from "@/lib/iso/ai";
 import { writeAudit } from "@/lib/audit";
+import { hasPlanFeature } from "@/lib/billing";
 
 const schema = z.object({
   title: z.string().trim().min(1).max(300),

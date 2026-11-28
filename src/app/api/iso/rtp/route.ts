@@ -61,4 +61,5 @@ export async function GET() {
       "Content-Disposition": `attachment; filename="iso-27001-risk-treatment-plan.pdf"`,
     },
   });
+import { hasPlanFeature } from "@/lib/billing";
 }

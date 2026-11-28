@@ -13,4 +13,5 @@ export async function GET() {
   }
   const items = await listOrgConnectorEvidence(orgId);
   return NextResponse.json({ items });
+import { hasPlanFeature } from "@/lib/billing";
 }

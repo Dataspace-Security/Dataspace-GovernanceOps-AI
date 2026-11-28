@@ -162,4 +162,5 @@ export async function DELETE(
     obligationKey,
   });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

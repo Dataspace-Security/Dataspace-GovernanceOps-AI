@@ -51,4 +51,5 @@ export async function POST(req: Request) {
     measureId,
   });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

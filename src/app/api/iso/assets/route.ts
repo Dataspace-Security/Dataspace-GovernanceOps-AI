@@ -42,4 +42,5 @@ export async function POST(req: Request) {
   });
   await writeAudit(user.id, "iso.asset.create", asset.id, { orgId });
   return NextResponse.json({ ok: true, id: asset.id }, { status: 201 });
+import { hasPlanFeature } from "@/lib/billing";
 }

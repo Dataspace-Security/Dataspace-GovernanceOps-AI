@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
+import { hasPlanFeature } from "@/lib/billing";
 import { hasRole } from "@/lib/utils";
 
 const schema = z.object({
@@ -22,7 +23,13 @@ const schema = z.object({
 /** Report a new incident (Admin/DPO), opening the 72-hour clock. */
 export async function POST(req: Request) {
   const user = await requireUser();
-  if (!user.orgId || !hasRole(user.role, "ADMIN")) {
+  if (!user.orgId) {
+      return NextResponse.json({ error: "No organisation" }, { status: 400 });
+    }
+    if (!(await hasPlanFeature(user.orgId, "governance"))) {
+      return NextResponse.json({ error: "This feature requires a higher plan." }, { status: 403 });
+    }
+    if (!hasRole(user.role, "ADMIN")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   const parsed = schema.safeParse(await req.json().catch(() => null));

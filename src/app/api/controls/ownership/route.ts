@@ -51,4 +51,5 @@ export async function PATCH(req: Request) {
   });
 
   return NextResponse.json({ ok: true, ownership: row });
+import { hasPlanFeature } from "@/lib/billing";
 }

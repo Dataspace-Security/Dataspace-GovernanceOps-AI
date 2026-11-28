@@ -72,4 +72,5 @@ export async function POST(req: Request) {
   });
   await writeAudit(user.id, "iso.soa.snapshot", snap.id, { orgId });
   return NextResponse.json({ ok: true, id: snap.id }, { status: 201 });
+import { hasPlanFeature } from "@/lib/billing";
 }

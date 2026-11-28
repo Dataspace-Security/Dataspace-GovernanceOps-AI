@@ -78,4 +78,5 @@ export async function POST(req: Request) {
     ai,
     assetCount: assets.length,
   });
+import { hasPlanFeature } from "@/lib/billing";
 }

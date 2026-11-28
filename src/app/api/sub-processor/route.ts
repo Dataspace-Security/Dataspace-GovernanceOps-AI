@@ -19,6 +19,10 @@ async function ownsVendor(orgId: string, vendorId: string) {
 /** Add a sub-processor under a vendor (Admin). */
 export async function POST(req: Request) {
   const user = await requireUser();
+  if (user instanceof Response) return user;
+  if (!user.orgId) return NextResponse.json({ error: "No organisation" }, { status: 400 });
+  if (!(await hasPlanFeature(user.orgId, "governance")))
+    return NextResponse.json({ error: "This feature requires a higher plan." }, { status: 403 });
   if (!user.orgId || !hasRole(user.role, "ADMIN")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -36,6 +40,10 @@ export async function POST(req: Request) {
 /** Remove a sub-processor (Admin). */
 export async function DELETE(req: Request) {
   const user = await requireUser();
+  if (user instanceof Response) return user;
+  if (!user.orgId) return NextResponse.json({ error: "No organisation" }, { status: 400 });
+  if (!(await hasPlanFeature(user.orgId, "governance")))
+    return NextResponse.json({ error: "This feature requires a higher plan." }, { status: 403 });
   if (!user.orgId || !hasRole(user.role, "ADMIN")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -54,4 +62,5 @@ export async function DELETE(req: Request) {
   }
   await prisma.subProcessor.delete({ where: { id: parsed.data.id } });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

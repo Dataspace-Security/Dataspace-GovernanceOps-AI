@@ -71,4 +71,5 @@ export async function PATCH(req: Request) {
     stage: d.stage,
   });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

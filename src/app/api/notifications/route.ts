@@ -11,4 +11,5 @@ export async function GET() {
     orgId: user.orgId ?? null,
   });
   return NextResponse.json({ items, unread: items.length });
+import { hasPlanFeature } from "@/lib/billing";
 }

@@ -3,7 +3,6 @@ import { z } from "zod";
 import { requireRole, ForbiddenError } from "@/lib/session";
 import { classifyPlanChange, planChangeBlockedReason } from "@/lib/billing";
 import { writeAudit } from "@/lib/audit";
-import { manageCashfreeSubscription } from "@/lib/payments/cashfree-subscription";
 import { prisma } from "@/lib/prisma";
 
 const schema = z.object({
@@ -114,39 +113,18 @@ export async function POST(req: Request) {
     ? current.trialEndsAt
     : current.currentPeriodEnd;
 
-  // A Cashfree Autopay mandate cannot change amount, so a downgrade ends the
-  // current mandate at period end; the lower plan needs its own mandate,
-  // which the billing page offers once the current period closes.
-  let mandateCancelled = false;
-  if (
-    !isTrialing &&
-    current.provider === "cashfree" &&
-    current.cashfreeSubscriptionId
-  ) {
-    try {
-      await manageCashfreeSubscription(
-        current.cashfreeSubscriptionId,
-        "CANCEL",
-      );
-      mandateCancelled = true;
-    } catch (error) {
-      return NextResponse.json(
-        {
-          error:
-            error instanceof Error
-              ? error.message
-              : "Could not update the Autopay mandate",
-        },
-        { status: 502 },
-      );
-    }
-  }
+  // A Cashfree Autopay mandate cannot change amount, so a downgrade normally
+  // ends the current mandate at period end. API-22: a "schedule" action must
+  // NOT cancel the mandate — the customer may cancel the scheduled downgrade
+  // before it takes effect, and we cannot reliably re-activate a cancelled
+  // mandate. Instead the mandate runs out its current period, the plan changes
+  // at period end, and the customer sets up a new mandate for the lower plan
+  // when the billing page prompts them.
 
   await prisma.subscription.update({
     where: { id: current.id },
     data: {
       pendingPlanKey: parsed.data.planKey,
-      ...(mandateCancelled ? { status: "canceled" } : {}),
     },
   });
 
@@ -161,10 +139,8 @@ export async function POST(req: Request) {
     scheduled: true,
     planKey: parsed.data.planKey,
     effectiveAt,
-    mandateCancelled,
-    message: mandateCancelled
-      ? "Your current plan stays active until the end of the billing period. Autopay for it has been stopped; you'll be asked to set up payment for the new plan when it starts."
-      : undefined,
+    message:
+      "Your current plan stays active until the end of the billing period. You'll be asked to set up payment for the new plan when it starts.",
   });
 }
 
@@ -202,41 +178,14 @@ export async function DELETE(req: Request) {
     });
   }
 
-  // Scheduling the downgrade stopped Autopay; keeping the plan turns it back on.
-  let mandateReactivated = false;
-  if (
-    current.status === "canceled" &&
-    current.provider === "cashfree" &&
-    current.cashfreeSubscriptionId
-  ) {
-    try {
-      await manageCashfreeSubscription(
-        current.cashfreeSubscriptionId,
-        "ACTIVATE",
-      );
-      mandateReactivated = true;
-    } catch (error) {
-      return NextResponse.json(
-        {
-          error:
-            error instanceof Error
-              ? `Could not restart Autopay: ${error.message}`
-              : "Could not restart Autopay",
-        },
-        { status: 502 },
-      );
-    }
-  }
+  // API-22: scheduling a downgrade no longer cancels the Autopay mandate
+  // (see POST above), so there is nothing to re-activate here.
   await prisma.subscription.update({
     where: { id: current.id },
-    data: {
-      pendingPlanKey: null,
-      ...(mandateReactivated ? { status: "active" } : {}),
-    },
+    data: { pendingPlanKey: null },
   });
   await writeAudit(user.id, "billing.downgrade.cancelled", user.orgId, {
     cancelled: current.pendingPlanKey,
-    mandateReactivated,
   });
-  return NextResponse.json({ ok: true, mandateReactivated });
+  return NextResponse.json({ ok: true });
 }

@@ -94,4 +94,5 @@ export async function DELETE(
   await prisma.sebiSupplyChainEntry.delete({ where: { id } });
   await writeAudit(user.id, "sebi.supplychain.delete", id, { orgId });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

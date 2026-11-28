@@ -67,38 +67,49 @@ export async function POST(req: Request) {
     );
   }
 
-  // Already assigned to this client? (idempotent — don't consume another seat)
+  // API-20(a,b): refuse to overwrite an existing non-consultant entitlement —
+  // the client's purchased or trial access must never be replaced by a consultant
+  // grant. Also check idempotent re-assignment of an existing consultant grant.
   const existing = await prisma.frameworkEntitlement.findUnique({
     where: { orgId_frameworkKey: { orgId: clientOrgId, frameworkKey } },
-    select: { source: true, status: true, expiresAt: true },
+    select: { source: true, status: true },
   });
-  if (
-    existing &&
-    existing.source === "consultant" &&
-    isEntitlementActive(existing)
-  ) {
-    return NextResponse.json({ ok: true, alreadyAssigned: true });
+  if (existing) {
+    if (existing.source !== "consultant") {
+      return NextResponse.json(
+        { error: "Client already has a direct entitlement for this framework" },
+        { status: 409 },
+      );
+    }
+    if (isEntitlementActive(existing)) {
+      return NextResponse.json({ ok: true, alreadyAssigned: true });
+    }
   }
-  if (!canAssign(license)) {
+
+  // API-20(a): atomic seat allocation — increment only when a seat is available.
+  // This is a single SQL statement: no race between check and consume.
+  const consumed = await prisma.consultantLicense.updateMany({
+    where: {
+      id: license.id,
+      seatsUsed: { lt: license.seatsTotal },
+    },
+    data: { seatsUsed: { increment: 1 } },
+  });
+  if (consumed.count === 0) {
     return NextResponse.json({ error: "No seats available" }, { status: 409 });
   }
 
-  await prisma.$transaction([
-    prisma.frameworkEntitlement.upsert({
-      where: { orgId_frameworkKey: { orgId: clientOrgId, frameworkKey } },
-      update: { source: "consultant", status: "active", expiresAt: null },
-      create: {
-        orgId: clientOrgId,
-        frameworkKey,
-        source: "consultant",
-        status: "active",
-      },
-    }),
-    prisma.consultantLicense.update({
-      where: { id: license.id },
-      data: { seatsUsed: { increment: 1 } },
-    }),
-  ]);
+  await prisma.frameworkEntitlement.upsert({
+    where: { orgId_frameworkKey: { orgId: clientOrgId, frameworkKey } },
+    update: { source: "consultant", status: "active" },
+    create: {
+      orgId: clientOrgId,
+      frameworkKey,
+      source: "consultant",
+      status: "active",
+    },
+  });
+
   await writeAudit(
     user.id,
     "consultant.assign",
@@ -120,7 +131,6 @@ export async function DELETE(req: Request) {
     where: { orgId_frameworkKey: { orgId: clientOrgId, frameworkKey } },
     select: { id: true, source: true },
   });
-  // Only return a seat if a consultant-sourced entitlement actually existed.
   if (existing && existing.source === "consultant") {
     await prisma.$transaction([
       prisma.frameworkEntitlement.delete({ where: { id: existing.id } }),

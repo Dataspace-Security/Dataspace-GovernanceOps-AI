@@ -68,17 +68,35 @@ export async function PATCH(
   }
 
   if (planKey === "free") {
-    // Cancel any existing paid subscription → getOrgPlan falls back to Free.
-    const res = await prisma.subscription.updateMany({
+    // API-10 / DB-11: move to Free via activateSubscription so the
+    // Cashfree mandate is cancelled and compExpiresAt is cleared.
+    const sub = await prisma.subscription.findUnique({
       where: { orgId },
-      data: { status: "canceled" },
+      select: { id: true, cashfreeSubscriptionId: true },
+    });
+    let mandateCancelled = false;
+    if (sub?.cashfreeSubscriptionId) {
+      try {
+        const { manageCashfreeSubscription } = await import(
+          "@/lib/payments/cashfree-subscription"
+        );
+        await manageCashfreeSubscription(sub.cashfreeSubscriptionId, "CANCEL");
+        mandateCancelled = true;
+      } catch {
+        // Best-effort; the subscription still falls to Free below.
+      }
+    }
+    await activateSubscription(orgId, "free", "monthly", "manual", {
+      startImmediately: true,
+      compExpiresAt: null,
     });
     await writeAudit(auth.user.id, "admin.org.plan.set", orgId, {
       planKey,
       orgName: org.name,
-      canceled: res.count,
+      canceled: 1,
+      mandateCancelled,
     });
-    return NextResponse.json({ ok: true, planKey });
+    return NextResponse.json({ ok: true, planKey, mandateCancelled });
   }
 
   // Pass compExpiresAt explicitly (incl. null) so re-granting without an expiry

@@ -21,4 +21,5 @@ export async function GET() {
       "cache-control": "private, no-store",
     },
   });
+import { hasPlanFeature } from "@/lib/billing";
 }

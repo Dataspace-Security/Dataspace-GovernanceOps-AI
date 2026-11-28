@@ -95,4 +95,5 @@ export async function DELETE(
   await prisma.isoObligation.delete({ where: { id } });
   await writeAudit(user.id, "iso.obligation.delete", id, { orgId });
   return NextResponse.json({ ok: true });
+import { hasPlanFeature } from "@/lib/billing";
 }

@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { buildPaymentEventNotes } from "@/lib/payments/payment-history";
-import type { BillingCycle, PlanKey } from "@prisma/client";
+import type { Prisma, BillingCycle, PlanKey } from "@prisma/client";
+
+type DbClient = Prisma.TransactionClient;
 
 type RecordOpts = {
   orgId: string;
@@ -19,6 +21,16 @@ type RecordOpts = {
   trialEndsAt?: Date | null;
   event?: string;
   method?: string | null;
+  /**
+   * API-21 (docs/review/2026-11-22): run against a transaction client so the
+   * invoice lands atomically with the period move that paid for it.
+   */
+  client?: DbClient;
+  /**
+   * The debit path claims the payment (writes the PaymentEvent) itself, as
+   * its atomic idempotency guard — skip the second PaymentEvent write here.
+   */
+  skipPaymentEvent?: boolean;
 };
 
 function periodForCycle(
@@ -33,10 +45,15 @@ function periodForCycle(
 }
 
 /**
- * Create (or refresh) a paid invoice + payment event for a subscription period.
- * Used by one-time confirm, Autopay confirm, webhooks, and backfill generate.
+ * Create (or refresh) a paid invoice (+ payment event) for a subscription
+ * period. Used by the Autopay confirmation path and the native debit webhook.
+ *
+ * API-03/21 (docs/review/2026-11-22): only real charges reach this on the
+ * recurring path — mandate authorisation grants a provisional period and
+ * records nothing as paid.
  */
 export async function recordSubscriptionInvoice(opts: RecordOpts) {
+  const db = opts.client ?? prisma;
   const cycle = opts.billingCycle === "annual" ? "annual" : "monthly";
   const start =
     opts.deferred && opts.trialEndsAt
@@ -51,7 +68,7 @@ export async function recordSubscriptionInvoice(opts: RecordOpts) {
 
   let amountPaise = opts.amountPaise;
   if (amountPaise == null || amountPaise <= 0) {
-    const plan = await prisma.plan.findUnique({
+    const plan = await db.plan.findUnique({
       where: { key: opts.planKey },
       select: { priceMonthly: true, priceAnnual: true },
     });
@@ -59,49 +76,51 @@ export async function recordSubscriptionInvoice(opts: RecordOpts) {
       cycle === "annual" ? (plan?.priceAnnual ?? 0) : (plan?.priceMonthly ?? 0);
   }
 
-  try {
-    await prisma.paymentEvent.upsert({
-      where: { payment_id: opts.paymentId },
-      create: {
-        orgId: opts.orgId,
-        order_id: opts.cashfreeOrderId ?? null,
-        payment_id: opts.paymentId,
-        event:
-          opts.event ??
-          (opts.deferred
-            ? "billing.subscription_invoice_deferred"
-            : "billing.subscription_invoice"),
-        amount: amountPaise,
-        notes: buildPaymentEventNotes({
+  if (!opts.skipPaymentEvent) {
+    try {
+      await db.paymentEvent.upsert({
+        where: { payment_id: opts.paymentId },
+        create: {
           orgId: opts.orgId,
-          provider: "cashfree",
-          planKey: opts.planKey,
-          billingCycle: cycle,
-          periodStart: periodStart.toISOString(),
-          periodEnd: periodEnd.toISOString(),
-          method: opts.method ?? undefined,
-        }),
-      },
-      update: {
-        event:
-          opts.event ??
-          (opts.deferred
-            ? "billing.subscription_invoice_deferred"
-            : "billing.subscription_invoice"),
-        amount: amountPaise,
-      },
-    });
-  } catch (err) {
-    console.error("[invoices/record] paymentEvent upsert failed", err);
+          order_id: opts.cashfreeOrderId ?? null,
+          payment_id: opts.paymentId,
+          event:
+            opts.event ??
+            (opts.deferred
+              ? "billing.subscription_invoice_deferred"
+              : "billing.subscription_invoice"),
+          amount: amountPaise,
+          notes: buildPaymentEventNotes({
+            orgId: opts.orgId,
+            provider: "cashfree",
+            planKey: opts.planKey,
+            billingCycle: cycle,
+            periodStart: periodStart.toISOString(),
+            periodEnd: periodEnd.toISOString(),
+            method: opts.method ?? undefined,
+          }),
+        },
+        update: {
+          event:
+            opts.event ??
+            (opts.deferred
+              ? "billing.subscription_invoice_deferred"
+              : "billing.subscription_invoice"),
+          amount: amountPaise,
+        },
+      });
+    } catch (err) {
+      console.error("[invoices/record] paymentEvent upsert failed", err);
+    }
   }
 
   try {
     // Prefer payment-id uniqueness when Cashfree provides a real charge id.
-    const byPayment = await prisma.invoice.findUnique({
+    const byPayment = await db.invoice.findUnique({
       where: { cashfreePaymentId: opts.paymentId },
     });
     if (byPayment) {
-      return prisma.invoice.update({
+      return db.invoice.update({
         where: { id: byPayment.id },
         data: {
           status: "paid",
@@ -115,11 +134,11 @@ export async function recordSubscriptionInvoice(opts: RecordOpts) {
     }
 
     if (opts.cashfreeOrderId) {
-      const byOrder = await prisma.invoice.findUnique({
+      const byOrder = await db.invoice.findUnique({
         where: { cashfreeOrderId: opts.cashfreeOrderId },
       });
       if (byOrder) {
-        return prisma.invoice.update({
+        return db.invoice.update({
           where: { id: byOrder.id },
           data: {
             status: "paid",
@@ -134,7 +153,7 @@ export async function recordSubscriptionInvoice(opts: RecordOpts) {
       }
     }
 
-    const existingPeriod = await prisma.invoice.findFirst({
+    const existingPeriod = await db.invoice.findFirst({
       where: {
         subscriptionId: opts.subscriptionId,
         periodStart,
@@ -142,7 +161,7 @@ export async function recordSubscriptionInvoice(opts: RecordOpts) {
       },
     });
     if (existingPeriod) {
-      return prisma.invoice.update({
+      return db.invoice.update({
         where: { id: existingPeriod.id },
         data: {
           status: "paid",
@@ -155,7 +174,7 @@ export async function recordSubscriptionInvoice(opts: RecordOpts) {
       });
     }
 
-    return await prisma.invoice.create({
+    return await db.invoice.create({
       data: {
         orgId: opts.orgId,
         subscriptionId: opts.subscriptionId,

@@ -54,4 +54,5 @@ export async function POST(req: Request) {
 
   await writeAudit(user.id, "sebi.exception.create", exception.id, { orgId });
   return NextResponse.json({ ok: true, id: exception.id });
+import { hasPlanFeature } from "@/lib/billing";
 }

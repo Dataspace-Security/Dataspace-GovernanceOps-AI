@@ -59,4 +59,5 @@ export async function POST(
     mode,
   });
   return NextResponse.json({ id: doc.id, mode, status: doc.status });
+import { hasPlanFeature } from "@/lib/billing";
 }

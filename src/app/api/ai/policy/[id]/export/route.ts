@@ -12,6 +12,7 @@ import {
   type PolicyFramework,
 } from "@/lib/ai/policy-pdf";
 import { writeAudit } from "@/lib/audit";
+import { hasPlanFeature } from "@/lib/billing";
 
 /** A document's framework is decided by its type — SEBI doc types are the SEBI advisor's. */
 function frameworkOf(type: string): PolicyFramework {

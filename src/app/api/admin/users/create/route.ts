@@ -7,6 +7,7 @@ import { requireAdminApi, isSuper } from "@/lib/admin";
 import { recordInitialConsent } from "@/lib/consent";
 import { writeAudit } from "@/lib/audit";
 import { emailEnabled, sendEmail, invitationEmail } from "@/lib/mail";
+import { validatePassword } from "@/lib/password-policy";
 
 const schema = z.object({
   name: z.string().min(1).max(120),
@@ -59,8 +60,44 @@ export async function POST(req: Request) {
     );
   }
 
+  const passwordPolicy = validatePassword(data.password);
+  if (!passwordPolicy.ok) {
+    return NextResponse.json(
+      {
+        error: `Password does not meet policy: ${passwordPolicy.violations.join(", ")}`,
+      },
+      { status: 422 },
+    );
+  }
+
   const passwordHash = await bcrypt.hash(data.password, 12);
   const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+
+  // API-11: enforce seat limit before creating the user.
+  const sub = orgId
+    ? await prisma.subscription.findUnique({
+        where: { orgId },
+        select: { planKey: true, seatsUsed: true },
+      })
+    : null;
+  if (sub && orgId) {
+    const plan = await prisma.plan.findUnique({
+      where: { key: sub.planKey },
+      select: { seatLimit: true },
+    });
+    const seatLimit = plan?.seatLimit ?? 1;
+    const currentSeats = sub.seatsUsed;
+    if (currentSeats >= seatLimit) {
+      return NextResponse.json(
+        {
+          error: `Seat limit reached (${seatLimit}). Upgrade your plan to add more members.`,
+          seatLimit,
+          seatsUsed: currentSeats,
+        },
+        { status: 403 },
+      );
+    }
+  }
 
   const created = await prisma.user.create({
     data: {
@@ -75,14 +112,17 @@ export async function POST(req: Request) {
     select: { id: true, email: true, name: true, orgId: true, role: true },
   });
 
-  // Create a Better Auth credential account so the user can sign in with
-  // email + password via authClient.signIn.email().
+  // VER-02: create the Better Auth credential account so email+password sign-in
+  // works immediately. The Account row needs providerId and accountId for the
+  // Prisma adapter to find it.
   await prisma.account.create({
     data: {
       userId: created.id,
       type: "credential",
       provider: "credential",
+      providerId: "credential",
       providerAccountId: created.id,
+      accountId: created.id,
       password: passwordHash,
     },
   });

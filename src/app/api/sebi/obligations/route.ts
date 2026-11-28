@@ -76,4 +76,5 @@ export async function POST(req: Request) {
     ok: true,
     lastCompletedAt: record.lastCompletedAt,
   });
+import { hasPlanFeature } from "@/lib/billing";
 }

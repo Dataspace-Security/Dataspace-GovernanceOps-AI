@@ -68,16 +68,19 @@ export function grantIsActive(
     const trialEnd = new Date(sub.trialEndsAt).getTime();
     if (Number.isFinite(trialEnd) && trialEnd <= now.getTime()) return false;
   }
-  // A paid Autopay plan only stays active while renewals keep landing.
-  // Manual / comp grants (no mandate) are governed by compExpiresAt instead.
-  if (
-    sub.status === "active" &&
-    sub.cashfreeSubscriptionId &&
-    sub.currentPeriodEnd
-  ) {
+  // When currentPeriodEnd is set, enforce it. For Autopay mandates we allow a
+  // short grace period; for manual / comp grants (no mandate) the period end
+  // is strict — this closes the loophole where legacy one-time orders and
+  // Super Admin grants kept access forever without a mandate.
+  if (sub.currentPeriodEnd) {
     const end = new Date(sub.currentPeriodEnd).getTime();
-    const graceEnd = end + RENEWAL_GRACE_DAYS * 24 * 60 * 60 * 1000;
-    if (Number.isFinite(end) && graceEnd <= now.getTime()) return false;
+    if (!Number.isFinite(end)) return true;
+    if (sub.cashfreeSubscriptionId) {
+      const graceEnd = end + RENEWAL_GRACE_DAYS * 24 * 60 * 60 * 1000;
+      if (graceEnd <= now.getTime()) return false;
+    } else if (end <= now.getTime()) {
+      return false;
+    }
   }
   return true;
 }

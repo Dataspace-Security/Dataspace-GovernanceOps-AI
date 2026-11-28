@@ -98,4 +98,5 @@ export async function GET(req: Request) {
       "Content-Disposition": `attachment; filename="sebi-${type}-md-ceo-declaration.pdf"`,
     },
   });
+import { hasPlanFeature } from "@/lib/billing";
 }

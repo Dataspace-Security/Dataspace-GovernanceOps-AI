@@ -12,7 +12,6 @@ import { writeAudit } from "@/lib/audit";
 import { getActiveProvider, getAvailableProviders } from "@/lib/payments";
 import {
   createCashfreeSubscription,
-  manageCashfreeSubscription,
 } from "@/lib/payments/cashfree-subscription";
 
 const schema = z.object({
@@ -77,14 +76,6 @@ export async function POST(req: Request) {
   const currentPlanKey = existingSub?.planKey ?? "free";
   const fromRank = planTierRank(currentPlanKey);
   const toRank = planTierRank(planKey);
-
-  // Sales-led tiers (price 0 but not Free) can never be self-activated.
-  if (planKey !== "free" && plan.priceMonthly <= 0 && plan.priceAnnual <= 0) {
-    return NextResponse.json(
-      { error: "This plan is sales-led. Please contact us to get started." },
-      { status: 422 },
-    );
-  }
 
   // Moving to Free from a paid plan is a cancellation, not a purchase.
   if (
@@ -156,6 +147,27 @@ export async function POST(req: Request) {
   // which permanently under-charged renewals. Autopay always uses fullPrice.
   // (One-time proration can be added later as a separate order if needed.)
   const price = fullPrice;
+
+  // API-16: a zero price for the selected cycle bypasses Cashfree and falls
+  // through to the dev-activate path, granting a paid tier for free.
+  if (planKey !== "free" && price <= 0) {
+    return NextResponse.json(
+      {
+        error:
+          "This plan is not available for self-service. Please contact us.",
+      },
+      { status: 422 },
+    );
+  }
+
+  // Sales-led tiers (both prices 0) can never be self-activated.
+  // Free is allowed to have price 0 — that's the point.
+  if (planKey !== "free" && plan.priceMonthly <= 0 && plan.priceAnnual <= 0) {
+    return NextResponse.json(
+      { error: "This plan is sales-led. Please contact us to get started." },
+      { status: 422 },
+    );
+  }
 
   // Decide which provider to use: request override > active provider.
   const active = getActiveProvider();
@@ -244,26 +256,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: message }, { status: 502 });
     }
 
-    // An upgrade replaces the mandate: cancel the old Autopay so the org is
-    // never debited twice. The current plan stays usable until its period
-    // ends; the new plan takes over once the new mandate is authorised.
+    // API-05: keep the old mandate running until the new one is confirmed.
+    // Cancelling the old mandate here would leave the org without coverage if
+    // the new mandate fails authorisation. Store the old mandate id and cancel
+    // it only after the new mandate is authorised (webhook / confirm path).
     const previousMandate = existingSub?.cashfreeSubscriptionId ?? null;
-    if (previousMandate && previousMandate !== subscription.subscriptionId) {
-      try {
-        await manageCashfreeSubscription(previousMandate, "CANCEL");
-        await writeAudit(user.id, "billing.mandate.replaced", user.orgId, {
-          previous: previousMandate,
-          next: subscription.subscriptionId,
-        });
-      } catch (err) {
-        // Already cancelled / never authorised are fine; anything else is
-        // logged for reconciliation but must not block the new checkout.
-        console.warn("[billing/subscribe] previous mandate cancel failed", {
-          previous: previousMandate,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
+    const hasReplacement = previousMandate && previousMandate !== subscription.subscriptionId;
 
     await prisma.subscription.update({
       where: { orgId: user.orgId },
@@ -271,8 +269,9 @@ export async function POST(req: Request) {
         provider: "cashfree",
         cashfreeSubscriptionId: subscription.subscriptionId,
         cashfreeCfSubscriptionId: subscription.cfSubscriptionId,
-        // The purchased plan/cycle live in the mandate id; the org's plan only
-        // changes once Cashfree confirms authorisation (return / webhook).
+        ...(hasReplacement
+          ? { previousCashfreeSubscriptionId: previousMandate }
+          : {}),
       },
     });
 

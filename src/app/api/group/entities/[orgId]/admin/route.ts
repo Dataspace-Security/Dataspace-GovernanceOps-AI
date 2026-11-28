@@ -9,6 +9,7 @@ import { generateTempPassword } from "@/lib/group/franchise-admin";
 import { recordInitialConsent } from "@/lib/consent";
 import { writeAudit } from "@/lib/audit";
 import { emailEnabled, sendEmail, invitationEmail } from "@/lib/mail";
+import { validatePassword } from "@/lib/password-policy";
 
 const schema = z.object({
   email: z.string().email().max(200),
@@ -59,6 +60,13 @@ export async function POST(
   }
 
   const tempPassword = generateTempPassword();
+  const pwCheck = validatePassword(tempPassword);
+  if (!pwCheck.ok) {
+    return NextResponse.json(
+      { error: `Internal error: generated password does not meet policy` },
+      { status: 500 },
+    );
+  }
   const passwordHash = await bcrypt.hash(tempPassword, 12);
 
   let mode: "create" | "reset";

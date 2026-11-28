@@ -146,6 +146,7 @@ export async function POST(req: Request) {
         });
         // Optional: mint the franchise's first ADMIN so they can log in and
         // self-serve the (global) DPDP checklist their plan unlocks.
+        // VER-02: also create the Better Auth credential account so sign-in works.
         let adminUserId: string | undefined;
         if (adminEmail && adminPasswordHash) {
           const u = await tx.user.create({
@@ -157,6 +158,17 @@ export async function POST(req: Request) {
               orgId: org.id,
               consentAt: new Date(),
               emailVerified: true,
+            },
+          });
+          await tx.account.create({
+            data: {
+              userId: u.id,
+              type: "credential",
+              provider: "credential",
+              providerId: "credential",
+              providerAccountId: u.id,
+              accountId: u.id,
+              password: adminPasswordHash,
             },
           });
           adminUserId = u.id;

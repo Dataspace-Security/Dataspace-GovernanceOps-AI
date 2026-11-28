@@ -45,4 +45,5 @@ export async function POST(req: Request) {
 
   await writeAudit(user.id, "sebi.cyberaudit.create", audit.id, { orgId });
   return NextResponse.json({ ok: true, id: audit.id });
+import { hasPlanFeature } from "@/lib/billing";
 }

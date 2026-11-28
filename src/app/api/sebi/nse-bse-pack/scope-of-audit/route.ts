@@ -36,4 +36,5 @@ export async function GET() {
       "Content-Disposition": `attachment; filename="${NSE_BSE_FILENAMES.scope}"`,
     },
   });
+import { hasPlanFeature } from "@/lib/billing";
 }

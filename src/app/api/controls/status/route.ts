@@ -61,4 +61,5 @@ export async function PATCH(req: Request) {
 
   const { score } = await recomputeAssessment(assessmentId);
   return NextResponse.json({ ok: true, overall: score.overall });
+import { hasPlanFeature } from "@/lib/billing";
 }

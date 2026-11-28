@@ -12,6 +12,8 @@ export type CashfreeSubscriptionStatus = {
   sessionId: string | null;
   authorizationStatus: string | null;
   nextScheduleDate: string | null;
+  /** The recurring amount Cashfree authorised for this mandate, in paise. */
+  authorizationAmountPaise: number | null;
 };
 
 function baseUrl() {
@@ -203,6 +205,11 @@ export async function fetchCashfreeSubscription(
     );
   const data = (await response.json()) as Record<string, unknown>;
   const auth = (data.authorization_details ?? {}) as Record<string, unknown>;
+  // API-13: capture the mandate's recurring amount so it can be stored on the
+  // Subscription and validated against each debit.
+  const rawAmount = auth.authorization_amount ?? data.plan_amount ?? null;
+  const authorizationAmountPaise =
+    rawAmount != null ? Math.round(Number(rawAmount) * 100) : null;
   return {
     subscriptionId: String(data.subscription_id ?? subscriptionId),
     cfSubscriptionId:
@@ -218,6 +225,7 @@ export async function fetchCashfreeSubscription(
         : String(auth.authorization_status).toUpperCase(),
     nextScheduleDate:
       data.next_schedule_date == null ? null : String(data.next_schedule_date),
+    authorizationAmountPaise,
   };
 }
 

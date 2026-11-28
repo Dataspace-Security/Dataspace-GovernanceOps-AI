@@ -20,6 +20,10 @@ import type { Role } from "@prisma/client";
  */
 export async function DELETE(req: Request) {
   const user = await requireRole("ADMIN");
+  if (user instanceof Response) return user;
+  if (!user.orgId) return NextResponse.json({ error: "No organisation" }, { status: 400 });
+  if (!(await hasPlanFeature(user.orgId, "governance")))
+    return NextResponse.json({ error: "This feature requires a higher plan." }, { status: 403 });
   if (!user.orgId) {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });
   }
@@ -94,6 +98,10 @@ export async function DELETE(req: Request) {
  */
 export async function GET() {
   const user = await requireRole("MEMBER");
+  if (user instanceof Response) return user;
+  if (!user.orgId) return NextResponse.json({ error: "No organisation" }, { status: 400 });
+  if (!(await hasPlanFeature(user.orgId, "governance")))
+    return NextResponse.json({ error: "This feature requires a higher plan." }, { status: 403 });
   if (!user.orgId) {
     return NextResponse.json({ error: "No organisation" }, { status: 400 });
   }
@@ -119,4 +127,5 @@ export async function GET() {
     : members.filter((m) => m.role !== "SUPER_ADMIN");
 
   return NextResponse.json({ members: filtered });
+import { hasPlanFeature } from "@/lib/billing";
 }

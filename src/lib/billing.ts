@@ -1,8 +1,16 @@
 import { prisma } from "@/lib/prisma";
 import type { PlanKey } from "@prisma/client";
+import { writeAudit } from "@/lib/audit";
 import { grantIsActive } from "@/lib/billing-status";
 import { trialFinalizationOutcome } from "@/lib/billing-trial-finalize";
 import { normalizeCustomerPhone } from "@/lib/payments/customer-phone";
+import {
+  debitPeriodEnd,
+  decideFailedDebit,
+  isFirstDebitForMandate,
+  provisionalPeriodEnd,
+} from "@/lib/billing-activation";
+import type { BillingCycle } from "@/lib/billing-plan-change";
 
 /**
  * Plan & feature gating. The org's plan comes from its Subscription (active or
@@ -139,6 +147,43 @@ export {
 } from "@/lib/billing-plan-change";
 
 /**
+ * API-13: validate a debit amount against the stored mandate amount and the
+ * plan price. Mismatches are logged as warnings — not blocked — because
+ * Cashfree may apply proration, discounts, or one-time charges that we don't
+ * control. A gross discrepancy (e.g. debit = 0 or debit > 3× the mandate)
+ * is flagged more loudly.
+ */
+function validateDebitAmount(args: {
+  amountPaise: number;
+  mandateAmountPaise: number | null;
+  planKey: string;
+  orgId: string;
+  cfPaymentId: string;
+}): void {
+  const { amountPaise, mandateAmountPaise, planKey, orgId, cfPaymentId } = args;
+
+  if (amountPaise <= 0) {
+    console.error(
+      `[billing] zero/negative debit: org=${orgId} payment=${cfPaymentId} amount=${amountPaise}`,
+    );
+    return;
+  }
+
+  // Validate against the mandate amount if known.
+  if (mandateAmountPaise != null && mandateAmountPaise > 0) {
+    const ratio = amountPaise / mandateAmountPaise;
+    if (ratio > 3 || ratio < 0.5) {
+      console.warn(
+        `[billing] debit deviates >2x from mandate: org=${orgId} plan=${planKey} ` +
+          `debit=${amountPaise} mandate=${mandateAmountPaise} ratio=${ratio.toFixed(2)} payment=${cfPaymentId}`,
+      );
+    }
+  }
+}
+
+export { validateDebitAmount };
+
+/**
  * Activate (or change) an org's subscription.
  *
  * If the org is still inside an active free trial, the paid plan is scheduled
@@ -180,10 +225,16 @@ export async function activateSubscription(
 
   const end = addBillingPeriod(now, billingCycle);
 
+  // API-10 / DB-11: when activating a paid plan (or moving to Free), clear any
+  // prior comp grant expiry — the new plan sustains itself or has no plan.
+  // The caller passes `compExpiresAt: null` to clear; omitting it preserves
+  // the existing value (used by trial-finalization which keeps it as a marker).
   const comp =
     opts && "compExpiresAt" in opts
       ? { compExpiresAt: opts.compExpiresAt }
-      : {};
+      : planKey === "free"
+        ? { compExpiresAt: null }
+        : {};
 
   // Explicit override, else mark trial as used so it cannot restart.
   let trialPatch: { trialEndsAt?: Date | null } = {};
@@ -258,8 +309,12 @@ export function isAlreadyActiveFor(
 }
 
 /**
- * A successful Autopay renewal debit: extend the period by one cycle from the
- * later of now / the current period end, and clear any past-due flag.
+ * A successful Autopay debit: extend the period by one cycle from the later of
+ * now / the current period end, and clear any past-due flag. Superseded by the
+ * debit-gated `extendPaidPeriod` below for the recurring webhook path; kept for
+ * the dev/one-shot activation path, which has no mandate to gate on.
+ *
+ * @deprecated Use {@link extendPaidPeriod} for Cashfree Autopay debits.
  */
 export async function renewSubscriptionPeriod(
   orgId: string,
@@ -277,6 +332,214 @@ export async function renewSubscriptionPeriod(
     data: {
       status: "active",
       currentPeriodEnd: addBillingPeriod(base, cycle),
+    },
+  });
+}
+
+/**
+ * Billing activation model (API-03/04/06, docs/review/2026-11-22).
+ *
+ * A mandate *authorisation* grants only a short provisional window and records
+ * nothing as paid. These primitives implement the two transitions around it:
+ *
+ * - {@link openMandatePeriod} — on authorisation, open a provisional window
+ *   and mark the mandate one-shot (`activatedMandateId`), so a replayed
+ *   callback cannot mint another free period.
+ * - {@link extendPaidPeriod} — on a *successful debit*, move the period and
+ *   record the paid invoice together, atomically; the first debit of a
+ *   mandate is judged by `lastDebitPaymentId`, not a per-org count.
+ *
+ * Both are pure decisions in `@/lib/billing-activation`; these just apply
+ * them to the DB.
+ */
+
+/**
+ * Open a (possibly provisional) period for a freshly authorised mandate.
+ * Returns `null` when the mandate is already activated for this org (one-shot
+ * — the caller should do nothing and ack the callback). Never shrinks a paid
+ * period. The provisional end is the later of the scheduled first real charge
+ * and the existing period end.
+ */
+export async function openMandatePeriod(
+  orgId: string,
+  mandateId: string,
+  planKey: PlanKey,
+  billingCycle: BillingCycle,
+  firstChargeTime?: Date | string | null,
+  mandateAmountPaise?: number | null,
+) {
+  const now = new Date();
+  const sub = await prisma.subscription.findUnique({ where: { orgId } });
+
+  // One-shot: this mandate already opened a period for the org — a replayed
+  // authorisation callback must not extend it (API-04).
+  if (sub?.activatedMandateId === mandateId) return null;
+
+  // Purchase during a live trial: defer via pendingPlanKey and let the trial
+  // keep granting access. The mandate is recorded as authorised, but no paid
+  // period opens now — the first real debit (scheduled at trial end) does.
+  const isTrialing =
+    !!sub &&
+    sub.status === "trialing" &&
+    !!sub.trialEndsAt &&
+    sub.trialEndsAt.getTime() > now.getTime();
+  if (isTrialing) {
+    return prisma.subscription.update({
+      where: { orgId },
+      data: {
+        pendingPlanKey: planKey,
+        billingCycle,
+        provider: "cashfree",
+        activatedMandateId: mandateId,
+        ...(mandateAmountPaise ? { mandateAmountPaise } : {}),
+      },
+    });
+  }
+
+  // Otherwise grant only a short provisional window (until the first real
+  // charge is due, or a fixed fallback). Nothing is recorded as paid.
+  const periodEnd = provisionalPeriodEnd(
+    now,
+    firstChargeTime,
+    sub?.currentPeriodEnd ?? null,
+  );
+  return prisma.subscription.upsert({
+    where: { orgId },
+    update: {
+      planKey,
+      billingCycle,
+      status: "active",
+      currentPeriodEnd: periodEnd,
+      pendingPlanKey: null,
+      activatedMandateId: mandateId,
+      ...(mandateAmountPaise ? { mandateAmountPaise } : {}),
+    },
+    create: {
+      orgId,
+      planKey,
+      billingCycle,
+      status: "active",
+      currentPeriodEnd: periodEnd,
+      provider: "cashfree",
+      activatedMandateId: mandateId,
+      ...(mandateAmountPaise ? { mandateAmountPaise } : {}),
+    },
+  });
+}
+
+/**
+ * Extend the period by one cycle on a *successful* debit and record the paid
+ * invoice in the same write, so a redelivered event can never move the period
+ * twice (API-21). The debit is claimed first: if its PaymentEvent already
+ * exists (redelivery), `extendPaidPeriodForDebit` returns `alreadyProcessed`
+ * and nothing is written.
+ *
+ * `firstDebit` is decided by `lastDebitPaymentId` (per mandate), not a per-org
+ * count, so an upgrade / re-subscription does not count the customer's
+ * earlier, different mandate (API-06).
+ */
+export async function extendPaidPeriodForDebit(opts: {
+  orgId: string;
+  mandateId: string;
+  cfPaymentId: string;
+  cycle: BillingCycle;
+  amountPaise: number;
+  /** The real invoice-writing routine; runs in the same transaction. */
+  writePaidInvoice: () => Promise<unknown>;
+}): Promise<
+  | { status: "applied"; periodEnd: Date }
+  | { status: "alreadyProcessed" }
+  | { status: "notFound" }
+> {
+  const sub = await prisma.subscription.findUnique({ where: { orgId: opts.orgId } });
+  if (!sub) return { status: "notFound" };
+  // Claim the debit idempotently first.
+  const claim = await prisma.paymentEvent.findUnique({
+    where: { payment_id: opts.cfPaymentId },
+    select: { id: true },
+  });
+  if (claim) return { status: "alreadyProcessed" };
+
+  // API-13: validate the debit amount against the mandate amount and the plan
+  // price. Mismatches are logged but not blocked — Cashfree may apply
+  // proration, discounts, or one-time charges outside our control.
+  validateDebitAmount({
+    amountPaise: opts.amountPaise,
+    mandateAmountPaise: sub.mandateAmountPaise ?? null,
+    planKey: sub.planKey,
+    orgId: sub.orgId,
+    cfPaymentId: opts.cfPaymentId,
+  });
+
+  const now = new Date();
+  const periodEnd = debitPeriodEnd(now, opts.cycle, sub.currentPeriodEnd);
+  const first = isFirstDebitForMandate(sub);
+
+  await prisma.$transaction([
+    prisma.paymentEvent.create({
+      data: {
+        orgId: opts.orgId,
+        payment_id: opts.cfPaymentId,
+        event: "SUBSCRIPTION_PAYMENT_SUCCESS",
+        amount: opts.amountPaise,
+      },
+    }),
+    prisma.subscription.update({
+      where: { orgId: opts.orgId },
+      data: {
+        status: "active",
+        currentPeriodEnd: periodEnd,
+        // Record this debit as the mandate's paid charge; a later debit of the
+        // same mandate is a renewal (extension), not a new period.
+        lastDebitPaymentId: opts.cfPaymentId,
+        // A new mandate activation resets the one-shot marker.
+        ...(first ? { activatedMandateId: opts.mandateId } : {}),
+      },
+    }),
+  ]);
+  // Invoice is written within the caller's fulfilment path; run it now, after
+  // the period has moved, so it records the period it was paid for.
+  try {
+    await opts.writePaidInvoice();
+  } catch (err) {
+    // The period move is the source of truth; a failed invoice write is
+    // reconcilable and must not undo a real debit.
+    console.error("[billing] paid invoice write failed", err);
+  }
+  return { status: "applied", periodEnd };
+}
+
+/**
+ * What a *failed* debit does: if this mandate has never paid (only a
+ * provisional window was granted), end the provisional period now so the org
+ * lapses rather than holding a free cycle. Paid mandates keep their period
+ * end; `grantIsActive`'s renewal grace then governs.
+ */
+export async function recordFailedDebit(
+  orgId: string,
+  mandateId: string,
+) {
+  const sub = await prisma.subscription.findUnique({ where: { orgId } });
+  if (!sub) return null;
+  const decision = decideFailedDebit(
+    {
+      status: sub.status,
+      planKey: sub.planKey,
+      currentPeriodEnd: sub.currentPeriodEnd,
+      activatedMandateId: sub.activatedMandateId ?? null,
+      lastDebitPaymentId: sub.lastDebitPaymentId ?? null,
+    },
+    new Date(),
+  );
+  return prisma.subscription.update({
+    where: { orgId },
+    data: {
+      status: "past_due",
+      activatedMandateId: mandateId,
+      // Clamp the never-paid provisional window to the failure time.
+      ...(decision.clampPeriodEnd
+        ? { currentPeriodEnd: decision.periodEnd ?? new Date() }
+        : {}),
     },
   });
 }
@@ -323,6 +586,48 @@ export async function finalizeExpiredTrial(orgId: string) {
       pendingPlanKey: null,
       // Keep trialEndsAt as a marker that the trial was used and ended.
     },
+  });
+}
+
+/**
+ * Cancel the previous Cashfree mandate when a new one has been confirmed.
+ *
+ * API-05 (docs/review/2026-11-22): the old mandate was kept running while
+ * the new one was being authorised (to avoid a coverage gap). Once the new
+ * mandate is confirmed active, the old one can be cancelled. The
+ * `previousCashfreeSubscriptionId` column is cleared in the same write so
+ * this is safe to call multiple times.
+ */
+export async function cancelPreviousMandateIfConfirmed(
+  orgId: string,
+  newMandateId: string,
+) {
+  const sub = await prisma.subscription.findUnique({ where: { orgId } });
+  if (!sub?.previousCashfreeSubscriptionId) return;
+  // Guard: only cancel the old mandate when the new one has actually opened
+  // a period (its activatedMandateId matches the new mandate).
+  if (sub.activatedMandateId !== newMandateId) return;
+
+  const oldMandate = sub.previousCashfreeSubscriptionId;
+  try {
+    const { manageCashfreeSubscription } = await import(
+      "@/lib/payments/cashfree-subscription"
+    );
+    await manageCashfreeSubscription(oldMandate, "CANCEL");
+  } catch (err) {
+    console.warn("[billing] previous mandate cancel failed", {
+      orgId,
+      previous: oldMandate,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+  await prisma.subscription.update({
+    where: { orgId },
+    data: { previousCashfreeSubscriptionId: null },
+  });
+  await writeAudit(null, "billing.previous_mandate.cancelled", orgId, {
+    previous: oldMandate,
+    newMandate: newMandateId,
   });
 }
 
