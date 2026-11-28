@@ -12,10 +12,26 @@ if [ -z "$DIRECT_URL" ] && [ -n "$DATABASE_URL" ]; then
   export DIRECT_URL="$DATABASE_URL"
 fi
 
-# Apply pending Prisma migrations at startup (idempotent)
+# Apply pending Prisma migrations at startup (fail the deploy on error).
 if [ -d "/app/prisma" ] && [ -f "/app/prisma/schema.prisma" ]; then
   echo "[entrypoint] Applying pending Prisma migrations..."
-  npx prisma migrate deploy || echo "[entrypoint] Migration deploy failed — app may have schema issues"
+  if ! npx prisma migrate deploy; then
+    echo "[entrypoint] Migration deploy failed — aborting" >&2
+    exit 1
+  fi
 fi
 
-exec "$@"
+# Graceful shutdown: relay SIGTERM/SIGINT to the PID 1 process so in-flight
+# requests finish before the container stops (REL-04).
+_term() {
+  echo "[entrypoint] Caught signal, forwarding to PID 1..."
+  kill -TERM "$PID" 2>/dev/null
+  wait "$PID"
+  exit $?
+}
+trap '_term' TERM INT
+
+exec "$@" &
+PID=$!
+wait "$PID"
+exit $?

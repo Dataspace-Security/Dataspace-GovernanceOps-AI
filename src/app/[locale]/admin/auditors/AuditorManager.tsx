@@ -44,39 +44,50 @@ export function AuditorManager({ auditors }: { auditors: Auditor[] }) {
     setBusy(true);
     setError(null);
     setCred(null);
-    const res = await fetch("/api/admin/auditors", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ email, name: name || undefined, frameworks }),
-    });
-    setBusy(false);
-    const body = await res.json().catch(() => null);
-    if (!res.ok) {
-      setError(body?.error ?? "Could not invite the auditor.");
-      return;
+    try {
+      const res = await fetch("/api/admin/auditors", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ email, name: name || undefined, frameworks }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(body?.error ?? "Could not invite the auditor.");
+        return;
+      }
+      setCred({
+        email: body.auditor.email,
+        tempPassword: body.auditor.tempPassword,
+        loginUrl: body.loginUrl,
+        frameworks: body.auditor.frameworks,
+      });
+      setEmail("");
+      setName("");
+      setFrameworks([]);
+      router.refresh();
+    } catch (err) {
+      console.error(err);
+      setError("Could not invite the auditor.");
+    } finally {
+      setBusy(false);
     }
-    setCred({
-      email: body.auditor.email,
-      tempPassword: body.auditor.tempPassword,
-      loginUrl: body.loginUrl,
-      frameworks: body.auditor.frameworks,
-    });
-    setEmail("");
-    setName("");
-    setFrameworks([]);
-    router.refresh();
   }
 
   async function revoke(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/admin/auditors/${id}`, {
-      method: "DELETE",
-      credentials: "include",
-      headers: csrfHeaders(),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/admin/auditors/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers: csrfHeaders(),
+      });
+      if (res.ok) router.refresh();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setBusy(false);
+    }
   }
 
   const copyInvite = async () => {

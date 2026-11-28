@@ -30,14 +30,19 @@ export function IsoTrustShareControl({
 
   async function setEnabled(next: boolean) {
     setBusy(true);
-    const res = await fetch("/api/iso/trust-share", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ enabled: next }),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch("/api/iso/trust-share", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ enabled: next }),
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function copy() {

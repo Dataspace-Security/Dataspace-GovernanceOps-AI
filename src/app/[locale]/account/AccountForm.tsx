@@ -46,13 +46,21 @@ export function AccountForm({ user }: Props) {
   const [savingProfile, setSavingProfile] = useState(false);
 
   async function patch(body: Record<string, unknown>) {
-    const res = await fetch("/api/account/profile", {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify(body),
-    });
-    return res.ok;
+    try {
+      const res = await fetch("/api/account/profile", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify(body),
+      });
+      return res.ok;
+    } catch (err) {
+      console.error(err);
+      toast.error(t("saveError"));
+      return false;
+    } finally {
+      setSavingProfile(false);
+    }
   }
 
   async function saveProfile(e: React.FormEvent) {

@@ -1,32 +1,11 @@
-# Dependencies
 node_modules
-/.pnp
-.pnp.*
-
-# Build outputs
 .next
-out
-build
-
-# Environment files (actual secrets — keep only the placeholder template)
-.env
-.env.*
-!.env.example
-# SEC-03: .env.docker is a fill-in env template; it must NOT enter the build
-# context even redacted, since it names production service topology.
-
-# Git
 .git
-.gitignore
-
-# Misc
-.DS_Store
-*.pem
-.vercel
-
-# Local tools
-.uploads
-
-# Docs (optional — remove !README.md if you don't want docs in the image)
-*.md
-!README.md
+.github
+.env*
+*.log
+coverage
+__tests__
+tests
+prisma/migrations
+_to_delete

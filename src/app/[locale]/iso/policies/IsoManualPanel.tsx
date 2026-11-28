@@ -32,6 +32,8 @@ export function IsoManualPanel() {
       setSections(b?.doc?.sections ?? []);
       setTitle(b?.doc?.title ?? "");
       setAi(Boolean(b?.ai));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not assemble the manual.");
     } finally {
       setLoading(false);
     }

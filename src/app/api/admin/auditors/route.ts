@@ -61,18 +61,6 @@ export async function POST(req: Request) {
   }
 
   let tempPassword: string | null = null;
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (
-    existing &&
-    (existing.orgId !== orgId || existing.role !== "EXTERNAL_AUDITOR")
-  ) {
-    return NextResponse.json(
-      { error: "That email is already in use by another account." },
-      { status: 409 },
-    );
-  }
-
-  let tempPassword: string | null = null;
   const auditorId = await prisma.$transaction(async (tx) => {
     let userId: string;
     if (existing) {

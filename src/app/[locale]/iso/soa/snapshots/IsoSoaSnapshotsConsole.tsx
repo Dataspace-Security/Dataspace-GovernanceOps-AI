@@ -58,27 +58,37 @@ export function IsoSoaSnapshotsConsole({
 
   async function capture() {
     setBusy(true);
-    const res = await fetch("/api/iso/soa/snapshots", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ label: label || null }),
-    });
-    setBusy(false);
-    if (res.ok) {
-      setLabel("");
-      router.refresh();
+    try {
+      const res = await fetch("/api/iso/soa/snapshots", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ label: label || null }),
+      });
+      if (res.ok) {
+        setLabel("");
+        router.refresh();
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
     }
   }
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/soa/snapshots/${id}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/soa/snapshots/${id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

@@ -74,8 +74,8 @@ export function IsoObligationRegister({
       setDueDate("");
       setOpen(false);
       router.refresh();
-    } catch {
-      setError("Network error.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
     } finally {
       setBusy(false);
     }

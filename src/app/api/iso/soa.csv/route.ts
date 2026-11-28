@@ -4,7 +4,6 @@ import { requireOrg } from "@/lib/compliance/tenant";
 import { hasFrameworkEntitlement } from "@/lib/entitlements";
 import { ISO_27001_ANNEX_A, ISO_THEME } from "@/lib/iso/catalog";
 import { writeAudit } from "@/lib/audit";
-import { hasPlanFeature } from "@/lib/billing";
 
 /** Statement of Applicability export (CSV) — the headline auditor deliverable. */
 function csvCell(s: string): string {

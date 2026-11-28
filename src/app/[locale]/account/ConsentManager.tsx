@@ -15,26 +15,32 @@ export function ConsentManager({ initial }: { initial: ConsentState[] }) {
 
   async function toggle(key: string, granted: boolean) {
     setPending(key);
-    const res = await fetch("/api/account/consent", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ purposeKey: key, granted }),
-    });
-    setPending(null);
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      toast.error(d.error ?? "Could not update");
-      return;
+    try {
+      const res = await fetch("/api/account/consent", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ purposeKey: key, granted }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        toast.error(d.error ?? "Could not update");
+        return;
+      }
+      setItems((prev) =>
+        prev.map((i) =>
+          i.key === key
+            ? { ...i, granted, updatedAt: new Date().toISOString() }
+            : i,
+        ),
+      );
+      toast.success(t("saved"));
+    } catch (err) {
+      console.error(err);
+      toast.error("Could not update");
+    } finally {
+      setPending(null);
     }
-    setItems((prev) =>
-      prev.map((i) =>
-        i.key === key
-          ? { ...i, granted, updatedAt: new Date().toISOString() }
-          : i,
-      ),
-    );
-    toast.success(t("saved"));
   }
 
   return (

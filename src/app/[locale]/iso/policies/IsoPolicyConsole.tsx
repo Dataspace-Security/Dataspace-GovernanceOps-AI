@@ -80,6 +80,7 @@ export function IsoPolicyConsole({ items }: { items: Row[] }) {
   }
   async function patch(key: string, data: Record<string, unknown>) {
     setBusyKey(key);
+    setError(null);
     try {
       const res = await fetch(`/api/iso/policies/${key}`, {
         method: "PATCH",
@@ -87,22 +88,25 @@ export function IsoPolicyConsole({ items }: { items: Row[] }) {
         body: JSON.stringify(data),
       });
       if (res.ok) router.refresh();
-    } catch {
-      console.error(`Failed to patch policy ${key}`);
+    } catch (e) {
+      console.error(`Failed to patch policy ${key}`, e);
+      setError(e instanceof Error ? e.message : "Failed to update policy.");
     } finally {
       setBusyKey(null);
     }
   }
   async function remove(key: string) {
     setBusyKey(key);
+    setError(null);
     try {
       const res = await fetch(`/api/iso/policies/${key}`, {
         method: "DELETE",
         headers: { ...csrfHeaders() },
       });
       if (res.ok) router.refresh();
-    } catch {
-      console.error(`Failed to remove policy ${key}`);
+    } catch (e) {
+      console.error(`Failed to remove policy ${key}`, e);
+      setError(e instanceof Error ? e.message : "Failed to remove policy.");
     } finally {
       setBusyKey(null);
     }
@@ -114,6 +118,7 @@ export function IsoPolicyConsole({ items }: { items: Row[] }) {
 
   return (
     <div className="flex flex-col gap-6">
+      {error && <p className="text-danger text-sm">{error}</p>}
       {groups.map((group) => (
         <div key={group}>
           <h2 className="text-text-tertiary mb-2 text-[11px] font-semibold tracking-wide uppercase">

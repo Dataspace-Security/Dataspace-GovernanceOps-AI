@@ -15,21 +15,27 @@ export function DataRights() {
 
   async function remove() {
     setLoading(true);
-    const res = await fetch("/api/account/delete", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ confirm: text }),
-    });
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      toast.error(d.error ?? t("saveError"));
+    try {
+      const res = await fetch("/api/account/delete", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ confirm: text }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        toast.error(d.error ?? t("saveError"));
+        return;
+      }
+      toast.success(t("deleted"));
+      await authClient.signOut();
+      window.location.href = "/";
+    } catch (err) {
+      console.error(err);
+      toast.error(t("saveError"));
+    } finally {
       setLoading(false);
-      return;
     }
-    toast.success(t("deleted"));
-    await authClient.signOut();
-    window.location.href = "/";
   }
 
   return (
