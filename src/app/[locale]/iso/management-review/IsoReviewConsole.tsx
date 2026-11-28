@@ -65,54 +65,69 @@ export function IsoReviewConsole({ reviews }: { reviews: Review[] }) {
     }
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/reviews", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        heldOn,
-        attendees,
-        inputs,
-        decisions: lines(decisions),
-        actions: lines(actions).map((text) => ({ text })),
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not record the review.");
-      return;
+    try {
+      const res = await fetch("/api/iso/reviews", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          heldOn,
+          attendees,
+          inputs,
+          decisions: lines(decisions),
+          actions: lines(actions).map((text) => ({ text })),
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not record the review.");
+        return;
+      }
+      setHeldOn("");
+      setAttendees("");
+      setInputs({});
+      setDecisions("");
+      setActions("");
+      setOpen(false);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
+    } finally {
+      setBusy(false);
     }
-    setHeldOn("");
-    setAttendees("");
-    setInputs({});
-    setDecisions("");
-    setActions("");
-    setOpen(false);
-    router.refresh();
   }
 
   async function setItemStatus(id: string, status: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/review-items/${id}`, {
-      method: "PATCH",
-      headers: { ...csrfHeaders(), "content-type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/review-items/${id}`, {
+        method: "PATCH",
+        headers: { ...csrfHeaders(), "content-type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function removeReview(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/reviews/${id}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    setBusy(false);
-    if (res.ok) {
-      setSelectedId(null);
-      router.refresh();
+    try {
+      const res = await fetch(`/api/iso/reviews/${id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) {
+        setSelectedId(null);
+        router.refresh();
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
     }
   }
 

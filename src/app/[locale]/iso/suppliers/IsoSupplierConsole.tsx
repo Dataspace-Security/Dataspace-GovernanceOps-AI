@@ -64,63 +64,78 @@ export function IsoSupplierConsole({ suppliers }: { suppliers: Supplier[] }) {
     }
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/suppliers", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        name,
-        service: service || null,
-        tier,
-        dataAccess,
-        ownerRole: ownerRole || null,
-        agreementInPlace,
-        reviewCadence,
-        notes: notes || null,
-        controlCodes: controlCodes
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not add the supplier.");
-      return;
+    try {
+      const res = await fetch("/api/iso/suppliers", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          name,
+          service: service || null,
+          tier,
+          dataAccess,
+          ownerRole: ownerRole || null,
+          agreementInPlace,
+          reviewCadence,
+          notes: notes || null,
+          controlCodes: controlCodes
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not add the supplier.");
+        return;
+      }
+      setName("");
+      setService("");
+      setTier("medium");
+      setDataAccess("none");
+      setOwnerRole("");
+      setReviewCadence("annual");
+      setAgreementInPlace(false);
+      setControlCodes("");
+      setNotes("");
+      setOpen(false);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
+    } finally {
+      setBusy(false);
     }
-    setName("");
-    setService("");
-    setTier("medium");
-    setDataAccess("none");
-    setOwnerRole("");
-    setReviewCadence("annual");
-    setAgreementInPlace(false);
-    setControlCodes("");
-    setNotes("");
-    setOpen(false);
-    router.refresh();
   }
 
   async function patch(id: string, data: Record<string, unknown>) {
     setBusy(true);
-    const res = await fetch(`/api/iso/suppliers/${id}`, {
-      method: "PATCH",
-      headers: { ...csrfHeaders(), "content-type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/suppliers/${id}`, {
+        method: "PATCH",
+        headers: { ...csrfHeaders(), "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/suppliers/${id}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/suppliers/${id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { isSuper } from "@/lib/admin";
 import { writeAudit } from "@/lib/audit";
-import { canAssign } from "@/lib/consultant-license";
 import { isEntitlementActive } from "@/lib/entitlements";
 
 /**

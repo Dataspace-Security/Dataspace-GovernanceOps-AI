@@ -32,29 +32,34 @@ export function IsoCertificationForm({ initial }: { initial: Cert }) {
   async function save() {
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/certification", {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        stage: v.stage,
-        certBody: v.certBody || null,
-        leadAuditor: v.leadAuditor || null,
-        auditCycle: v.auditCycle || null,
-        certNumber: v.certNumber || null,
-        certifiedAt: v.certifiedAt || null,
-        expiresAt: v.expiresAt || null,
-        nextAuditDate: v.nextAuditDate || null,
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not save.");
-      return;
+    try {
+      const res = await fetch("/api/iso/certification", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          stage: v.stage,
+          certBody: v.certBody || null,
+          leadAuditor: v.leadAuditor || null,
+          auditCycle: v.auditCycle || null,
+          certNumber: v.certNumber || null,
+          certifiedAt: v.certifiedAt || null,
+          expiresAt: v.expiresAt || null,
+          nextAuditDate: v.nextAuditDate || null,
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not save.");
+        return;
+      }
+      setSaved(true);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
+    } finally {
+      setBusy(false);
     }
-    setSaved(true);
-    router.refresh();
   }
 
   const dateInput =

@@ -29,6 +29,7 @@ export async function GET() {
     }),
     prisma.isoRiskItem.findMany({
       where: { orgId },
+      take: 200,
       select: {
         title: true,
         asset: true,

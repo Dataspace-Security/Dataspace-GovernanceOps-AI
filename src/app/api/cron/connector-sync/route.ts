@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { runConnectorSync } from "@/lib/connectors/sync";
-import { cronIdempotent, cronMarkDone, cronMarkError } from "@/lib/cron-idempotent";
+import { cronIdempotent, cronMarkDone } from "@/lib/cron-idempotent";
 
 /**
  * Scheduled connector sync. Runs every connected integration across orgs,

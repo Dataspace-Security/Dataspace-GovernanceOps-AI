@@ -107,20 +107,25 @@ export function IsoScopeForm({ initial }: { initial: Scope }) {
     }
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/profile", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify(v),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not save the scope.");
-      return;
+    try {
+      const res = await fetch("/api/iso/profile", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify(v),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not save the scope.");
+        return;
+      }
+      setSaved(true);
+      router.refresh();
+    } catch {
+      setError("Network error.");
+    } finally {
+      setBusy(false);
     }
-    setSaved(true);
-    router.refresh();
   }
 
   return (

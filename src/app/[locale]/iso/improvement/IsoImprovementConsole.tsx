@@ -67,56 +67,71 @@ export function IsoImprovementConsole({
     }
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/improvements", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        title,
-        description,
-        source,
-        benefit: benefit || null,
-        ownerRole: ownerRole || null,
-        priority,
-        targetDate: targetDate || null,
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not add the opportunity.");
-      return;
+    try {
+      const res = await fetch("/api/iso/improvements", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          title,
+          description,
+          source,
+          benefit: benefit || null,
+          ownerRole: ownerRole || null,
+          priority,
+          targetDate: targetDate || null,
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not add the opportunity.");
+        return;
+      }
+      setTitle("");
+      setDescription("");
+      setSource("suggestion");
+      setBenefit("");
+      setOwnerRole("");
+      setPriority("medium");
+      setTargetDate("");
+      setOpen(false);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
+    } finally {
+      setBusy(false);
     }
-    setTitle("");
-    setDescription("");
-    setSource("suggestion");
-    setBenefit("");
-    setOwnerRole("");
-    setPriority("medium");
-    setTargetDate("");
-    setOpen(false);
-    router.refresh();
   }
 
   async function patch(id: string, data: Record<string, unknown>) {
     setBusy(true);
-    const res = await fetch(`/api/iso/improvements/${id}`, {
-      method: "PATCH",
-      headers: { ...csrfHeaders(), "content-type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/improvements/${id}`, {
+        method: "PATCH",
+        headers: { ...csrfHeaders(), "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/improvements/${id}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/improvements/${id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

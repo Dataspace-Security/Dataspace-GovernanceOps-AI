@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { queryLoggerEvents, type LoggerEventType } from "@/lib/logger-events";
+import { queryLoggerEvents } from "@/lib/logger-events";
 import { requireAdminApi } from "@/lib/admin";
 
 const schema = z.object({
@@ -33,7 +33,7 @@ export async function GET(req: Request) {
 
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Invalid parameters", details: parsed.error.flatten() },
+      { error: "Validation failed" },
       { status: 422 },
     );
   }

@@ -23,14 +23,15 @@ export function IsoManualPanel() {
         headers: csrfHeaders(),
         credentials: "include",
       });
-      const b = await res.json().catch(() => null);
       if (!res.ok) {
+        const b = await res.json().catch(() => null);
         setError(b?.error ?? "Could not assemble the manual.");
         return;
       }
-      setSections(b.doc?.sections ?? []);
-      setTitle(b.doc?.title ?? "");
-      setAi(Boolean(b.ai));
+      const b = await res.json().catch(() => null);
+      setSections(b?.doc?.sections ?? []);
+      setTitle(b?.doc?.title ?? "");
+      setAi(Boolean(b?.ai));
     } finally {
       setLoading(false);
     }

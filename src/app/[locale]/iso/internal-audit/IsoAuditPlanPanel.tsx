@@ -100,29 +100,34 @@ export function IsoAuditPlanPanel() {
     if (chosen.length === 0) return;
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/audit-plan", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        action: "accept",
-        year: plan.year,
-        audits: chosen.map((a) => ({
-          title: a.title,
-          scope: a.scope,
-          criteria: a.criteria,
-          scheduledDate: `${plan.year}-${pad2(a.targetMonth)}-15`,
-        })),
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not add the planned audits.");
-      return;
+    try {
+      const res = await fetch("/api/iso/audit-plan", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          action: "accept",
+          year: plan.year,
+          audits: chosen.map((a) => ({
+            title: a.title,
+            scope: a.scope,
+            criteria: a.criteria,
+            scheduledDate: `${plan.year}-${pad2(a.targetMonth)}-15`,
+          })),
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not add the planned audits.");
+        return;
+      }
+      setOpen(false);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
+    } finally {
+      setBusy(false);
     }
-    setOpen(false);
-    router.refresh();
   }
 
   return (

@@ -61,33 +61,48 @@ export function IsoPolicyConsole({ items }: { items: Row[] }) {
 
   async function generate(key: string) {
     setBusyKey(key);
-    const res = await fetch("/api/iso/policies", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ key }),
-    });
-    setBusyKey(null);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch("/api/iso/policies", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ key }),
+      });
+      if (res.ok) router.refresh();
+    } catch {
+      console.error(`Failed to generate policy ${key}`);
+    } finally {
+      setBusyKey(null);
+    }
   }
   async function patch(key: string, data: Record<string, unknown>) {
     setBusyKey(key);
-    const res = await fetch(`/api/iso/policies/${key}`, {
-      method: "PATCH",
-      headers: { ...csrfHeaders(), "content-type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    setBusyKey(null);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/policies/${key}`, {
+        method: "PATCH",
+        headers: { ...csrfHeaders(), "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (res.ok) router.refresh();
+    } catch {
+      console.error(`Failed to patch policy ${key}`);
+    } finally {
+      setBusyKey(null);
+    }
   }
   async function remove(key: string) {
     setBusyKey(key);
-    const res = await fetch(`/api/iso/policies/${key}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    setBusyKey(null);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/policies/${key}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) router.refresh();
+    } catch {
+      console.error(`Failed to remove policy ${key}`);
+    } finally {
+      setBusyKey(null);
+    }
   }
 
   const groups = GROUP_ORDER.filter((g) =>

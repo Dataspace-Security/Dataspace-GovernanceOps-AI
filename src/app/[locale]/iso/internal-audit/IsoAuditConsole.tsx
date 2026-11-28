@@ -59,50 +59,65 @@ export function IsoAuditConsole({ audits }: { audits: Audit[] }) {
     }
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/audits", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        title,
-        scope,
-        auditorName: auditorName || null,
-        scheduledDate: scheduledDate || null,
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not create the audit.");
-      return;
+    try {
+      const res = await fetch("/api/iso/audits", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          title,
+          scope,
+          auditorName: auditorName || null,
+          scheduledDate: scheduledDate || null,
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not create the audit.");
+        return;
+      }
+      setTitle("");
+      setScope("");
+      setAuditorName("");
+      setScheduledDate("");
+      setOpen(false);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
+    } finally {
+      setBusy(false);
     }
-    setTitle("");
-    setScope("");
-    setAuditorName("");
-    setScheduledDate("");
-    setOpen(false);
-    router.refresh();
   }
 
   async function patchAudit(id: string, data: Record<string, unknown>) {
     setBusy(true);
-    const res = await fetch(`/api/iso/audits/${id}`, {
-      method: "PATCH",
-      headers: { ...csrfHeaders(), "content-type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/audits/${id}`, {
+        method: "PATCH",
+        headers: { ...csrfHeaders(), "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function removeAudit(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/audits/${id}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/audits/${id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -259,21 +274,26 @@ function AddFinding({ auditId }: { auditId: string }) {
   async function add() {
     if (!description.trim()) return;
     setBusy(true);
-    const res = await fetch(`/api/iso/audits/${auditId}/findings`, {
-      method: "POST",
-      headers: { ...csrfHeaders(), "content-type": "application/json" },
-      body: JSON.stringify({
-        type,
-        controlCode: controlCode || null,
-        description,
-      }),
-    });
-    setBusy(false);
-    if (res.ok) {
-      setDescription("");
-      setControlCode("");
-      setType("minor");
-      router.refresh();
+    try {
+      const res = await fetch(`/api/iso/audits/${auditId}/findings`, {
+        method: "POST",
+        headers: { ...csrfHeaders(), "content-type": "application/json" },
+        body: JSON.stringify({
+          type,
+          controlCode: controlCode || null,
+          description,
+        }),
+      });
+      if (res.ok) {
+        setDescription("");
+        setControlCode("");
+        setType("minor");
+        router.refresh();
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -321,24 +341,33 @@ function FindingRow({ finding, busy }: { finding: Finding; busy: boolean }) {
 
   async function patch(data: Record<string, unknown>) {
     setSaving(true);
-    const res = await fetch(`/api/iso/audit-findings/${finding.id}`, {
-      method: "PATCH",
-      headers: { ...csrfHeaders(), "content-type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    setSaving(false);
-    if (res.ok) {
-      setEdit(false);
-      router.refresh();
+    try {
+      const res = await fetch(`/api/iso/audit-findings/${finding.id}`, {
+        method: "PATCH",
+        headers: { ...csrfHeaders(), "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (res.ok) {
+        setEdit(false);
+        router.refresh();
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setSaving(false);
     }
   }
 
   async function remove() {
-    const res = await fetch(`/api/iso/audit-findings/${finding.id}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/audit-findings/${finding.id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    }
   }
 
   const ta =

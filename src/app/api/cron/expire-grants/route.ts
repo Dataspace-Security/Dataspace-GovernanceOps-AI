@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { writeAudit } from "@/lib/audit";
 import { activateSubscription } from "@/lib/billing";
-import { cronIdempotent, cronMarkDone, cronMarkError } from "@/lib/cron-idempotent";
+import { cronIdempotent, cronMarkDone } from "@/lib/cron-idempotent";
 
 /**
  * Expired grants: move the organisation to Free and cancel any Autopay mandate.

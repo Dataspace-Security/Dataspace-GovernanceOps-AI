@@ -40,19 +40,24 @@ export function IsoAuditSimConsole({
 
   async function save(questionId: string, data: Partial<Resp>) {
     setBusy(true);
-    const current = responses[questionId];
-    const res = await fetch("/api/iso/audit-sim", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        questionId,
-        status: data.status ?? current?.status ?? "gap",
-        note: data.note ?? current?.note ?? null,
-      }),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const current = responses[questionId];
+      const res = await fetch("/api/iso/audit-sim", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          questionId,
+          status: data.status ?? current?.status ?? "gap",
+          note: data.note ?? current?.note ?? null,
+        }),
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

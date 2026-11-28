@@ -50,58 +50,73 @@ export function IsoRolesConsole({ roles }: { roles: Role[] }) {
     }
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/roles", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        roleTitle,
-        assignee: assignee || null,
-        responsibilities,
-        authority: authority || null,
-        area,
-        ensuresConformance,
-        reportsPerformance,
-        nextReviewDate: nextReviewDate || null,
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not add the role.");
-      return;
+    try {
+      const res = await fetch("/api/iso/roles", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          roleTitle,
+          assignee: assignee || null,
+          responsibilities,
+          authority: authority || null,
+          area,
+          ensuresConformance,
+          reportsPerformance,
+          nextReviewDate: nextReviewDate || null,
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not add the role.");
+        return;
+      }
+      setRoleTitle("");
+      setAssignee("");
+      setResponsibilities("");
+      setAuthority("");
+      setArea("governance");
+      setEnsuresConformance(false);
+      setReportsPerformance(false);
+      setNextReviewDate("");
+      setOpen(false);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
+    } finally {
+      setBusy(false);
     }
-    setRoleTitle("");
-    setAssignee("");
-    setResponsibilities("");
-    setAuthority("");
-    setArea("governance");
-    setEnsuresConformance(false);
-    setReportsPerformance(false);
-    setNextReviewDate("");
-    setOpen(false);
-    router.refresh();
   }
 
   async function patch(id: string, data: Record<string, unknown>) {
     setBusy(true);
-    const res = await fetch(`/api/iso/roles/${id}`, {
-      method: "PATCH",
-      headers: { ...csrfHeaders(), "content-type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/roles/${id}`, {
+        method: "PATCH",
+        headers: { ...csrfHeaders(), "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/roles/${id}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/roles/${id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

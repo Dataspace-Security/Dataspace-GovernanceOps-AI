@@ -2,16 +2,15 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
-import { safeHandler } from "@/lib/api-guard";
 import { writeAudit } from "@/lib/audit";
 import { guardWrite } from "@/lib/api-guard";
 import { canInviteToRole } from "@/lib/rbac";
-import { roleRank } from "@/lib/utils";
 import { sendEmail, invitationEmail } from "@/lib/mail";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
 import type { Role } from "@prisma/client";
 import { validatePassword } from "@/lib/password-policy";
+import { hasPlanFeature } from "@/lib/billing";
 
 const inviteSchema = z.object({
   email: z.string().email(),
@@ -215,5 +214,4 @@ export async function GET() {
     : members.filter((m) => m.role !== "SUPER_ADMIN");
 
   return NextResponse.json({ members: filtered });
-import { hasPlanFeature } from "@/lib/billing";
 }

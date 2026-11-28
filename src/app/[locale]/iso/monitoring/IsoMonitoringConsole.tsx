@@ -68,40 +68,45 @@ export function IsoMonitoringConsole({ measures }: { measures: Measure[] }) {
     }
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/measures", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        name,
-        method: method || null,
-        cadence,
-        monitorRole: monitorRole || null,
-        analysisCadence: analysisCadence || null,
-        analysisRole: analysisRole || null,
-        target: target || null,
-        controlCodes: controlCodes
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not add the measure.");
-      return;
+    try {
+      const res = await fetch("/api/iso/measures", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          name,
+          method: method || null,
+          cadence,
+          monitorRole: monitorRole || null,
+          analysisCadence: analysisCadence || null,
+          analysisRole: analysisRole || null,
+          target: target || null,
+          controlCodes: controlCodes
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not add the measure.");
+        return;
+      }
+      setName("");
+      setMethod("");
+      setCadence("monthly");
+      setMonitorRole("");
+      setAnalysisCadence("");
+      setAnalysisRole("");
+      setTarget("");
+      setControlCodes("");
+      setOpen(false);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
+    } finally {
+      setBusy(false);
     }
-    setName("");
-    setMethod("");
-    setCadence("monthly");
-    setMonitorRole("");
-    setAnalysisCadence("");
-    setAnalysisRole("");
-    setTarget("");
-    setControlCodes("");
-    setOpen(false);
-    router.refresh();
   }
 
   async function patch(id: string, data: Record<string, unknown>) {

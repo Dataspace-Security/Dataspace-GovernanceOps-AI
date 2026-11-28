@@ -15,6 +15,7 @@ export async function POST() {
   }
   const rows = await prisma.isoRiskItem.findMany({
     where: { orgId },
+    take: 200,
     select: {
       likelihood: true,
       impact: true,

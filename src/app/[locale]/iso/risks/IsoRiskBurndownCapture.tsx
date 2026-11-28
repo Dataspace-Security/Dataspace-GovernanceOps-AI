@@ -14,17 +14,22 @@ export function IsoRiskBurndownCapture() {
   async function capture() {
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/risk-burndown", {
-      method: "POST",
-      headers: csrfHeaders(),
-      credentials: "include",
-    });
-    setBusy(false);
-    if (!res.ok) {
-      setError("Could not capture snapshot.");
-      return;
+    try {
+      const res = await fetch("/api/iso/risk-burndown", {
+        method: "POST",
+        headers: csrfHeaders(),
+        credentials: "include",
+      });
+      if (!res.ok) {
+        setError("Could not capture snapshot.");
+        return;
+      }
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
+    } finally {
+      setBusy(false);
     }
-    router.refresh();
   }
 
   return (

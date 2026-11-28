@@ -100,37 +100,42 @@ export function IsoRiskExplorer({ risks }: { risks: Risk[] }) {
     }
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/risks", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        title,
-        asset: asset || null,
-        likelihood,
-        impact,
-        treatment,
-        controlCodes: controlCodes
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not add the risk.");
-      return;
+    try {
+      const res = await fetch("/api/iso/risks", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          title,
+          asset: asset || null,
+          likelihood,
+          impact,
+          treatment,
+          controlCodes: controlCodes
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not add the risk.");
+        return;
+      }
+      setTitle("");
+      setAsset("");
+      setLikelihood(3);
+      setImpact(3);
+      setTreatment("mitigate");
+      setControlCodes("");
+      setSuggestNote(null);
+      setOpen(false);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
+    } finally {
+      setBusy(false);
     }
-    setTitle("");
-    setAsset("");
-    setLikelihood(3);
-    setImpact(3);
-    setTreatment("mitigate");
-    setControlCodes("");
-    setSuggestNote(null);
-    setOpen(false);
-    router.refresh();
   }
 
   const num = (v: number, set: (n: number) => void, label: string) => (
@@ -313,22 +318,32 @@ function RiskDetail({ risk }: { risk: Risk }) {
 
   async function patch(data: Record<string, unknown>) {
     setBusy(true);
-    const res = await fetch(`/api/iso/risks/${risk.id}`, {
-      method: "PATCH",
-      headers: { ...csrfHeaders(), "content-type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/risks/${risk.id}`, {
+        method: "PATCH",
+        headers: { ...csrfHeaders(), "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
   async function remove() {
     setBusy(true);
-    const res = await fetch(`/api/iso/risks/${risk.id}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/risks/${risk.id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

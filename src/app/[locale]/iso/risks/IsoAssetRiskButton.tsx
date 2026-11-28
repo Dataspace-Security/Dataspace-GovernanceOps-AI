@@ -79,28 +79,33 @@ export function IsoAssetRiskButton() {
     if (chosen.length === 0) return;
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/risks/from-assets", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        accept: chosen.map((c) => ({
-          assetName: c.assetName,
-          title: c.title,
-          likelihood: c.likelihood,
-          impact: c.impact,
-          controlCodes: c.controlCodes,
-        })),
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not add the selected risks.");
-      return;
+    try {
+      const res = await fetch("/api/iso/risks/from-assets", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          accept: chosen.map((c) => ({
+            assetName: c.assetName,
+            title: c.title,
+            likelihood: c.likelihood,
+            impact: c.impact,
+            controlCodes: c.controlCodes,
+          })),
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not add the selected risks.");
+        return;
+      }
+      setOpen(false);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
+    } finally {
+      setBusy(false);
     }
-    setOpen(false);
-    router.refresh();
   }
 
   return (

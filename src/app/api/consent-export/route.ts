@@ -8,14 +8,20 @@ export async function GET() {
   const user = await requireUser();
   if (user instanceof Response) return user;
   if (!user.orgId) return NextResponse.json({ error: "No organisation" }, { status: 400 });
-  if (!(await hasPlanFeature(user.orgId, "governance")))
-    return NextResponse.json({ error: "This feature requires a higher plan." }, { status: 403 });
-  if (!user.orgId || !hasRole(user.role, "ADMIN")) {
+  if (!(await hasRole(user.role, "ADMIN"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const { filename, csv } = await consentRegisterCsv(user.orgId);
-  return new NextResponse(csv, {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode(csv));
+      controller.close();
+    },
+  });
+
+  return new NextResponse(stream, {
     headers: {
       "Content-Type": "text/csv",
       "Content-Disposition": `attachment; filename="${filename}"`,

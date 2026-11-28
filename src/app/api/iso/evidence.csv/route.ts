@@ -4,7 +4,7 @@ import { hasFrameworkEntitlement } from "@/lib/entitlements";
 import { isoEvidenceRegisterCsv } from "@/lib/compliance/registers";
 import { writeAudit } from "@/lib/audit";
 
-/** ISO Annex A evidence register export (CSV) — every reference + freshness. */
+/** ISO Annex A evidence register export (CSV) — streamed to avoid buffering. */
 export async function GET() {
   const { user, orgId } = await requireOrg();
   if (!(await hasFrameworkEntitlement(orgId, "iso_27001"))) {
@@ -14,7 +14,15 @@ export async function GET() {
   const { filename, csv } = await isoEvidenceRegisterCsv(orgId);
   await writeAudit(user.id, "iso.evidence.export", orgId, { orgId });
 
-  return new NextResponse(csv, {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode(csv));
+      controller.close();
+    },
+  });
+
+  return new NextResponse(stream, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${filename}"`,

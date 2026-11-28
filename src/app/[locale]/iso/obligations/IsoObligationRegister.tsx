@@ -57,56 +57,76 @@ export function IsoObligationRegister({
     }
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/obligations", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ type, title, ownerRole, dueDate, cadence }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not save.");
-      return;
+    try {
+      const res = await fetch("/api/iso/obligations", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ type, title, ownerRole, dueDate, cadence }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not save.");
+        return;
+      }
+      setTitle("");
+      setOwnerRole("");
+      setDueDate("");
+      setOpen(false);
+      router.refresh();
+    } catch {
+      setError("Network error.");
+    } finally {
+      setBusy(false);
     }
-    setTitle("");
-    setOwnerRole("");
-    setDueDate("");
-    setOpen(false);
-    router.refresh();
   }
 
   async function seed() {
     setBusy(true);
-    const res = await fetch("/api/iso/obligations", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ action: "seed" }),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch("/api/iso/obligations", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ action: "seed" }),
+      });
+      if (res.ok) router.refresh();
+    } catch {
+      console.error("Failed to seed obligations");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function act(id: string, action: "complete" | "reopen") {
     setBusy(true);
-    const res = await fetch(`/api/iso/obligations/${id}`, {
-      method: "PATCH",
-      headers: { ...csrfHeaders(), "content-type": "application/json" },
-      body: JSON.stringify({ action }),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/obligations/${id}`, {
+        method: "PATCH",
+        headers: { ...csrfHeaders(), "content-type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (res.ok) router.refresh();
+    } catch {
+      console.error(`Failed to ${action} obligation ${id}`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/obligations/${id}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/obligations/${id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) router.refresh();
+    } catch {
+      console.error(`Failed to remove obligation ${id}`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

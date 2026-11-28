@@ -32,52 +32,69 @@ export function IsoScopeStatementPanel({
   async function generate() {
     setBusy(true);
     setAiNote(null);
-    const res = await fetch("/api/iso/scope-statement", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ action: "generate" }),
-    });
-    setBusy(false);
-    if (res.ok) {
+    try {
+      const res = await fetch("/api/iso/scope-statement", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ action: "generate" }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setAiNote(b?.error ?? "Could not generate scope statement.");
+        return;
+      }
       const b = await res.json().catch(() => null);
       if (b?.content) {
         setContent(b.content);
         setGenerated(true);
         setAiNote(b.ai ? "Drafted by AI" : "Drafted from your ISMS data");
       }
+    } finally {
+      setBusy(false);
     }
   }
 
   async function save() {
     if (!content.trim()) return;
     setBusy(true);
-    const res = await fetch("/api/iso/scope-statement", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        content,
-        source: generated ? "generated" : "edited",
-      }),
-    });
-    setBusy(false);
-    if (res.ok) {
+    try {
+      const res = await fetch("/api/iso/scope-statement", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          content,
+          source: generated ? "generated" : "edited",
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setAiNote(b?.error ?? "Could not save scope statement.");
+        return;
+      }
       setGenerated(false);
       router.refresh();
+    } finally {
+      setBusy(false);
     }
   }
 
   async function setStatus(status: "approved" | "draft") {
     setBusy(true);
-    const res = await fetch("/api/iso/scope-statement", {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ status }),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch("/api/iso/scope-statement", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ status }),
+      });
+      if (res.ok) router.refresh();
+    } catch {
+      console.error("Scope status update failed");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

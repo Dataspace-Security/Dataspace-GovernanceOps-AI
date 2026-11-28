@@ -29,6 +29,8 @@ export function IsoAuditReportButton({ auditId }: { auditId: string }) {
       }
       setSections(b.report?.sections ?? []);
       setAi(Boolean(b.ai));
+    } catch (e) {
+      console.error(e);
     } finally {
       setLoading(false);
     }

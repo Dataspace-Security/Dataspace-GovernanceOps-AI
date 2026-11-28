@@ -60,21 +60,26 @@ export function IsoRemediationBoard({ tasks }: { tasks: Task[] }) {
   async function seed() {
     setBusy(true);
     setNote(null);
-    const res = await fetch("/api/iso/remediation", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ action: "seed" }),
-    });
-    setBusy(false);
-    if (res.ok) {
-      const b = await res.json().catch(() => null);
-      setNote(
-        b?.created > 0
-          ? `Seeded ${b.created} task${b.created === 1 ? "" : "s"} from gaps.`
-          : "No new gaps to seed — the board is up to date.",
-      );
-      router.refresh();
+    try {
+      const res = await fetch("/api/iso/remediation", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ action: "seed" }),
+      });
+      if (res.ok) {
+        const b = await res.json().catch(() => null);
+        setNote(
+          b?.created > 0
+            ? `Seeded ${b.created} task${b.created === 1 ? "" : "s"} from gaps.`
+            : "No new gaps to seed — the board is up to date.",
+        );
+        router.refresh();
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -85,52 +90,67 @@ export function IsoRemediationBoard({ tasks }: { tasks: Task[] }) {
     }
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/remediation", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        title,
-        detail: detail || null,
-        ownerRole: ownerRole || null,
-        priority,
-        dueDate: dueDate ? new Date(dueDate).toISOString() : null,
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not add the task.");
-      return;
+    try {
+      const res = await fetch("/api/iso/remediation", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          title,
+          detail: detail || null,
+          ownerRole: ownerRole || null,
+          priority,
+          dueDate: dueDate ? new Date(dueDate).toISOString() : null,
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not add the task.");
+        return;
+      }
+      setTitle("");
+      setDetail("");
+      setOwnerRole("");
+      setPriority("medium");
+      setDueDate("");
+      setOpen(false);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
+    } finally {
+      setBusy(false);
     }
-    setTitle("");
-    setDetail("");
-    setOwnerRole("");
-    setPriority("medium");
-    setDueDate("");
-    setOpen(false);
-    router.refresh();
   }
 
   async function patch(id: string, data: Record<string, unknown>) {
     setBusy(true);
-    const res = await fetch(`/api/iso/remediation/${id}`, {
-      method: "PATCH",
-      headers: { ...csrfHeaders(), "content-type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/remediation/${id}`, {
+        method: "PATCH",
+        headers: { ...csrfHeaders(), "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/remediation/${id}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/remediation/${id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

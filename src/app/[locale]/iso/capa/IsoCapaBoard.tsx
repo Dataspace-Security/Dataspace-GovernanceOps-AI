@@ -38,14 +38,19 @@ export function IsoCapaBoard({ items }: { items: Nonconformity[] }) {
     const next = Math.min(2, Math.max(0, bucketIndex(n) + dir));
     if (next === bucketIndex(n)) return;
     setBusy(n.id);
-    const res = await fetch(`/api/iso/external-findings/${n.id}`, {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ status: EXTERNAL_STATUS[next] }),
-    });
-    setBusy(null);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/external-findings/${n.id}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ status: EXTERNAL_STATUS[next] }),
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(null);
+    }
   }
 
   if (items.length === 0) {
