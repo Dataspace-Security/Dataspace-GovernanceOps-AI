@@ -54,5 +54,4 @@ export async function POST(req: Request) {
     enabled: share.enabled,
     sections: share.sections,
   });
-import { hasPlanFeature } from "@/lib/billing";
 }

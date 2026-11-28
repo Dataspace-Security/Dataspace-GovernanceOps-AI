@@ -25,6 +25,32 @@ const apiBuckets = new Map<string, Bucket>();
 export const API_LIMIT = 100;
 export const API_WINDOW_MS = 60_000;
 
+const MAX_KEY_AGE_MS = API_WINDOW_MS * 2; // 2× window for stale-key eviction
+let lastCleanup = 0;
+const CLEANUP_INTERVAL_MS = 30_000; // run at most every 30 s
+
+/** Remove stale keys from both stores. Returns count of evicted entries. */
+export function _evictStaleRateLimits(): number {
+  const now = Date.now();
+  let evicted = 0;
+  for (const store of [buckets, apiBuckets]) {
+    for (const [k, b] of store) {
+      if (b.resetAt + MAX_KEY_AGE_MS < now) {
+        store.delete(k);
+        evicted++;
+      }
+    }
+  }
+  return evicted;
+}
+
+function maybeCleanup(): void {
+  if (Date.now() - lastCleanup >= CLEANUP_INTERVAL_MS) {
+    _evictStaleRateLimits();
+    lastCleanup = Date.now();
+  }
+}
+
 /** Per-key rate limit. Use for user/IP/route-specific limits. */
 export function rateLimit(
   key: string,
@@ -45,6 +71,7 @@ function bump(
   limit: number,
   windowMs: number,
 ): { ok: boolean; retryAfter: number } {
+  maybeCleanup();
   const now = Date.now();
   const b = store.get(key);
   if (!b || b.resetAt < now) {
@@ -81,3 +108,6 @@ export function _resetRateLimitForTests(): void {
   buckets.clear();
   apiBuckets.clear();
 }
+
+/** Exposed for test setup; do not mutate from application code. */
+export { buckets, apiBuckets };
