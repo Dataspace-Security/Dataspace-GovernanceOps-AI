@@ -3,6 +3,7 @@ node_modules
 .git
 .github
 .env*
+.env.*
 *.log
 coverage
 __tests__

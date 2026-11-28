@@ -330,17 +330,23 @@ function NomineeTab({ nominees }: { nominees: NomineeRow[] }) {
 
   async function remove(id: string) {
     if (!confirm("Remove this nomination?")) return;
+    setBusy(true);
     try {
       const res = await fetch(`/api/governance/nominee?id=${id}`, {
         method: "DELETE",
         credentials: "include",
         headers: { ...csrfHeaders() },
       });
-      if (!res.ok) throw new Error("Failed");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? "Failed");
+      }
       toast.success("Removed");
       router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed");
+    } finally {
+      setBusy(false);
     }
   }
 

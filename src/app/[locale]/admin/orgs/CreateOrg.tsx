@@ -15,21 +15,24 @@ export function CreateOrg() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    const res = await fetch("/api/admin/orgs", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ name, billingEmail: email || undefined }),
-    });
-    setLoading(false);
-    if (!res.ok) {
-      toast.error("Could not create organisation");
-      return;
+    try {
+      const res = await fetch("/api/admin/orgs", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ name, billingEmail: email || undefined }),
+      });
+      if (!res.ok) {
+        toast.error("Could not create organisation");
+        return;
+      }
+      toast.success("Organisation created");
+      setName("");
+      setEmail("");
+      router.refresh();
+    } finally {
+      setLoading(false);
     }
-    toast.success("Organisation created");
-    setName("");
-    setEmail("");
-    router.refresh();
   }
 
   const cls =

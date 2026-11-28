@@ -216,21 +216,26 @@ function PasswordCard({ hasPassword }: { hasPassword: boolean }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
-    const res = await fetch("/api/account/password", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ currentPassword: current, newPassword: next }),
-    });
-    const data = await res.json().catch(() => ({}));
-    setSaving(false);
-    if (!res.ok) {
-      toast.error(data.error ?? t("saveError"));
-      return;
+    try {
+      const res = await fetch("/api/account/password", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ currentPassword: current, newPassword: next }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error ?? t("saveError"));
+        return;
+      }
+      toast.success(t("passwordUpdated"));
+      setCurrent("");
+      setNext("");
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setSaving(false);
     }
-    toast.success(t("passwordUpdated"));
-    setCurrent("");
-    setNext("");
   }
 
   return (

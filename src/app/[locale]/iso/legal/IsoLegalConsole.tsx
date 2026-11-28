@@ -60,63 +60,72 @@ export function IsoLegalConsole({
     }
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/legal", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        title,
-        requirementType,
-        jurisdiction: jurisdiction || null,
-        reference: reference || null,
-        obligationSummary,
-        howAddressed: howAddressed || null,
-        ownerRole: ownerRole || null,
-        nextReviewDate: nextReviewDate || null,
-        controlCodes: controlCodes
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not add the requirement.");
-      return;
+    try {
+      const res = await fetch("/api/iso/legal", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          title,
+          requirementType,
+          jurisdiction: jurisdiction || null,
+          reference: reference || null,
+          obligationSummary,
+          howAddressed: howAddressed || null,
+          ownerRole: ownerRole || null,
+          nextReviewDate: nextReviewDate || null,
+          controlCodes: controlCodes
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not add the requirement.");
+        return;
+      }
+      setTitle("");
+      setRequirementType("statutory");
+      setJurisdiction("");
+      setReference("");
+      setObligationSummary("");
+      setHowAddressed("");
+      setOwnerRole("");
+      setNextReviewDate("");
+      setControlCodes("");
+      setOpen(false);
+      router.refresh();
+    } finally {
+      setBusy(false);
     }
-    setTitle("");
-    setRequirementType("statutory");
-    setJurisdiction("");
-    setReference("");
-    setObligationSummary("");
-    setHowAddressed("");
-    setOwnerRole("");
-    setNextReviewDate("");
-    setControlCodes("");
-    setOpen(false);
-    router.refresh();
   }
 
   async function patch(id: string, data: Record<string, unknown>) {
     setBusy(true);
-    const res = await fetch(`/api/iso/legal/${id}`, {
-      method: "PATCH",
-      headers: { ...csrfHeaders(), "content-type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/legal/${id}`, {
+        method: "PATCH",
+        headers: { ...csrfHeaders(), "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (res.ok) router.refresh();
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/legal/${id}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/legal/${id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) router.refresh();
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

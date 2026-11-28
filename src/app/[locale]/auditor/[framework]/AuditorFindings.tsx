@@ -55,53 +55,62 @@ export function AuditorFindings({
     }
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/auditor/findings", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        framework,
-        title,
-        detail,
-        severity,
-        controlCode: controlCode || null,
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const body = await res.json().catch(() => null);
-      setError(body?.error ?? "Could not save the finding.");
-      return;
+    try {
+      const res = await fetch("/api/auditor/findings", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          framework,
+          title,
+          detail,
+          severity,
+          controlCode: controlCode || null,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setError(body?.error ?? "Could not save the finding.");
+        return;
+      }
+      reset();
+      setOpen(false);
+      router.refresh();
+    } finally {
+      setBusy(false);
     }
-    reset();
-    setOpen(false);
-    router.refresh();
   }
 
   async function patch(id: string, data: Record<string, unknown>) {
     setBusy(true);
-    const res = await fetch(`/api/auditor/findings/${id}`, {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify(data),
-    });
-    setBusy(false);
-    if (res.ok) {
-      setEditId(null);
-      router.refresh();
+    try {
+      const res = await fetch(`/api/auditor/findings/${id}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify(data),
+      });
+      if (res.ok) {
+        setEditId(null);
+        router.refresh();
+      }
+    } finally {
+      setBusy(false);
     }
   }
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/auditor/findings/${id}`, {
-      method: "DELETE",
-      headers: csrfHeaders(),
-      credentials: "include",
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/auditor/findings/${id}`, {
+        method: "DELETE",
+        headers: csrfHeaders(),
+        credentials: "include",
+      });
+      if (res.ok) router.refresh();
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

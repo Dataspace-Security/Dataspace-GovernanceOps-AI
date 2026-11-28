@@ -60,25 +60,31 @@ export function IsoControlEvidencePanel({
     setConnOpen(true);
     setConnLoading(true);
     setConnError(null);
-    const res = await fetch("/api/iso/soa/evidence/connectors");
-    const b = await res.json().catch(() => null);
-    setConnLoading(false);
-    if (res.ok) setConnItems(b.items ?? []);
-    else setConnError(b?.error ?? "Could not load connector evidence.");
+    try {
+      const res = await fetch("/api/iso/soa/evidence/connectors");
+      const b = await res.json().catch(() => null);
+      if (res.ok) setConnItems(b.items ?? []);
+      else setConnError(b?.error ?? "Could not load connector evidence.");
+    } finally {
+      setConnLoading(false);
+    }
   }
 
   async function attachConnector(evidenceId: string) {
     setBusy(true);
-    const res = await fetch("/api/iso/soa/evidence", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ controlCode, connectorEvidenceId: evidenceId }),
-    });
-    setBusy(false);
-    if (res.ok) {
-      setConnOpen(false);
-      router.refresh();
+    try {
+      const res = await fetch("/api/iso/soa/evidence", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ controlCode, connectorEvidenceId: evidenceId }),
+      });
+      if (res.ok) {
+        setConnOpen(false);
+        router.refresh();
+      }
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -89,38 +95,44 @@ export function IsoControlEvidencePanel({
     }
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/soa/evidence", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        controlCode,
-        label,
-        url: url || undefined,
-        validUntil: validUntil || null,
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not add evidence.");
-      return;
+    try {
+      const res = await fetch("/api/iso/soa/evidence", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          controlCode,
+          label,
+          url: url || undefined,
+          validUntil: validUntil || null,
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not add evidence.");
+        return;
+      }
+      setLabel("");
+      setUrl("");
+      setValidUntil("");
+      setOpen(false);
+      router.refresh();
+    } finally {
+      setBusy(false);
     }
-    setLabel("");
-    setUrl("");
-    setValidUntil("");
-    setOpen(false);
-    router.refresh();
   }
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/soa/evidence/${id}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/soa/evidence/${id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) router.refresh();
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

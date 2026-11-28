@@ -34,26 +34,29 @@ export function InviteUser({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    const res = await fetch("/api/orgs/members/invite", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        name: form.name,
-        email: form.email,
-        role: form.role,
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    setLoading(false);
-    if (!res.ok) {
-      toast.error(data.error ?? "Could not send invitation");
-      return;
+    try {
+      const res = await fetch("/api/orgs/members/invite", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          name: form.name,
+          email: form.email,
+          role: form.role,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error ?? "Could not send invitation");
+        return;
+      }
+      toast.success("Invitation sent");
+      setSent(true);
+      setForm({ name: "", email: "", role: "MEMBER", orgId: "" });
+      router.refresh();
+    } finally {
+      setLoading(false);
     }
-    toast.success("Invitation sent");
-    setSent(true);
-    setForm({ name: "", email: "", role: "MEMBER", orgId: "" });
-    router.refresh();
   }
 
   if (!open) {

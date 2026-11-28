@@ -26,19 +26,24 @@ export function UsersTable({
 
   async function changeRole(userId: string, role: string) {
     setPending(userId);
-    const res = await fetch("/api/admin/users", {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ userId, role }),
-    });
-    setPending(null);
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      toast.error(d.error ?? "Could not update role");
-      return;
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ userId, role }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        toast.error(d.error ?? "Could not update role");
+        return;
+      }
+      toast.success("Role updated");
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setPending(null);
     }
-    toast.success("Role updated");
   }
 
   return (

@@ -220,7 +220,7 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
     fetch(`/api/compliance/${assessmentId}/ropa`)
       .then((r) => r.json())
       .then((d) => setRows(d.entries ?? []))
-      .catch(() => {});
+      .catch((e) => console.error(e));
   }, [assessmentId]);
 
   useEffect(() => {
@@ -253,10 +253,14 @@ function Ropa({ assessmentId }: { assessmentId: string }) {
   }
 
   async function reload() {
-    const d = await fetch(`/api/compliance/${assessmentId}/ropa`).then((r) =>
-      r.json(),
-    );
-    setRows(d.entries ?? []);
+    try {
+      const d = await fetch(`/api/compliance/${assessmentId}/ropa`).then((r) =>
+        r.json(),
+      );
+      setRows(d.entries ?? []);
+    } catch (e) {
+      console.error(e);
+    }
   }
 
   async function generate() {
@@ -643,12 +647,16 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
   const [busy, setBusy] = useState(false);
 
   async function reload() {
-    const d = await fetch(`/api/compliance/${assessmentId}/data-flow`, {
-      credentials: "include",
-    }).then((r) => r.json());
-    setSources(d.sources ?? []);
-    setStorage(d.storage ?? []);
-    setLinks(d.links ?? []);
+    try {
+      const d = await fetch(`/api/compliance/${assessmentId}/data-flow`, {
+        credentials: "include",
+      }).then((r) => r.json());
+      setSources(d.sources ?? []);
+      setStorage(d.storage ?? []);
+      setLinks(d.links ?? []);
+    } catch (e) {
+      console.error(e);
+    }
   }
   useEffect(() => {
     fetch(`/api/compliance/${assessmentId}/data-flow`, {
@@ -660,7 +668,7 @@ function DataFlow({ assessmentId }: { assessmentId: string }) {
         setStorage(d.storage ?? []);
         setLinks(d.links ?? []);
       })
-      .catch(() => {});
+      .catch((e) => console.error(e));
   }, [assessmentId]);
 
   async function addSource() {
@@ -1305,7 +1313,7 @@ function DomainCard({
         setResponses(d.responses ?? {});
         setScore(d.maturityScore ?? null);
       })
-      .catch(() => {});
+      .catch((e) => console.error(e));
   }, [assessmentId, domain.key]);
 
   async function save() {

@@ -118,20 +118,23 @@ function IngestForm({
       return;
     }
     setBusy(true);
-    const res = await fetch("/api/admin/regwatch/ingest", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ frameworkKey, source, title, text }),
-    });
-    setBusy(false);
-    if (res.ok) {
-      const d = await res.json();
-      setResult(d);
-      toast.success(
-        d.aiGenerated ? "AI draft created" : "Draft created (rule-based)",
-      );
-    } else toast.error("Could not create draft");
+    try {
+      const res = await fetch("/api/admin/regwatch/ingest", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ frameworkKey, source, title, text }),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        setResult(d);
+        toast.success(
+          d.aiGenerated ? "AI draft created" : "Draft created (rule-based)",
+        );
+      } else toast.error("Could not create draft");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -235,24 +238,27 @@ function CreateForm({
       return;
     }
     setBusy(true);
-    const res = await fetch("/api/admin/regwatch", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        frameworkKey,
-        source,
-        title,
-        summary,
-        publishedAt,
-        impactedControlCodes: codes,
-      }),
-    });
-    setBusy(false);
-    if (res.ok) {
-      toast.success("Update published");
-      onDone();
-    } else toast.error("Could not publish update");
+    try {
+      const res = await fetch("/api/admin/regwatch", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          frameworkKey,
+          source,
+          title,
+          summary,
+          publishedAt,
+          impactedControlCodes: codes,
+        }),
+      });
+      if (res.ok) {
+        toast.success("Update published");
+        onDone();
+      } else toast.error("Could not publish update");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -335,19 +341,22 @@ function UpdateRow({ update }: { update: Update }) {
   async function changeStatus(next: string) {
     setStatus(next);
     setBusy(true);
-    const res = await fetch("/api/admin/regwatch", {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ id: update.id, status: next }),
-    });
-    setBusy(false);
-    if (res.ok) {
-      toast.success("Status updated");
-      router.refresh();
-    } else {
-      setStatus(update.status);
-      toast.error("Could not update status");
+    try {
+      const res = await fetch("/api/admin/regwatch", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ id: update.id, status: next }),
+      });
+      if (res.ok) {
+        toast.success("Status updated");
+        router.refresh();
+      } else {
+        setStatus(update.status);
+        toast.error("Could not update status");
+      }
+    } finally {
+      setBusy(false);
     }
   }
 

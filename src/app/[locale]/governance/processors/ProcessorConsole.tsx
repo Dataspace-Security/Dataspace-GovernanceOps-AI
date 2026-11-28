@@ -79,13 +79,19 @@ export function ProcessorConsole({
   async function delSub(id: string) {
     setBusy(true);
     try {
-      await fetch("/api/sub-processor", {
+      const res = await fetch("/api/sub-processor", {
         method: "DELETE",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ id }),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? "Failed");
+      }
       router.refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed");
     } finally {
       setBusy(false);
     }

@@ -47,8 +47,12 @@ export function CampaignManager({
   const [busy, setBusy] = useState(false);
 
   async function refresh() {
-    const res = await fetch("/api/campaigns");
-    if (res.ok) setCampaigns((await res.json()).campaigns);
+    try {
+      const res = await fetch("/api/campaigns");
+      if (res.ok) setCampaigns((await res.json()).campaigns);
+    } catch {
+      // best-effort refresh; user can retry
+    }
   }
 
   async function create() {

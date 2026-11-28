@@ -43,36 +43,39 @@ export function CreateUser({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    const res = await fetch("/api/admin/users/create", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        name: form.name,
-        email: form.email,
-        role: form.role,
-        orgId: form.orgId || undefined,
-        password: form.password,
-        markVerified: form.markVerified,
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    setLoading(false);
-    if (!res.ok) {
-      toast.error(data.error ?? "Could not create user");
-      return;
+    try {
+      const res = await fetch("/api/admin/users/create", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          name: form.name,
+          email: form.email,
+          role: form.role,
+          orgId: form.orgId || undefined,
+          password: form.password,
+          markVerified: form.markVerified,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error ?? "Could not create user");
+        return;
+      }
+      toast.success("User created");
+      setCreatedPw(form.password);
+      setForm({
+        name: "",
+        email: "",
+        role: "ADMIN",
+        orgId: "",
+        password: randomPassword(),
+        markVerified: true,
+      });
+      router.refresh();
+    } finally {
+      setLoading(false);
     }
-    toast.success("User created");
-    setCreatedPw(form.password);
-    setForm({
-      name: "",
-      email: "",
-      role: "ADMIN",
-      orgId: "",
-      password: randomPassword(),
-      markVerified: true,
-    });
-    router.refresh();
   }
 
   if (!open) {

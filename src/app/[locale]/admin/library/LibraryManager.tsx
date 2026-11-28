@@ -35,13 +35,18 @@ type Plan = {
 const TIERS = ["free", "professional", "enterprise"];
 
 async function patch(body: unknown): Promise<boolean> {
-  const res = await fetch("/api/admin/library", {
-    method: "PATCH",
-    credentials: "include",
-    headers: { "content-type": "application/json", ...csrfHeaders() },
-    body: JSON.stringify(body),
-  });
-  return res.ok;
+  try {
+    const res = await fetch("/api/admin/library", {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "content-type": "application/json", ...csrfHeaders() },
+      body: JSON.stringify(body),
+    });
+    return res.ok;
+  } catch (err) {
+    console.error(err);
+    return false;
+  }
 }
 
 async function post<T extends Record<string, unknown>>(
@@ -50,15 +55,20 @@ async function post<T extends Record<string, unknown>>(
   ok: boolean;
   json?: { error?: string };
 }> {
-  const res = await fetch("/api/admin/library", {
-    method: "PATCH",
-    credentials: "include",
-    headers: { "content-type": "application/json", ...csrfHeaders() },
-    body: JSON.stringify(body),
-  });
-  if (res.ok) return { ok: true };
-  const json = (await res.json().catch(() => ({}))) as { error?: string };
-  return { ok: false, json };
+  try {
+    const res = await fetch("/api/admin/library", {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "content-type": "application/json", ...csrfHeaders() },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) return { ok: true };
+    const json = (await res.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, json };
+  } catch (err) {
+    console.error(err);
+    return { ok: false };
+  }
 }
 
 export function LibraryManager({
@@ -142,17 +152,20 @@ function FrameworkCard({ framework }: { framework: Framework }) {
 
   async function save() {
     setBusy(true);
-    const ok = await patch({
-      entity: "framework",
-      id: framework.id,
-      isActive,
-      planTier,
-    });
-    setBusy(false);
-    if (ok) {
-      toast.success(`${framework.key} updated`);
-      router.refresh();
-    } else toast.error("Could not update framework");
+    try {
+      const ok = await patch({
+        entity: "framework",
+        id: framework.id,
+        isActive,
+        planTier,
+      });
+      if (ok) {
+        toast.success(`${framework.key} updated`);
+        router.refresh();
+      } else toast.error("Could not update framework");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -211,17 +224,20 @@ function ControlRow({ control }: { control: Control }) {
 
   async function save() {
     setBusy(true);
-    const ok = await patch({
-      entity: "control",
-      id: control.id,
-      title,
-      riskWeight,
-    });
-    setBusy(false);
-    if (ok) {
-      toast.success(`${control.code} updated`);
-      router.refresh();
-    } else toast.error("Could not update control");
+    try {
+      const ok = await patch({
+        entity: "control",
+        id: control.id,
+        title,
+        riskWeight,
+      });
+      if (ok) {
+        toast.success(`${control.code} updated`);
+        router.refresh();
+      } else toast.error("Could not update control");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -280,18 +296,21 @@ function PlanRow({ plan }: { plan: Plan }) {
 
   async function save() {
     setBusy(true);
-    const ok = await patch({
-      entity: "plan",
-      id: plan.id,
-      priceMonthly: rupees * 100,
-      priceAnnual: annualRupees * 100,
-      seatLimit,
-    });
-    setBusy(false);
-    if (ok) {
-      toast.success(`${plan.key} updated`);
-      router.refresh();
-    } else toast.error("Could not update plan");
+    try {
+      const ok = await patch({
+        entity: "plan",
+        id: plan.id,
+        priceMonthly: rupees * 100,
+        priceAnnual: annualRupees * 100,
+        seatLimit,
+      });
+      if (ok) {
+        toast.success(`${plan.key} updated`);
+        router.refresh();
+      } else toast.error("Could not update plan");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -369,26 +388,29 @@ function AddControlForm({
       return;
     }
     setBusy(true);
-    const result = await post({
-      entity: "create_control",
-      code: code.trim(),
-      title: title.trim(),
-      category: category.trim() || "Uncategorized",
-      riskWeight,
-      reference: reference.trim() || undefined,
-      frameworkIds: frameworkIds.length ? frameworkIds : undefined,
-    });
-    setBusy(false);
-    if (result.ok) {
-      toast.success(
-        `Control ${code} created${frameworkIds.length ? ` and mapped to ${frameworkIds.length} framework(s)` : ""}`,
-      );
-      reset();
-      setOpen(false);
-      onCreated?.();
-      router.refresh();
-    } else {
-      toast.error(result.json?.error ?? "Failed to create control");
+    try {
+      const result = await post({
+        entity: "create_control",
+        code: code.trim(),
+        title: title.trim(),
+        category: category.trim() || "Uncategorized",
+        riskWeight,
+        reference: reference.trim() || undefined,
+        frameworkIds: frameworkIds.length ? frameworkIds : undefined,
+      });
+      if (result.ok) {
+        toast.success(
+          `Control ${code} created${frameworkIds.length ? ` and mapped to ${frameworkIds.length} framework(s)` : ""}`,
+        );
+        reset();
+        setOpen(false);
+        onCreated?.();
+        router.refresh();
+      } else {
+        toast.error(result.json?.error ?? "Failed to create control");
+      }
+    } finally {
+      setBusy(false);
     }
   }
 
