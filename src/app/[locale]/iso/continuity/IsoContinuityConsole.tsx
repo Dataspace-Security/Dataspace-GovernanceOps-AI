@@ -70,65 +70,80 @@ export function IsoContinuityConsole({ plans }: { plans: Plan[] }) {
     }
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/iso/continuity", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({
-        name,
-        description,
-        planType,
-        criticality,
-        rtoHours: rtoHours.trim() ? Number(rtoHours) : null,
-        rpoHours: rpoHours.trim() ? Number(rpoHours) : null,
-        strategy: strategy || null,
-        ownerRole: ownerRole || null,
-        testCadence,
-        controlCodes: controlCodes
-          .split(",")
-          .map((c) => c.trim())
-          .filter(Boolean),
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const b = await res.json().catch(() => null);
-      setError(b?.error ?? "Could not add the plan.");
-      return;
+    try {
+      const res = await fetch("/api/iso/continuity", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({
+          name,
+          description,
+          planType,
+          criticality,
+          rtoHours: rtoHours.trim() ? Number(rtoHours) : null,
+          rpoHours: rpoHours.trim() ? Number(rpoHours) : null,
+          strategy: strategy || null,
+          ownerRole: ownerRole || null,
+          testCadence,
+          controlCodes: controlCodes
+            .split(",")
+            .map((c) => c.trim())
+            .filter(Boolean),
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => null);
+        setError(b?.error ?? "Could not add the plan.");
+        return;
+      }
+      setName("");
+      setDescription("");
+      setPlanType("ict_service");
+      setCriticality("medium");
+      setRtoHours("");
+      setRpoHours("");
+      setStrategy("");
+      setOwnerRole("");
+      setTestCadence("annual");
+      setControlCodes("");
+      setOpen(false);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
+    } finally {
+      setBusy(false);
     }
-    setName("");
-    setDescription("");
-    setPlanType("ict_service");
-    setCriticality("medium");
-    setRtoHours("");
-    setRpoHours("");
-    setStrategy("");
-    setOwnerRole("");
-    setTestCadence("annual");
-    setControlCodes("");
-    setOpen(false);
-    router.refresh();
   }
 
   async function patch(id: string, data: Record<string, unknown>) {
     setBusy(true);
-    const res = await fetch(`/api/iso/continuity/${id}`, {
-      method: "PATCH",
-      headers: { ...csrfHeaders(), "content-type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/continuity/${id}`, {
+        method: "PATCH",
+        headers: { ...csrfHeaders(), "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/continuity/${id}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/continuity/${id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

@@ -58,8 +58,8 @@ export function IsoAssetRiskButton() {
       setAi(Boolean(b.ai));
       setAssetCount(typeof b.assetCount === "number" ? b.assetCount : null);
       setPicked(new Set(list.map((_, i) => i))); // default: all selected
-    } catch {
-      setError("Could not generate candidates.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
     } finally {
       setLoading(false);
     }

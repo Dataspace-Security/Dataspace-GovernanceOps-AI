@@ -29,6 +29,8 @@ export function IsoMrMinutesButton({ reviewId }: { reviewId: string }) {
       }
       setSections(b.minutes?.sections ?? []);
       setAi(Boolean(b.ai));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error.");
     } finally {
       setLoading(false);
     }

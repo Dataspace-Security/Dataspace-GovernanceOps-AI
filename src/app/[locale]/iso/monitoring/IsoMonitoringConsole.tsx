@@ -111,23 +111,33 @@ export function IsoMonitoringConsole({ measures }: { measures: Measure[] }) {
 
   async function patch(id: string, data: Record<string, unknown>) {
     setBusy(true);
-    const res = await fetch(`/api/iso/measures/${id}`, {
-      method: "PATCH",
-      headers: { ...csrfHeaders(), "content-type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/measures/${id}`, {
+        method: "PATCH",
+        headers: { ...csrfHeaders(), "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function remove(id: string) {
     setBusy(true);
-    const res = await fetch(`/api/iso/measures/${id}`, {
-      method: "DELETE",
-      headers: { ...csrfHeaders() },
-    });
-    setBusy(false);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch(`/api/iso/measures/${id}`, {
+        method: "DELETE",
+        headers: { ...csrfHeaders() },
+      });
+      if (res.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   const cadenceSelect = (

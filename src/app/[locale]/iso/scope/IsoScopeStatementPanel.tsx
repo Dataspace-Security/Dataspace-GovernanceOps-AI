@@ -50,6 +50,8 @@ export function IsoScopeStatementPanel({
         setGenerated(true);
         setAiNote(b.ai ? "Drafted by AI" : "Drafted from your ISMS data");
       }
+    } catch (e) {
+      setAiNote(e instanceof Error ? e.message : "Could not generate scope statement.");
     } finally {
       setBusy(false);
     }
@@ -75,6 +77,8 @@ export function IsoScopeStatementPanel({
       }
       setGenerated(false);
       router.refresh();
+    } catch (e) {
+      setAiNote(e instanceof Error ? e.message : "Could not save scope statement.");
     } finally {
       setBusy(false);
     }

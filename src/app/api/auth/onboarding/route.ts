@@ -38,7 +38,7 @@ export async function POST(req: Request) {
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Validation failed", issues: parsed.error.flatten() },
+      { error: "Validation failed" },
       { status: 422 },
     );
   }
@@ -47,7 +47,7 @@ export async function POST(req: Request) {
   const orgError = validateOrgName(orgName);
   if (orgError) {
     return NextResponse.json(
-      { error: orgError, issues: { fieldErrors: { orgName: [orgError] } } },
+      { error: orgError },
       { status: 422 },
     );
   }
@@ -55,7 +55,7 @@ export async function POST(req: Request) {
   if (!billingPhone) {
     const msg = "A valid 10-digit mobile number is required";
     return NextResponse.json(
-      { error: msg, issues: { fieldErrors: { phone: [msg] } } },
+      { error: msg },
       { status: 422 },
     );
   }

@@ -58,9 +58,11 @@ function provenance(doc: Doc): string {
 export function IsoPolicyConsole({ items }: { items: Row[] }) {
   const router = useRouter();
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   async function generate(key: string) {
     setBusyKey(key);
+    setError(null);
     try {
       const res = await fetch("/api/iso/policies", {
         method: "POST",
@@ -69,8 +71,9 @@ export function IsoPolicyConsole({ items }: { items: Row[] }) {
         body: JSON.stringify({ key }),
       });
       if (res.ok) router.refresh();
-    } catch {
-      console.error(`Failed to generate policy ${key}`);
+    } catch (e) {
+      console.error(`Failed to generate policy ${key}`, e);
+      setError(e instanceof Error ? e.message : "Failed to generate policy.");
     } finally {
       setBusyKey(null);
     }

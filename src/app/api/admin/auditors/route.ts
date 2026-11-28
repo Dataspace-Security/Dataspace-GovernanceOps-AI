@@ -54,11 +54,7 @@ export async function POST(req: Request) {
     const seatLimit = plan?.seatLimit ?? 1;
     if (sub.seatsUsed >= seatLimit) {
       return NextResponse.json(
-        {
-          error: `Seat limit reached (${seatLimit}). Upgrade your plan to add more members.`,
-          seatLimit,
-          seatsUsed: sub.seatsUsed,
-        },
+        { error: "Seat limit reached. Upgrade your plan to add more members." },
         { status: 403 },
       );
     }

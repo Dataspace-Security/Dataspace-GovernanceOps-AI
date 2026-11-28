@@ -88,6 +88,8 @@ export function IsoRiskExplorer({ risks }: { risks: Risk[] }) {
       } else {
         setSuggestNote(b?.error ?? "Could not suggest controls");
       }
+    } catch (e) {
+      setSuggestNote(e instanceof Error ? e.message : "Network error.");
     } finally {
       setSuggesting(false);
     }

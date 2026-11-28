@@ -72,7 +72,7 @@ export async function POST(req: Request) {
   const parsed = inviteSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Validation failed", issues: parsed.error.flatten() },
+      { error: "Validation failed" },
       { status: 422 },
     );
   }

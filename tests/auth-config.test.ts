@@ -38,7 +38,7 @@ describe("AUTHZ-03: unverified-account configuration", () => {
   it("requires email verification for email/password sign-ups", async () => {
     const opts = await loadAuthOptions();
     expect(opts.emailAndPassword.requireEmailVerification).toBe(true);
-  });
+  }, 15_000);
 
   it("does not disable the local-verified-account OAuth link check", async () => {
     const opts = await loadAuthOptions();

@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Validation failed", issues: parsed.error.flatten() },
+      { error: "Validation failed" },
       { status: 422 },
     );
   }
@@ -32,14 +32,7 @@ export async function POST(req: Request) {
   if (await isPasswordBreached(parsed.data.password)) {
     return NextResponse.json(
       {
-        error: "Validation failed",
-        issues: {
-          fieldErrors: {
-            password: [
-              "This password has appeared in a known data breach. Please choose a different one.",
-            ],
-          },
-        },
+        error: "This password has appeared in a known data breach. Please choose a different one.",
       },
       { status: 422 },
     );
