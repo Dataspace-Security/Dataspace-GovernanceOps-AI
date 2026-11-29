@@ -8,13 +8,13 @@ import {
   clearNoticeTranslations,
   persistNoticeTranslations,
 } from "@/lib/governance/notice-persist-translations";
+import { hasPlanFeature } from "@/lib/billing";
 
 /**
  * The org's itemised §5 privacy notice (NOT). Admin + org, audited. POST upserts
  * English source; PATCH publishes (and stores AI translations) / unpublishes /
  * toggles the public share link; DELETE removes a language rendering.
  */
-import { hasPlanFeature } from "@/lib/billing";
 
 async function requireAdminOrg() {
   const user = await requireUser();
