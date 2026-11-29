@@ -14,6 +14,8 @@ import {
  * English source; PATCH publishes (and stores AI translations) / unpublishes /
  * toggles the public share link; DELETE removes a language rendering.
  */
+import { hasPlanFeature } from "@/lib/billing";
+
 async function requireAdminOrg() {
   const user = await requireUser();
   if (user instanceof Response) return user;
@@ -283,5 +285,4 @@ export async function DELETE(req: Request) {
     },
   });
   return NextResponse.json({ ok: true });
-import { hasPlanFeature } from "@/lib/billing";
 }

@@ -27,5 +27,4 @@ export async function GET() {
       "Content-Disposition": `attachment; filename="${filename}"`,
     },
   });
-import { hasPlanFeature } from "@/lib/billing";
 }

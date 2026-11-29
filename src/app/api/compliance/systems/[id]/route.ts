@@ -51,7 +51,14 @@ export async function DELETE(
   });
   if (!existing)
     return NextResponse.json({ error: "Not found" }, { status: 404 });
-  await prisma.systemAsset.delete({ where: { id } });
+  // AUTHZ-04: scope the delete by orgId so a forged id cannot delete another
+  // org's resource even if the prior findFirst check were bypassed.
+  const { count } = await prisma.systemAsset.deleteMany({
+    where: { id, orgId: g.orgId },
+  });
+  if (count === 0) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
   await writeAudit(g.user.id, "governance.system.delete", id, {});
   return NextResponse.json({ ok: true });
 }
