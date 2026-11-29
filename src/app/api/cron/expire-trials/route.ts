@@ -5,7 +5,7 @@ import { sendEmail, trialEndingSoonEmail, trialEndedEmail } from “@/lib/mail�
 import { TRIAL_DURATION_DAYS } from “@/lib/billing-constants”;
 import { finalizeExpiredTrial } from “@/lib/billing”;
 import { trialFinalizationOutcome } from “@/lib/billing-trial-finalize”;
-import { cronIdempotent, cronMarkDone, cronMarkError } from “@/lib/cron-idempotent”;
+import { cronIdempotent, cronMarkDone } from “@/lib/cron-idempotent”;
 
 /**
  * POST /api/cron/expire-trials

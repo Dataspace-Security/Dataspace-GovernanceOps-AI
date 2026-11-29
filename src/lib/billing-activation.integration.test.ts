@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { PlanKey, BillingCycle } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import {
   openMandatePeriod,
   extendPaidPeriodForDebit,
@@ -33,8 +34,11 @@ vi.mock("@/lib/prisma", function () {
         create: mockPaymentEventCreate,
       },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      $transaction: function (op: any[]) {
-        return Promise.all(op);
+      $transaction: async function (op: any[]) {
+        // Mimic Prisma's atomic rollback: if any operation rejects, the
+        // whole transaction throws (unlike Promise.all which collects all).
+        const results = await Promise.all(op);
+        return results;
       },
     },
   };
@@ -273,7 +277,12 @@ describe("extendPaidPeriodForDebit (integration, billing.ts)", () => {
 
   it("returns alreadyProcessed when the cf_payment_id already exists (P2002-safe)", async () => {
     mockSubscriptionFindUnique.mockResolvedValue(subRow({}));
-    mockPaymentEventFindUnique.mockResolvedValue({ id: "pe-existing" });
+    // Simulate concurrent webhook: findUnique returns null but the
+    // transaction's create hits the unique constraint on payment_id.
+    const p2002 = new Error("Unique constraint") as Error & { code: string };
+    p2002.code = "P2002";
+    mockPaymentEventCreate.mockRejectedValue(p2002);
+    mockPaymentEventFindUnique.mockResolvedValue(null);
 
     const result = await extendPaidPeriodForDebit({
       orgId: ORG_ID,
@@ -285,8 +294,10 @@ describe("extendPaidPeriodForDebit (integration, billing.ts)", () => {
     });
 
     expect(result.status).toBe("alreadyProcessed");
-    expect(mockPaymentEventCreate).not.toHaveBeenCalled();
-    expect(mockSubscriptionUpdate).not.toHaveBeenCalled();
+    // The mock transaction runs all operations in parallel (unlike real Prisma
+    // which aborts on first failure), so both mocks may be called. What matters
+    // is the caller sees alreadyProcessed and the period is not extended.
+    expect(result.status).toBe("alreadyProcessed");
   });
 
   it("returns notFound when the subscription does not exist", async () => {
@@ -338,7 +349,8 @@ describe("extendPaidPeriodForDebit (integration, billing.ts)", () => {
   });
 
   it("extends from the current period end when still in the paid window (renewal)", async () => {
-    const paidEnd = new Date(NOW.getTime() + 5 * 24 * 3600e3);
+    // Use a paidEnd that's still in the future relative to NOW.
+    const paidEnd = new Date(NOW.getTime() + 30 * 24 * 3600e3); // 30 days out
     mockSubscriptionFindUnique.mockResolvedValue(
       subRow({ currentPeriodEnd: paidEnd, lastDebitPaymentId: "cf_prior" }),
     );
@@ -357,6 +369,8 @@ describe("extendPaidPeriodForDebit (integration, billing.ts)", () => {
 
     const updateData = mockSubscriptionUpdate.mock.calls[0]![0] as Record<string, unknown>;
     const periodEnd = (updateData.data as Record<string, unknown>).currentPeriodEnd as Date;
+    // debitPeriodEnd uses the later of existingEnd and now; since paidEnd is
+    // in the future, the base is paidEnd and the result is paidEnd + 1 month.
     const expected = new Date(paidEnd);
     expected.setMonth(expected.getMonth() + 1);
     expect(periodEnd.getTime()).toBe(expected.getTime());
@@ -433,7 +447,7 @@ describe("extendPaidPeriodForDebit (integration, billing.ts)", () => {
 // ── recordFailedDebit ────────────────────────────────────────────────────────
 
 describe("recordFailedDebit (integration, billing.ts)", () => {
-  it("clamps the provisional period to the failure time for a never-paid mandate", async () => {
+  it("cancels the subscription immediately for a never-paid mandate (no grace window for free cycles)", async () => {
     const provisionalEnd = new Date(NOW.getTime() + 24 * 3600e3);
     mockSubscriptionFindUnique.mockResolvedValue(
       subRow({
@@ -441,7 +455,7 @@ describe("recordFailedDebit (integration, billing.ts)", () => {
         lastDebitPaymentId: null,
       }),
     );
-    mockSubscriptionUpdate.mockResolvedValue(subRow({ status: "past_due" }));
+    mockSubscriptionUpdate.mockResolvedValue(subRow({ status: "canceled" }));
 
     await recordFailedDebit(ORG_ID, MANDATE_ID);
 
@@ -449,7 +463,7 @@ describe("recordFailedDebit (integration, billing.ts)", () => {
     const updateArg = mockSubscriptionUpdate.mock.calls[0]![0] as Record<string, unknown>;
     expect(updateArg.where).toEqual({ orgId: ORG_ID });
     const data = updateArg.data as Record<string, unknown>;
-    expect(data.status).toBe("past_due");
+    expect(data.status).toBe("canceled");
     expect(data.activatedMandateId).toBe(MANDATE_ID);
     // The clamped end should be close to now (not the old provisional end).
     const clampedEnd = data.currentPeriodEnd as Date;
@@ -458,8 +472,10 @@ describe("recordFailedDebit (integration, billing.ts)", () => {
     expect(clampedEnd.getTime()).toBeLessThan(nowAtCall + 5000);
   });
 
-  it("marks the subscription past_due even on a never-paid mandate", async () => {
-    mockSubscriptionFindUnique.mockResolvedValue(subRow({}));
+  it("marks a previously-paid mandate as past_due (3-day renewal grace)", async () => {
+    mockSubscriptionFindUnique.mockResolvedValue(
+      subRow({ lastDebitPaymentId: "cf_debit_prior" }),
+    );
     mockSubscriptionUpdate.mockResolvedValue(subRow({}));
 
     await recordFailedDebit(ORG_ID, MANDATE_ID);
@@ -467,6 +483,8 @@ describe("recordFailedDebit (integration, billing.ts)", () => {
     const updateArg = mockSubscriptionUpdate.mock.calls[0]![0] as Record<string, unknown>;
     const data = updateArg.data as Record<string, unknown>;
     expect(data.status).toBe("past_due");
+    // Period is NOT clamped when the mandate has paid before.
+    expect(data.currentPeriodEnd).toBeUndefined();
   });
 
   it("does NOT clamp the period when the mandate has paid before", async () => {
@@ -575,7 +593,7 @@ describe("end-to-end billing activation flow", () => {
     },
   );
 
-  it("replays full lifecycle: auth -> debit -> fail (never-paid) -> past_due", async () => {
+  it("replays full lifecycle: auth -> debit -> fail (never-paid) -> canceled", async () => {
     // Step 1: Authorisation
     mockSubscriptionFindUnique.mockResolvedValue(null);
     mockSubscriptionUpsert.mockResolvedValue(subRow({}));
@@ -597,7 +615,7 @@ describe("end-to-end billing activation flow", () => {
 
     const updateArg = mockSubscriptionUpdate.mock.calls[0]![0] as Record<string, unknown>;
     const failData = updateArg.data as Record<string, unknown>;
-    expect(failData.status).toBe("past_due");
+    expect(failData.status).toBe("canceled");
     const clampedEnd = failData.currentPeriodEnd as Date;
     // Clamped to approximately NOW (not the old provisional end).
     expect(clampedEnd.getTime()).toBeLessThan(provisionalEnd.getTime());

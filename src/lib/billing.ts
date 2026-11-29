@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { PlanKey } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { writeAudit } from "@/lib/audit";
 import { grantIsActive } from "@/lib/billing-status";
 import { trialFinalizationOutcome } from "@/lib/billing-trial-finalize";
@@ -453,6 +454,11 @@ export async function extendPaidPeriodForDebit(opts: {
 > {
   const sub = await prisma.subscription.findUnique({ where: { orgId: opts.orgId } });
   if (!sub) return { status: "notFound" };
+
+  const now = new Date();
+  const periodEnd = debitPeriodEnd(now, opts.cycle, sub.currentPeriodEnd);
+  const first = isFirstDebitForMandate(sub);
+
   // Claim the debit idempotently first.
   const claim = await prisma.paymentEvent.findUnique({
     where: { payment_id: opts.cfPaymentId },
@@ -460,9 +466,9 @@ export async function extendPaidPeriodForDebit(opts: {
   });
   if (claim) return { status: "alreadyProcessed" };
 
-  // API-13: validate the debit amount against the mandate amount and the plan
-  // price. Mismatches are logged but not blocked — Cashfree may apply
-  // proration, discounts, or one-time charges outside our control.
+  // API-13: validate the debit amount against the mandate amount and plan price.
+  // Logged as warnings — not blocked — because Cashfree may apply proration,
+  // discounts, or one-time charges outside our control.
   validateDebitAmount({
     amountPaise: opts.amountPaise,
     mandateAmountPaise: sub.mandateAmountPaise ?? null,
@@ -471,32 +477,34 @@ export async function extendPaidPeriodForDebit(opts: {
     cfPaymentId: opts.cfPaymentId,
   });
 
-  const now = new Date();
-  const periodEnd = debitPeriodEnd(now, opts.cycle, sub.currentPeriodEnd);
-  const first = isFirstDebitForMandate(sub);
-
-  await prisma.$transaction([
-    prisma.paymentEvent.create({
-      data: {
-        orgId: opts.orgId,
-        payment_id: opts.cfPaymentId,
-        event: "SUBSCRIPTION_PAYMENT_SUCCESS",
-        amount: opts.amountPaise,
-      },
-    }),
-    prisma.subscription.update({
-      where: { orgId: opts.orgId },
-      data: {
-        status: "active",
-        currentPeriodEnd: periodEnd,
-        // Record this debit as the mandate's paid charge; a later debit of the
-        // same mandate is a renewal (extension), not a new period.
-        lastDebitPaymentId: opts.cfPaymentId,
-        // A new mandate activation resets the one-shot marker.
-        ...(first ? { activatedMandateId: opts.mandateId } : {}),
-      },
-    }),
-  ]);
+  try {
+    await prisma.$transaction([
+      prisma.paymentEvent.create({
+        data: {
+          orgId: opts.orgId,
+          payment_id: opts.cfPaymentId,
+          event: "SUBSCRIPTION_PAYMENT_SUCCESS",
+          amount: opts.amountPaise,
+        },
+      }),
+      prisma.subscription.update({
+        where: { orgId: opts.orgId },
+        data: {
+          status: "active",
+          currentPeriodEnd: periodEnd,
+          lastDebitPaymentId: opts.cfPaymentId,
+          ...(first ? { activatedMandateId: opts.mandateId } : {}),
+        },
+      }),
+    ]);
+  } catch (err) {
+    // Second line of defense: a concurrent webhook that passed the findUnique
+    // check (or hit replica lag) hits the unique constraint on payment_id.
+    if ((err as { code?: string }).code === "P2002") {
+      return { status: "alreadyProcessed" };
+    }
+    throw err;
+  }
   // Invoice is written within the caller's fulfilment path; run it now, after
   // the period has moved, so it records the period it was paid for.
   try {
@@ -531,10 +539,14 @@ export async function recordFailedDebit(
     },
     new Date(),
   );
+  // A mandate that has never paid gets canceled immediately (no grace window
+  // for a free provisional cycle). A mandate with a prior successful debit
+  // gets past_due and the standard 3-day renewal grace.
+  const newStatus = decision.reason === "never-paid" ? "canceled" : "past_due";
   return prisma.subscription.update({
     where: { orgId },
     data: {
-      status: "past_due",
+      status: newStatus,
       activatedMandateId: mandateId,
       // Clamp the never-paid provisional window to the failure time.
       ...(decision.clampPeriodEnd
