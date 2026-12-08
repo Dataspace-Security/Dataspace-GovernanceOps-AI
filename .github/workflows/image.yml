@@ -7,8 +7,14 @@
 # (migrations + /api/health + a rendered page) on that same architecture, and
 # is pushed by digest; the merge job then publishes one multi-arch tag.
 #
-# This workflow only builds and publishes. It does NOT deploy: see
-# docs/deploy/multiarch-image.md for the Temps cut-over proposal.
+# On main, the deploy job then ships the tag to Temps (governance-ops /
+# production, one replica each on temps-worker, oracle-main, oracle-vm2-dss)
+# through the forced-command deploy key: see deploy/temps/deploy.sh and
+# docs/deploy/multiarch-image.md. Repository settings it needs:
+#   vars.ENABLE_TEMPS_DEPLOY      "true" to deploy; otherwise only build+push
+#   secrets.TEMPS_DEPLOY_SSH_KEY  private half of the forced-command deploy key
+#   secrets.TEMPS_HOST            control plane address (user deploy)
+#   secrets.TEMPS_HOST_KEY        optional known_hosts line for TEMPS_HOST
 #
 # Tags (ghcr.io/dataspace-security/dataspace-governanceops-ai):
 #   main      → main-<full sha>, latest, sha-<full sha>
@@ -36,9 +42,12 @@ on:
 permissions:
   contents: read
 
+# Pull requests and ci/** branches: a newer push cancels the older run. main:
+# runs queue instead, so a deploy is never cut off half way (a queued run is
+# replaced by a newer one, so the newest commit is the one that ships).
 concurrency:
   group: image-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   REGISTRY: ghcr.io
@@ -258,3 +267,48 @@ jobs:
             echo "Tags:"
             jq -r '.tags[] | "- `" + . + "`"' <<< "$DOCKER_METADATA_OUTPUT_JSON"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy to Temps
+    needs: [merge]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ENABLE_TEMPS_DEPLOY == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Run deploy/temps/deploy.sh on the control plane
+        env:
+          SSH_KEY: ${{ secrets.TEMPS_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.TEMPS_HOST }}
+          HOST_KEY: ${{ secrets.TEMPS_HOST_KEY }}
+          IMAGE_REF: ghcr.io/${{ github.repository }}:main-${{ github.sha }}
+          # Lets the control plane pull this private image; expires with the job.
+          PULL_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$SSH_KEY" || { echo "::error::secrets.TEMPS_DEPLOY_SSH_KEY is not set"; exit 1; }
+          test -n "$HOST" || { echo "::error::secrets.TEMPS_HOST is not set"; exit 1; }
+          IMAGE_REF="${IMAGE_REF,,}"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$HOST_KEY" ]; then
+            printf '%s\n' "$HOST_KEY" > ~/.ssh/known_hosts
+            hostcheck=yes
+          else
+            hostcheck=accept-new
+          fi
+          printf '%s' "$PULL_TOKEN" | ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking="$hostcheck" -o ServerAliveInterval=30 \
+            "deploy@${HOST}" "$IMAGE_REF"
+
+      - name: Check the public health endpoint
+        run: |
+          set -euo pipefail
+          url="${NEXT_PUBLIC_APP_URL%/}/api/health"
+          curl --fail-with-body --silent --show-error --retry 10 --retry-delay 6 --retry-all-errors "$url"
+          echo
+          echo "Deployed \`main-${GITHUB_SHA}\` - $url is healthy" >> "$GITHUB_STEP_SUMMARY"

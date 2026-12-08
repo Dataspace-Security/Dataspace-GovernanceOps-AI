@@ -1,7 +1,10 @@
 # Multi-arch image for Temps (amd64 + arm64)
 
-Status: **proposal**. The image workflow exists; nothing below has been
-executed against Temps.
+Status: **live since 2026-12-08.** Temps project `governance-ops` (id 7)
+deploys this image, one replica each on temps-worker (6, amd64), oracle-main
+(10, arm64) and oracle-vm2-dss (11, arm64). The first image deployment was
+#805 (`main-59cc27f8…`). Pushes to `main` deploy automatically once the repo
+settings in "Automatic deploy" below are in place.
 
 ## Why
 
@@ -76,7 +79,7 @@ single-instance scheduler.
 | Startup migrations | `docker-entrypoint.sh` runs `prisma migrate deploy` on every container start; failures are logged, not fatal | Concurrent starts are serialised by Prisma's Postgres advisory lock, **provided `DATABASE_URL` is a direct or session-mode connection** (not PgBouncer transaction mode). Check what `DATABASE_URL` points to on postgres-main before scaling to 3 |
 | Build identity | One image for all nodes, so the build ID and Server Action keys are identical on every replica | Better than per-node builds |
 
-## Proposal: switch the Temps project from git/nextjs to the image
+## How the Temps project was switched from git/nextjs to the image
 
 Project `governance-ops` (id 7), environment `production` (id 7). It currently
 auto-deploys from branch `main`.
@@ -100,9 +103,15 @@ auto-deploys from branch `main`.
 
 As long as the project is git-connected with auto-deploy on `main`, the next
 merge rebuilds an **amd64-only** image from git and replaces the multi-arch
-deployment. Turn off git auto-deploy for the project, or disconnect the
-repository, at **project** level. Do **not** use the environment Settings page
-"Save changes" button: it unpublishes all tunnels.
+deployment. Done on 2026-12-08 through the API:
+
+- `PATCH /api/projects/7/source` `{"source_type":"manual"}`. On its own this
+  did **not** stop git builds: the GitHub push webhook still started one.
+- `PUT /api/projects/7/environments/7/settings` `{"automatic_deploy": false}`
+  stopped them. Tunnels stayed published.
+
+Do **not** use the environment Settings page "Save changes" button: it
+unpublishes all tunnels.
 
 ### 2. Deploy an image (this is the known Temps gap)
 
@@ -124,22 +133,58 @@ npx -y @temps-sdk/cli --target-context temps-local deploy:image \
   --health-check-path /api/health -y --timeout 600
 ```
 
-### 3. Automate it (later, after one manual deploy has worked)
+### 3. Automatic deploy
 
-Add a `deploy` job to `image.yml` after `merge`, gated by a repo variable such
-as `ENABLE_TEMPS_DEPLOY == 'true'` and running only on `main`. It would SSH to
-the control plane (secrets `SSH_PRIVATE_KEY`, `SERVER_USER`, `SERVER_HOST`, as
-in HCB) and run the two commands above with retries on the arm64 pull. If the
-arm64 pull fails the job must fail: a deploy without it can't be placed on the
-arm64 nodes.
+The `deploy` job in `image.yml` runs after `merge`, on `main` only, when the
+repo variable `ENABLE_TEMPS_DEPLOY` is `true`. It SSHes to the control plane
+as `deploy` with a key whose `authorized_keys` entry forces
+`~/govops/deploy.sh` (`deploy/temps/deploy.sh` here), sends the exact
+`ghcr.io/…:main-<sha>` reference as the command and the job's `GITHUB_TOKEN`
+on stdin. The script:
 
-Also retire the `deploy`/`verify-deploy` jobs in `.github/workflows/ci.yml`:
-they still call a Coolify webhook on every push to `main`.
+1. refuses anything that is not a `main-<40 hex>` tag of this image;
+2. takes a lock, so two deploys never overlap;
+3. pulls arm64 and amd64 with a throwaway Docker config (the control plane's
+   own ghcr.io login is untouched) and fails if arm64 is missing;
+4. runs `deploy:image` with `/api/health` as the health check;
+5. removes older images of this repository from the control plane's store,
+   keeping the newest 3 (each is ~6 GB with both platforms).
 
-### 4. Placement (main session)
+The job then checks `${NEXT_PUBLIC_APP_URL}/api/health` from outside.
+Workflow runs on `main` queue rather than cancel each other, so a running
+deploy is never cut off; a newer push replaces a queued run.
 
-Only after step 2 succeeds: Temps `target_nodes` `[6, 10, 11]`, replicas 3,
-with the temps-ds-fallback watcher for contabo-ds (9).
+One-time setup (the key and script are installed by hand, so CI cannot change
+what the key may do):
+
+```bash
+# on the control plane, as deploy
+install -d -m 700 ~/govops
+install -m 700 deploy.sh ~/govops/deploy.sh          # copy of deploy/temps/deploy.sh
+ssh-keygen -t ed25519 -N '' -C govops-deploy -f ~/govops/deploy_key
+echo "restrict,command=\"$HOME/govops/deploy.sh\" $(cat ~/govops/deploy_key.pub)" >> ~/.ssh/authorized_keys
+```
+
+Then in the repository: secret `TEMPS_DEPLOY_SSH_KEY` = the private key (delete
+it from the control plane afterwards), secret `TEMPS_HOST` = the control
+plane address, optional secret `TEMPS_HOST_KEY` = its `known_hosts` line, and
+variable `ENABLE_TEMPS_DEPLOY` = `true`. After changing `deploy/temps/deploy.sh`,
+copy it to `~/govops/deploy.sh` again.
+
+Manual deploy (no CI): pull with a token that has `read:packages`, then deploy
+on the control plane:
+
+```bash
+gh auth token | ssh contabo-healthcare '~/govops/deploy.sh ghcr.io/dataspace-security/dataspace-governanceops-ai:main-<sha>'
+```
+
+The Coolify `deploy`/`verify-deploy` jobs were removed from `ci.yml`.
+
+### 4. Placement
+
+Temps `target_nodes` `[6, 10, 11]`, replicas 3 (set 2026-12-08). The
+`temps-ds-fallback` watcher on the control plane moves the app to contabo-ds
+(9) only while all three are down (its entry is `7|7|governance-ops|6,10,11|…`).
 
 Database reachability from every node: since 2026-11-24, production connects
 to `postgres-primary:5432` (database `governanceops`), as HealthCareBackend
@@ -162,8 +207,10 @@ Lessons from the 2026-11-24 outage:
 
 ### Rollback
 
-Redeploy the previous `main-<sha>` tag with step 2 (pre-pull arm64 first), or
-re-enable the git source and pin placement back to temps-worker (6).
+Roll back to an earlier deployment in Temps (the control plane keeps the newest
+3 images, so no registry token is needed), or run `~/govops/deploy.sh` with an
+older `main-<sha>` tag. Last resort: re-enable the git source and pin placement
+back to temps-worker (6); the last git deployment was #794.
 
 ### Verification after cut-over
 
